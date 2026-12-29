@@ -1,0 +1,16 @@
+Support only ZFS
+
+The other filesystems need much more of FreeBSD to build.
+---
+--- a/usr.sbin/makefs/makefs.c
++++ b/usr.sbin/makefs/makefs.c
+@@ -72,9 +72,6 @@
+ 	# name, name ## _prep_opts, name ## _parse_opts, \
+ 	name ## _cleanup_opts, name ## _makefs  \
+ }
+-	ENTRY(cd9660),
+-	ENTRY(ffs),
+-	ENTRY(msdos),
+ #ifdef HAVE_ZFS
+ 	ENTRY(zfs),
+ #endif
