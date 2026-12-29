@@ -79,3 +79,11 @@
 	path = upstream/openzfs
 	url = https://github.com/openzfsonosx/openzfs-fork
 	shallow = true
+[submodule "upstream/grub"]
+	path = upstream/grub
+	url = https://gitlab.freedesktop.org/gnu-grub/grub.git
+	shallow = true
+[submodule "upstream/gnulib"]
+	path = upstream/gnulib
+	url = https://git.savannah.gnu.org/git/gnulib.git
+	shallow = true
