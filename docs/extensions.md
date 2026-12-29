@@ -14,6 +14,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | IOPCIFamily | PCI buses and devices | Apple |
 | AppleI386PCI | PCI host bridge | Apple |
 | IOStorageFamily | Disks and partitions | Apple |
+| IONetworkingFamily | Network interfaces, which PDFreeBSDKPI links against | Apple |
 
 They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 
@@ -24,3 +25,4 @@ They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.
 | AppleAPIC | Connection to the CPU's interrupt controller, which Apple's closed platform driver makes on macOS, and locking around register access (both from PureDarwin) |
 | IOPCIFamily | Three return statements that stock clang rejects, and the sizes of device memory that firmware has already placed (from PureDarwin) |
 | AppleI386PCI | A port to 64 bits and the current IOPCIFamily, including message-signalled interrupts, which IOPCIFamily leaves to Apple's closed ACPI driver, and a lock shared with PDACPIPlatform (from PureDarwin) |
+| IONetworkingFamily | Error numbers for packets that could not be sent (from PureDarwin) |

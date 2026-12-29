@@ -1,0 +1,30 @@
+Report the outcome of sending a packet as an error number
+
+A dropped packet reached the socket as EPERM and reset TCP connections.
+
+Source: https://github.com/PureDarwin/PureDarwin (IONetworkingFamily)
+---
+--- a/IONetworkInterface.cpp
++++ b/IONetworkInterface.cpp
+@@ -54,6 +54,7 @@ extern "C" {
+ #include <IOKit/IOBSD.h>
+ #include <IOKit/network/IONetworkInterface.h>
+ #include <IOKit/network/IONetworkController.h>
++#include <IOKit/network/IOOutputQueue.h>
+ #include "IONetworkUserClient.h"
+ #include "IONetworkStack.h"
+ #include "IONetworkTypesPrivate.h"
+@@ -1530,7 +1531,12 @@ int IONetworkInterface::if_output( ifnet_t ifp, mbuf_t m )
+ 		self->feedPacketOutputTap(m);
+ 
+ 	// Forward the packet to the registered output packet handler.
+-	return ((self->_outTarget)->*(self->_outAction))(m, 0);
++	// Its result is a queue status rather than an error number. TCP recovers from drops.
++	UInt32 status = ((self->_outTarget)->*(self->_outAction))(m, 0);
++	if ( (status & kIOOutputStatusMask) != kIOOutputStatusRetry )
++		return 0;
++	mbuf_freem(m);
++	return ENOBUFS;
+ }
+ 
+ //------------------------------------------------------------------------------
