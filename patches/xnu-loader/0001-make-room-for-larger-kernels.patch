@@ -1,0 +1,24 @@
+Make room for larger kernels
+
+Move the boot data from 40 MB up to 96 MB, as the kernel collection now extends beyond the old address.
+---
+--- a/include/common.h
++++ b/include/common.h
+@@ -25,7 +25,7 @@
+ extern EFI_PHYSICAL_ADDRESS g_xnu_bootinfo_base;
+ #define XNU_BOOTINFO_BASE       g_xnu_bootinfo_base
+ #else
+-#define XNU_BOOTINFO_BASE       0x2800000ULL   /* 2MB-aligned, above KC image  */
++#define XNU_BOOTINFO_BASE       0x6000000ULL   /* 2MB-aligned, above KC image  */
+ #endif
+ /* XNU maps [physBase, topOfKernelData) as a unit and its arm64 pmap uses a
+  * 16KB granule, so both boundaries must be 16KB-aligned.  physBase already is;
+@@ -46,7 +46,7 @@
+ #define XNU_TRUSTCACHE_PHYS     (XNU_BOOTINFO_BASE + 0x05000) /* 1 page       */
+ #define XNU_MEMMAP_PHYS         (XNU_BOOTINFO_BASE + 0x10000) /* up to 16 pg  */
+ #define XNU_BOOTINFO_END        (XNU_BOOTINFO_BASE + 0x20000) /* 128KB block  */
+-#define XNU_RT_VA_BASE          0x3200000ULL   /* runtime-services VA pack base */
++#define XNU_RT_VA_BASE          0x6A00000ULL   /* runtime-services VA pack base */
+ 
+ /*
+  * GNU-EFI 4.x marks CopyMem_1 and SetMem as EFIAPI (__attribute__((ms_abi))),

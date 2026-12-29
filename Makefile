@@ -2,10 +2,18 @@
 PODMAN ?= podman
 RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v canopy-build:/build
 
-.PHONY: kernel container clean
+.PHONY: image kernel run container clean
+
+# Bootable image, out/boot.img
+image: kernel
+	$(RUN) canopy boot/build.sh
 
 kernel: container
 	$(RUN) canopy kernel/build.sh
+
+# Boot the image in QEMU; press Ctrl-A X to quit.
+run:
+	$(RUN) -it canopy boot/qemu.sh
 
 container:
 	$(PODMAN) build -t canopy -f container/Containerfile .
