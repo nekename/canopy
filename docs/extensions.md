@@ -13,6 +13,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | AppleAPIC | Interrupt controllers | Apple |
 | IOPCIFamily | PCI buses and devices | Apple |
 | AppleI386PCI | PCI host bridge | Apple |
+| IOStorageFamily | Disks and partitions | Apple |
 
 They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 
