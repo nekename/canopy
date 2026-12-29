@@ -1,0 +1,26 @@
+Build the NVRAM controller class for x86_64
+
+Platform experts subclass it to back NVRAM with their own storage. XNU only builds it for arm64.
+
+Source: https://github.com/PureDarwin/PureDarwin (src/Kernel/xnu)
+---
+--- a/iokit/conf/files.x86_64
++++ b/iokit/conf/files.x86_64
+@@ -3,6 +3,9 @@
+ 
+ iokit/Kernel/IOSyncer.cpp				optional iokitcpp
+ 
++# an x86 platform expert can back IODTNVRAM with a controller, as arm64 does
++iokit/Families/IONVRAM/IONVRAMController.cpp				optional iokitcpp
++
+ iokit/Kernel/x86_64/IOAsmSupport.s                            standard
+ 
+ # Power Domains
+--- a/config/Private.x86_64.exports
++++ b/config/Private.x86_64.exports
+@@ -124,3 +124,5 @@
+ _hv_set*
+ _thread_set_no_smt
+ _vm_map_disable_hole_optimization
++__ZN17IONVRAMController*
++__ZTV17IONVRAMController
