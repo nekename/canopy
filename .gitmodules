@@ -42,3 +42,31 @@
 	path = upstream/PureDarwin
 	url = https://github.com/PureDarwin/PureDarwin
 	shallow = true
+[submodule "upstream/libpthread"]
+	path = upstream/libpthread
+	url = https://github.com/apple-oss-distributions/libpthread
+	shallow = true
+[submodule "upstream/IOACPIFamily"]
+	path = upstream/IOACPIFamily
+	url = https://github.com/apple-oss-distributions/IOACPIFamily
+	shallow = true
+[submodule "upstream/AppleAPIC"]
+	path = upstream/AppleAPIC
+	url = https://github.com/apple-oss-distributions/AppleAPIC
+	shallow = true
+[submodule "upstream/IOPCIFamily"]
+	path = upstream/IOPCIFamily
+	url = https://github.com/apple-oss-distributions/IOPCIFamily
+	shallow = true
+[submodule "upstream/AppleI386PCI"]
+	path = upstream/AppleI386PCI
+	url = https://github.com/apple-oss-distributions/AppleI386PCI
+	shallow = true
+[submodule "upstream/IOStorageFamily"]
+	path = upstream/IOStorageFamily
+	url = https://github.com/apple-oss-distributions/IOStorageFamily
+	shallow = true
+[submodule "upstream/IONetworkingFamily"]
+	path = upstream/IONetworkingFamily
+	url = https://github.com/apple-oss-distributions/IONetworkingFamily
+	shallow = true
