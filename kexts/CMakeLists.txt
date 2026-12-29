@@ -40,3 +40,4 @@ include(${UPSTREAM}/corecrypto/pd/kext.cmake)
 
 set(PUREDARWIN_KEXTS ${PUREDARWIN_SOURCE_DIR}/src/Kernel/Extensions)
 add_subdirectory(${PUREDARWIN_KEXTS}/Core/amfi amfi)
+add_subdirectory(pthread)
