@@ -17,6 +17,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | IONetworkingFamily | Network interfaces, which PDFreeBSDKPI links against | Apple |
 | PDFreeBSDKPI | [FreeBSD's kernel interfaces](freebsd.md) for its drivers | [Haiku](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network), ported by PureDarwin |
 | FreeBSDStorage | [Storage controllers](freebsd.md): NVMe, SATA, SCSI, SAS, RAID, SD and virtio, with their CD drives | [FreeBSD](https://github.com/freebsd/freebsd-src), unmodified |
+| zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 
 They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 
