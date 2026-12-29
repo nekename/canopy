@@ -39,6 +39,12 @@ g_destroy_bio(struct bio *bp)
 }
 
 void
+g_reset_bio(struct bio *bp)
+{
+	memset(bp, 0, sizeof(*bp));
+}
+
+void
 biodone(struct bio *bp)
 {
 	bp->bio_flags |= BIO_DONE;
@@ -111,7 +117,7 @@ disk_create(struct disk *disk, int version)
 	memset(&info, 0, sizeof(info));
 	info.disk = disk;
 	// CAM finds disks on threads of its own, long after their controller attached.
-	if (strcmp(disk->d_name, "nvd") != 0) {
+	if (strcmp(disk->d_name, "ada") == 0) {
 		dev = ((struct cam_periph *)disk->d_drv1)->path->bus->parent_dev;
 		info.pci = pd_pci_iokit_device(pci_get_bus(dev), pci_get_slot(dev), pci_get_function(dev));
 	}
@@ -241,4 +247,13 @@ bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem,
 		return (EINVAL);
 	error = bus_dmamap_load(tag, map, mem->u.md_vaddr, mem->md_len, load_done, &load, flags);
 	return (error != 0 ? error : load.error);
+}
+
+int
+bus_dmamap_load_bio(bus_dma_tag_t tag, bus_dmamap_t map, struct bio *bio,
+    bus_dmamap_callback_t *callback, void *arg, int flags)
+{
+	struct memdesc mem = memdesc_bio(bio);
+
+	return (bus_dmamap_load_mem(tag, map, &mem, callback, arg, flags));
 }

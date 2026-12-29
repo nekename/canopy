@@ -5,6 +5,9 @@
 #include <sys/rman.h>
 #include <sys/sbuf.h>
 #include <machine/stdarg.h>
+#include <shared.h>
+
+device_method_signature_t resolve_device_method(driver_t *driver, int id);
 
 int
 rman_init(struct rman *rm)
@@ -47,6 +50,37 @@ rman_release_resource(struct resource *r)
 	return (0);
 }
 
+void
+kobj_error_method(void)
+{
+}
+
+kobjop_t
+storage_method(device_t dev, int id, kobjop_t otherwise)
+{
+	device_method_signature_t method = NULL;
+
+	if (dev->driver != NULL)
+		method = resolve_device_method(dev->driver, id);
+	return (method != NULL ? (kobjop_t)method : otherwise);
+}
+
+device_state_t
+device_get_state(device_t dev)
+{
+	return (device_is_attached(dev) ? DS_ATTACHED : DS_NOTPRESENT);
+}
+
+int
+device_probe(device_t dev)
+{
+	driver_t *driver = __haiku_select_miibus_driver(dev);
+
+	if (driver == NULL || device_set_driver(dev, driver) != 0)
+		return (ENXIO);
+	return (0);
+}
+
 int
 device_delete_children(device_t dev)
 {
@@ -58,6 +92,32 @@ device_delete_children(device_t dev)
 		error = device_delete_child(dev, children[i]);
 	free(children, M_TEMP);
 	return (error);
+}
+
+int
+bus_map_resource(device_t dev, int type, struct resource *r, struct resource_map_request *request,
+    struct resource_map *map)
+{
+	map->r_bustag = r->r_bustag;
+	map->r_bushandle = r->r_bushandle + request->offset;
+	map->r_size = request->length;
+	map->r_vaddr = (void *)map->r_bushandle;
+	return (0);
+}
+
+int
+pci_find_next_cap(device_t dev, int capability, int start, int *result)
+{
+	int offset = pci_read_config(dev, start + PCICAP_NEXTPTR, 1);
+
+	while (offset != 0) {
+		if (pci_read_config(dev, offset + PCICAP_ID, 1) == capability) {
+			*result = offset;
+			return (0);
+		}
+		offset = pci_read_config(dev, offset + PCICAP_NEXTPTR, 1);
+	}
+	return (ENOENT);
 }
 
 int

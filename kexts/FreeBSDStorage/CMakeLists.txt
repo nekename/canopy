@@ -30,6 +30,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/cam/scsi/scsi_xpt.c
         ${FREEBSD}/cam/scsi/smp_all.c
         ${FREEBSD}/kern/subr_disk.c
+        ${FREEBSD}/kern/subr_sglist.c
         ${FREEBSD}/libkern/bsearch.c
         ${FREEBSD}/libkern/strspn.c
         ${FREEBSD}/dev/ahci/ahci.c
@@ -43,11 +44,22 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/nvme/nvme_pci.c
         ${FREEBSD}/dev/nvme/nvme_qpair.c
         ${FREEBSD}/dev/nvme/nvme_sysctl.c
-        ${FREEBSD}/dev/nvme/nvme_util.c)
+        ${FREEBSD}/dev/nvme/nvme_util.c
+        ${FREEBSD}/dev/virtio/virtio.c
+        ${FREEBSD}/dev/virtio/virtio_bus_if.c
+        ${FREEBSD}/dev/virtio/virtio_if.c
+        ${FREEBSD}/dev/virtio/virtqueue.c
+        ${FREEBSD}/dev/virtio/block/virtio_blk.c
+        ${FREEBSD}/dev/virtio/pci/virtio_pci.c
+        ${FREEBSD}/dev/virtio/pci/virtio_pci_if.c
+        ${FREEBSD}/dev/virtio/pci/virtio_pci_legacy.c
+        ${FREEBSD}/dev/virtio/pci/virtio_pci_modern.c)
 
 target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/freebsd.h"
     "SHELL:-iquote ${FREEBSD}/dev/nvme"
+    "SHELL:-iquote ${FREEBSD}/dev/virtio"
+    "SHELL:-iquote ${FREEBSD}/dev/virtio/pci"
     "SHELL:-idirafter ${FREEBSD}"
     -Werror=implicit-function-declaration)
 target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

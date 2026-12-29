@@ -35,6 +35,7 @@ typedef long long sbintime_t;
 #define PD_LINUXKPI
 #include <sys/module.h>
 #undef PD_LINUXKPI
+#include <sys/kobj.h>
 
 typedef unsigned long vm_size_t;
 typedef unsigned long vm_pindex_t;
@@ -114,10 +115,19 @@ int pdos_bootarg_int(const char *name, int def);
 #define TSENTER()
 #define TSEXIT()
 #define devctl_notify(system, subsystem, type, data)
+#define sysctl_oid storage_sysctl_oid
+struct sysctl_oid {
+	void *oid_arg1;
+};
+#undef SYSCTL_HANDLER_ARGS
+#define SYSCTL_HANDLER_ARGS struct sysctl_oid *oidp, void *arg1, int arg2, struct sysctl_req *req
 #undef SYSCTL_UQUAD
 #define SYSCTL_UQUAD(...)
 
 struct memdesc;
+struct bio;
+int bus_dmamap_load_bio(bus_dma_tag_t tag, bus_dmamap_t map, struct bio *bio,
+    bus_dmamap_callback_t *callback, void *arg, int flags);
 int bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem,
     bus_dmamap_callback_t *callback, void *arg, int flags);
 
@@ -163,9 +173,19 @@ struct intr_config_hook;
 #define config_intrhook_oneshot(func, arg) (func)(arg)
 #define device_set_descf(dev, format, ...) device_set_desc(dev, format)
 #define device_disable(dev)
+typedef enum { DS_NOTPRESENT = 10, DS_ATTACHED = 30 } device_state_t;
+device_state_t device_get_state(device_t dev);
+int device_probe(device_t dev);
 int device_delete_children(device_t dev);
 #define bus_dma_iommu_set_buswide(dev) 0
 #define SYSCTL_ADD_NODE_WITH_LABEL(...) NULL
+
+// Callers may leave out the result.
+#define pci_find_cap(dev, capability, result) \
+	pci_find_cap(dev, capability, (result) != NULL ? (result) : &(int){ 0 })
+int pci_find_next_cap(device_t dev, int capability, int start, int *result);
+#define pci_msix_pba_bar(dev) pci_msix_table_bar(dev) // drivers only map it, and need not
+#define round_page(x) (((unsigned long)(x) + PAGE_MASK) & ~(unsigned long)PAGE_MASK)
 
 struct proc;
 int kproc_kthread_add(void (*func)(void *), void *arg, struct proc **proc, struct thread **thread, int flags,

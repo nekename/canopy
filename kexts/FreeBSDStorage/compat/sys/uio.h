@@ -1,0 +1,14 @@
+// FreeBSD's struct uio, which the layer leaves out.
+#pragma once
+#include_next <sys/uio.h>
+
+enum uio_seg { UIO_USERSPACE, UIO_SYSSPACE };
+
+struct uio {
+	struct iovec *uio_iov;
+	int uio_iovcnt;
+	off_t uio_offset;
+	ssize_t uio_resid;
+	enum uio_seg uio_segflg;
+	struct thread *uio_td;
+};
