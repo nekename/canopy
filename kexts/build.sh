@@ -10,6 +10,7 @@ mkdir -p $obj
 $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib \
     -x c /dev/null -o $obj/libSystem.dylib
 
+/canopy/kexts/freebsd.sh
 for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily; do
     /canopy/patches/apply.sh $project
 done

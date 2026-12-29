@@ -70,3 +70,8 @@
 	path = upstream/IONetworkingFamily
 	url = https://github.com/apple-oss-distributions/IONetworkingFamily
 	shallow = true
+[submodule "upstream/freebsd"]
+	path = upstream/freebsd
+	url = https://github.com/freebsd/freebsd-src
+	update = none
+	shallow = true
