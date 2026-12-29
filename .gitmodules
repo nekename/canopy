@@ -75,3 +75,7 @@
 	url = https://github.com/freebsd/freebsd-src
 	update = none
 	shallow = true
+[submodule "upstream/openzfs"]
+	path = upstream/openzfs
+	url = https://github.com/openzfsonosx/openzfs-fork
+	shallow = true
