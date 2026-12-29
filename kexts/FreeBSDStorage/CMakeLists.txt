@@ -1,14 +1,18 @@
-# FreeBSD's storage drivers, unmodified, on the FreeBSD compatibility layer in PureDarwin.
+# FreeBSD's storage drivers on the FreeBSD compatibility layer in PureDarwin.
 include(/build/src/fbsdkpi/fbsdkpi.cmake)
 
 set(FREEBSD /build/src/freebsd/sys)
+
+# The layer has USB headers of its own, for network drivers on another USB stack. Search FreeBSD's first.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include/dev)
+file(CREATE_LINK ${FREEBSD}/dev/usb ${CMAKE_CURRENT_BINARY_DIR}/include/dev/usb SYMBOLIC)
 
 add_fbsdkpi_driver(FreeBSDStorage
     SHARED
     CLASS FreeBSDStorageController
     BUNDLE_IDENTIFIER org.canopy.driver.FreeBSDStorage
     INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
-    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/compat ${CMAKE_CURRENT_SOURCE_DIR}
+    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/compat ${CMAKE_CURRENT_BINARY_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}
     DEFINITIONS NVME_USE_NVD=1
     XNU_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDStorage.cpp
     SOURCES
@@ -124,6 +128,32 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/smartpqi/smartpqi_sis.c
         ${FREEBSD}/dev/smartpqi/smartpqi_tag.c
         ${FREEBSD}/dev/sym/sym_hipd.c
+        ${FREEBSD}/dev/usb/usb_busdma.c
+        ${FREEBSD}/dev/usb/usb_core.c
+        ${FREEBSD}/dev/usb/usb_device.c
+        ${FREEBSD}/dev/usb/usb_dynamic.c
+        ${FREEBSD}/dev/usb/usb_error.c
+        ${FREEBSD}/dev/usb/usb_handle_request.c
+        ${FREEBSD}/dev/usb/usb_hub.c
+        ${FREEBSD}/dev/usb/usb_if.c
+        ${FREEBSD}/dev/usb/usb_lookup.c
+        ${FREEBSD}/dev/usb/usb_msctest.c
+        ${FREEBSD}/dev/usb/usb_parse.c
+        ${FREEBSD}/dev/usb/usb_process.c
+        ${FREEBSD}/dev/usb/usb_request.c
+        ${FREEBSD}/dev/usb/usb_transfer.c
+        ${FREEBSD}/dev/usb/usb_util.c
+        ${FREEBSD}/dev/usb/controller/ehci.c
+        ${FREEBSD}/dev/usb/controller/ehci_pci.c
+        ${FREEBSD}/dev/usb/controller/ohci.c
+        ${FREEBSD}/dev/usb/controller/ohci_pci.c
+        ${FREEBSD}/dev/usb/controller/uhci.c
+        ${FREEBSD}/dev/usb/controller/uhci_pci.c
+        ${FREEBSD}/dev/usb/controller/usb_controller.c
+        ${FREEBSD}/dev/usb/controller/xhci.c
+        ${FREEBSD}/dev/usb/controller/xhci_pci.c
+        ${FREEBSD}/dev/usb/quirk/usb_quirk.c
+        ${FREEBSD}/dev/usb/storage/umass.c
         ${FREEBSD}/dev/virtio/virtio.c
         ${FREEBSD}/dev/virtio/virtio_bus_if.c
         ${FREEBSD}/dev/virtio/virtio_if.c
@@ -144,6 +174,7 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-iquote ${FREEBSD}/dev/mmc"
     "SHELL:-iquote ${FREEBSD}/dev/mvs"
     "SHELL:-iquote ${FREEBSD}/dev/sdhci"
+    "SHELL:-iquote ${FREEBSD}/dev/usb"
     "SHELL:-idirafter ${FREEBSD}"
     "SHELL:-idirafter ${FREEBSD}/.."
     -Werror=implicit-function-declaration)

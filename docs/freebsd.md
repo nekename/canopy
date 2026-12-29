@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled unmodified and linked into kernel extensions. `upstream/freebsd` only records which commit to use; `kexts/freebsd.sh` fetches the parts that are needed.
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use; `kexts/freebsd.sh` fetches the parts that are needed and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
@@ -14,15 +14,19 @@ PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility lay
 
 Drivers can call each other's methods, as virtio's do. FreeBSD generates the functions for this from `*_if.m` files, which `kexts/freebsd.sh` does too, with a number for each method.
 
-SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached.
+SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. So do USB disks.
+
+USB comes with FreeBSD's whole USB stack, but only with its driver for disks. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
 
 ## What has been tested
 
-All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. For CD drives this includes ejecting and inserting discs.
+All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. For CD drives this includes ejecting and inserting discs, and for USB disks plugging them in and unplugging them, also while in use.
 
 | Drivers | State |
 | --- | --- |
 | ahci, nvme, virtio_blk, virtio_scsi, pvscsi, mpt, sym | Work |
+| xhci, ehci, uhci, with umass | Work, also for the root filesystem |
+| ohci, with umass | Reads work. Larger writes are untested, as QEMU 10.0.13 stops the controller after 32 packets |
 | mfi | Works until QEMU's controller stops replying after about 9 MB, and only with changes to the driver for how QEMU differs from the hardware |
 | sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |

@@ -66,6 +66,14 @@ storage_method(device_t dev, int id, kobjop_t otherwise)
 	return (method != NULL ? (kobjop_t)method : otherwise);
 }
 
+int
+storage_call(device_t dev, int id)
+{
+	int (*method)(device_t) = (int (*)(device_t))storage_method(dev, id, NULL);
+
+	return (method != NULL ? method(dev) : ENXIO);
+}
+
 device_state_t
 device_get_state(device_t dev)
 {

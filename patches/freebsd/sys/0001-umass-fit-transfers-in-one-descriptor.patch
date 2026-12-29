@@ -1,0 +1,14 @@
+Send data to USB disks in pieces that fit in one xHCI transfer descriptor. QEMU only reports the first of a chain
+of them as finished, so longer transfers to USB 3 disks never end there.
+---
+--- a/sys/dev/usb/storage/umass.c
++++ b/sys/dev/usb/storage/umass.c
+@@ -174,7 +174,7 @@
+ #define	DPRINTF(...) do { } while (0)
+ #endif
+ 
+-#define	UMASS_BULK_SIZE (1 << 17)
++#define	UMASS_BULK_SIZE (1 << 16)
+ #define	UMASS_CBI_DIAGNOSTIC_CMDLEN 12	/* bytes */
+ #define	UMASS_MAX_CMDLEN MAX(12, CAM_MAX_CDBLEN)	/* bytes */
+ 

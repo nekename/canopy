@@ -11,6 +11,7 @@
 	DRIVER(ahci, pci) \
 	DRIVER(ahcich, ahci) \
 	DRIVER(ciss, pci) \
+	DRIVER(ehci, pci) \
 	DRIVER(mfi, pci) \
 	DRIVER(mfid, mfi) \
 	DRIVER(mfip, mfi) \
@@ -25,16 +26,26 @@
 	DRIVER(mvs, pci) \
 	DRIVER(mvsch, mvs) \
 	DRIVER(nvme, pci) \
+	DRIVER(ohci, pci) \
 	DRIVER(pvscsi, pci) \
 	DRIVER(sdhci_pci, pci) \
 	DRIVER(siis, pci) \
 	DRIVER(siisch, siis) \
 	DRIVER(smartpqi, pci) \
 	DRIVER(sym, pci) \
+	DRIVER(uhci, pci) \
+	DRIVER(uhub, uhub) \
+	DRIVER(uhub, usbus) \
+	DRIVER(umass, uhub) \
+	DRIVER(usbus, ehci) \
+	DRIVER(usbus, ohci) \
+	DRIVER(usbus, uhci) \
+	DRIVER(usbus, xhci) \
 	DRIVER(virtio_blk, virtio_pci) \
 	DRIVER(virtio_pci_legacy, pci) \
 	DRIVER(virtio_pci_modern, pci) \
-	DRIVER(virtio_scsi, virtio_pci)
+	DRIVER(virtio_scsi, virtio_pci) \
+	DRIVER(xhci, pci)
 
 #define DECLARE(name, bus) extern driver_t *DRIVER_MODULE_NAME(name, bus);
 DRIVERS(DECLARE)

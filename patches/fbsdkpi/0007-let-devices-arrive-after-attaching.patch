@@ -1,0 +1,14 @@
+Let a device that a bus finds later, such as a USB one, belong to the same driver extension as the bus. Only
+devices made while a controller attached did.
+---
+--- a/haiku/freebsd_network/device.c
++++ b/haiku/freebsd_network/device.c
+@@ -405,6 +405,8 @@
+ 	child->parent = parent;
+ 
+ 	if (parent != NULL) {
++		if (child->pd_driver == NULL)
++			child->pd_driver = parent->pd_driver;
+ 		list_add_item(&parent->children, child);
+ 		child->root = parent->root;
+ 	} else {

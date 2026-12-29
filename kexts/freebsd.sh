@@ -8,23 +8,28 @@ src=/build/src/freebsd
 # The submodule only records the commit. It is never checked out, as most of FreeBSD is not needed.
 commit=$(git -c safe.directory=$root -C $root rev-parse :upstream/freebsd)
 url=$(git config -f $root/.gitmodules submodule.upstream/freebsd.url)
-version="$commit $(sha256sum < "$0")"
+version="$commit $(cat "$0" $root/patches/freebsd/sys/*.patch | sha256sum)"
 [ "$(cat $src/version 2> /dev/null)" = "$version" ] && exit
 
 rm -rf $src
 git init -q $src
 git -C $src remote add origin "$url"
 git -C $src sparse-checkout set sys/cam \
-    sys/dev/{aac,aacraid,ahci,ciss,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,virtio,vmware/pvscsi} \
+    sys/dev/{aac,aacraid,ahci,ciss,hid,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,usb,virtio,vmware/pvscsi} \
     sys/geom sys/kern sys/libkern sys/sys sys/tools
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
+for patch in $root/patches/freebsd/sys/*.patch; do
+    patch -d $src -p1 --no-backup-if-mismatch -s < "$patch"
+done
 # FreeBSD's build also generates these: the functions through which drivers call each other's methods.
-for interface in $src/sys/dev/{mmc/{mmcbr_if,mmcbus_if},mvs/mvs_if,sdhci/sdhci_if,virtio/{virtio_if,virtio_bus_if,pci/virtio_pci_if}}.m; do
+for interface in $src/sys/dev/{mmc/{mmcbr_if,mmcbus_if},mvs/mvs_if,sdhci/sdhci_if,usb/usb_if,virtio/{virtio_if,virtio_bus_if,pci/virtio_pci_if}}.m; do
     (cd "$(dirname "$interface")" && awk -f $src/sys/tools/makeobjops.awk "$interface" -h &&
         awk -f $src/sys/tools/makeobjops.awk "$interface" -c)
     # The layer finds methods by number.
     sed -i -E 's/^\t0, \{ &(.*)_desc,/\tID_\1, { \&\1_desc,/' "${interface%.m}.c"
     sed -nE 's/^extern struct kobjop_desc (.*)_desc;/ID_\1,/p' "${interface%.m}.h" >> $src/method_ids.h
 done
+# The names and numbers of USB devices
+(cd $src/sys/dev/usb && awk -f $src/sys/tools/usbdevs2h.awk usbdevs -h && awk -f $src/sys/tools/usbdevs2h.awk usbdevs -d)
 echo "$version" > $src/version

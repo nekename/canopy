@@ -10,6 +10,7 @@ typedef unsigned int __uint32_t;
 typedef unsigned long __uint64_t;
 typedef int __int32_t;
 typedef long __int64_t;
+typedef __PTRDIFF_TYPE__ __ptrdiff_t;
 typedef long long sbintime_t;
 #define __result_use_check __attribute__((__warn_unused_result__))
 #define __diagused __attribute__((__unused__))
@@ -33,9 +34,10 @@ typedef long long sbintime_t;
 #include <dev/pci/pcireg.h>
 #include <dev/pci/pcivar.h>
 
-// The layer runs module event handlers only for code that asks for LinuxKPI's variant.
+// The layer runs module event handlers, and has all of sx(9), only for code that asks for LinuxKPI's variant.
 #define PD_LINUXKPI
 #include <sys/module.h>
+#include <sys/sx.h>
 #undef PD_LINUXKPI
 #include <sys/kobj.h>
 
@@ -68,6 +70,10 @@ unsigned long storage_physical_pages(void);
 #define mtx_padalign mtx
 #define PRIBIO 16
 #define PI_DISK 0
+#define PI_SWI(x) 0
+#define SWI_NET 0
+#define SWI_CAMBIO 0
+#define PI_DULL 0
 #define INTR_TYPE_MISC 16
 #define INTR_TYPE_BIO 256
 
@@ -165,7 +171,9 @@ binuptime(struct bintime *bt)
 	bt->frac = (uint64_t)now << 32;
 }
 
-// There are no device hints.
+// There are no device hints, or settings for lists of quirks.
+#define testenv(name) 0
+#define kern_getenv(name) NULL
 #define resource_find_dev(anchor, name, unit, key, value) ENOENT
 #define resource_find_match(...) ENOENT
 #define resource_string_value(name, unit, key, value) ENOENT
@@ -328,6 +336,32 @@ extern struct mtx storage_topology;
 #define mstosbt(ms) ((ms) * SBT_1MS)
 #define taskqueue_bus taskqueue_thread
 #define ulmin(a, b) MIN((unsigned long)(a), (unsigned long)(b))
+
+// What only the USB stack uses.
+#define SI_SUB_KICK_SCHEDULER 0xa000000
+#define RFHIGHPID 0
+#define kthread_suspend_check()
+#define kthread_suspend(td, timeout)
+#undef sched_prio
+#define sched_prio(td, priority)
+#define WITNESS_WARN(...)
+#define BUS_DMA_KEEP_PG_OFFSET 0 // the USB stack takes the offset from the address that it is given
+#define DECLARE_CLASS(name) extern driver_t name
+#define strdup(string, type) strdup(string)
+#define devclass_find(name) NULL
+#define devclass_get_device(class, unit) NULL
+#define devclass_get_maxunit(class) (-1)
+#define devclass_get_softc(class, unit) NULL
+#define pci_find_device(vendor, device) NULL
+#define DEVICE_SUSPEND(dev) storage_call(dev, ID_device_suspend)
+#define DEVICE_RESUME(dev) storage_call(dev, ID_device_resume)
+int storage_call(device_t dev, int id);
+#define BUS_LOCATOR_UEFI "UEFI"
+#define bus_generic_get_device_path(...) ENOTSUP
+typedef void bus_driver_added_t(device_t dev, driver_t *driver);
+typedef int bus_child_location_t(device_t dev, device_t child, struct sbuf *sb);
+typedef int bus_child_pnpinfo_t(device_t dev, device_t child, struct sbuf *sb);
+typedef int bus_get_device_path_t(device_t dev, device_t child, const char *locator, struct sbuf *sb);
 
 // The layer uses Haiku's error numbers, which are negative. CAM combines FreeBSD's with flags.
 static inline int
