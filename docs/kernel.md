@@ -7,6 +7,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | Patch | Purpose |
 | --- | --- |
 | 0001 | Let the build validate export lists on Linux, where `/dev/null` cannot be seeked |
+| 0002 | Boot without typed allocation data, which only Apple's compiler generates (from [darwin_embedded](https://github.com/merckhung/darwin_embedded)) |
 
 ## Differences from Apple's kernel
 

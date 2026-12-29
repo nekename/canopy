@@ -1,0 +1,29 @@
+Allow booting without typed kalloc views
+
+With kernel/apple-builtins.h, parsing sends every view to the data heap and leaves none to
+distribute among zones, which would divide by zero.
+
+Source: https://github.com/merckhung/darwin_embedded (src/Kernel/xnu)
+---
+--- a/osfmk/kern/kalloc.c
++++ b/osfmk/kern/kalloc.c
+@@ -1869,6 +1869,9 @@
+ 	 */
+ 	kt_count = kalloc_type_view_parse(KTV_FIXED);
+ 	assert(kt_count < KALLOC_TYPE_SIZE_MASK);
++	if (kt_count == 0) {
++		return;
++	}
+ 
+ #if MACH_ASSERT
+ 	vm_size_t sig_slist_size = (size_t) kt_count * sizeof(uint16_t);
+@@ -1989,6 +1992,9 @@
+ 	 */
+ 	kt_count = kalloc_type_view_parse(KTV_VAR);
+ 	assert(kt_count < UINT32_MAX);
++	if (kt_count == 0) {
++		return;
++	}
+ 
+ #if MACH_ASSERT
+ 	vm_size_t sig_slist_size = (size_t) kt_count * sizeof(uint32_t);
