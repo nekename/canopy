@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+"""The subset of plutil used by XNU's makefiles: -lint, -convert and -extract."""
+import plistlib
+import sys
+
+args = [arg for arg in sys.argv[1:] if arg != "-s"]
+operation = args.pop(0)
+
+
+def load(path):
+    with open(path, "rb") as file:
+        return plistlib.load(file)
+
+
+if operation == "-lint":
+    for path in args:
+        load(path)
+elif operation == "-convert":
+    formats = {"binary1": plistlib.FMT_BINARY, "xml1": plistlib.FMT_XML}
+    kind, path = args
+    data = load(path)
+    with open(path, "wb") as file:
+        plistlib.dump(data, file, fmt=formats[kind], sort_keys=False)
+elif operation == "-extract":
+    key, kind, path = [arg for arg in args if arg != "-n"]
+    if kind != "raw":
+        sys.exit(f"plutil: unsupported extraction format: {kind}")
+    value = load(path)
+    for component in key.split("."):
+        value = value[component]
+    print(value, end="" if "-n" in args else "\n")
+else:
+    sys.exit(f"plutil: unsupported operation: {operation}")

@@ -1,0 +1,28 @@
+FROM docker.io/library/debian:trixie
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bison clang cmake flex git libbsd-dev \
+        libssl-dev lld llvm llvm-dev m4 make ninja-build original-awk \
+        patch pax perl python3 rsync tcsh unifdef uuid-dev xxd zlib1g-dev \
+    && update-alternatives --set awk /usr/bin/original-awk \
+    && rm -rf /var/lib/apt/lists/*
+
+# Stand-ins for the macOS tools that Apple's makefiles call by absolute path.
+COPY container/shims/xcrun container/shims/plutil container/shims/sw_vers /usr/bin/
+COPY container/shims/sysctl /usr/sbin/
+COPY container/shims/install /usr/local/bin/
+
+COPY upstream/apple-libdispatch /src/apple-libdispatch
+COPY upstream/bootstrap_cmds /src/bootstrap_cmds
+COPY upstream/cctools-port /src/cctools-port
+COPY upstream/iig-tools /src/iig-tools
+COPY upstream/kc-tools /src/kc-tools
+COPY patches/iig-tools /src/patches/iig-tools
+COPY container/host-include /opt/toolchain/host/include
+COPY container/build-toolchain.sh container/shims/host-cc /src/
+RUN /src/build-toolchain.sh && rm -rf /src
+
+COPY container/shims/clang container/shims/host-cc /opt/toolchain/bin/
+RUN ln -s clang /opt/toolchain/bin/clang++
+
+WORKDIR /canopy

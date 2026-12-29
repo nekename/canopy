@@ -1,0 +1,5 @@
+#!/bin/bash
+# BSD install's -S (safe copy) means something else to GNU install, which is always safe enough.
+args=()
+for arg; do [ "$arg" = -S ] || args+=("$arg"); done
+exec /usr/bin/install "${args[@]}"

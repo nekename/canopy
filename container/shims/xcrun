@@ -1,0 +1,18 @@
+#!/bin/bash
+# Minimal xcrun: resolves tools from the Canopy toolchain, then from PATH.
+resolve() {
+    case "$1" in gm4) set -- m4 ;; esac
+    if [ -x "/opt/toolchain/bin/$1" ]; then echo "/opt/toolchain/bin/$1"; else command -v "$1"; fi
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -sdk|--sdk) shift 2 ;;
+        -find|--find) resolve "$2"; exit ;;
+        -show-sdk-path|--show-sdk-path) echo "${CANOPY_SDK:-/}"; exit ;;
+        -show-sdk-version|--show-sdk-version) sw_vers -productVersion; exit ;;
+        -show-sdk-platform-path|--show-sdk-platform-path) echo /MacOSX.platform; exit ;;
+        -*) shift ;;
+        *) tool=$(resolve "$1") || exit 1; shift; exec "$tool" "$@" ;;
+    esac
+done

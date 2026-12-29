@@ -1,0 +1,105 @@
+Pass the file's own enums and structs by value
+
+Pointers to them were taken for object references.
+---
+--- a/include/ast.h
++++ b/include/ast.h
+@@ -18,6 +18,7 @@
+ 
+ #include <cstdint>
+ #include <map>
++#include <set>
+ #include <string>
+ #include <vector>
+ 
+@@ -94,6 +95,8 @@
+   std::map<std::string, int> charArrayTypedefs;
+   std::map<std::string, ArrayTypedef> arrayTypedefs;
+   std::map<std::string, int> enumConstants;
++  /* enums and structs defined in this file, which are passed by value */
++  std::set<std::string> enums, structs;
+ };
+ 
+ bool parseIigFile(const std::string &path, const std::string &text, File &out,
+--- a/src/codegen.cpp
++++ b/src/codegen.cpp
+@@ -23,6 +23,10 @@
+ 
+ namespace {
+ 
++/* Set once per File by generateHeader/generateImpl, like g_charArrayTypedefs below. */
++const std::set<std::string> *g_enums = nullptr;
++const std::set<std::string> *g_structs = nullptr;
++
+ /* Types passed by value or as scalar out-pointers (everything else behind a
+  * '*' is treated as an OSObject reference). */
+ bool
+@@ -41,6 +45,7 @@
+   while (!base.empty() && (base.back() == '*' || base.back() == ' '))
+     base.pop_back();
+   if (scalars.count(base)) return true;
++  if (g_enums && g_enums->count(base)) return true;
+   /* OSObject-derived classes that collide with the enum-suffix heuristic
+    * below (e.g. "OSAction" ends in "Action" but is a reference type, not a
+    * scalar) */
+@@ -74,6 +79,7 @@
+   /* drop const and stars */
+   while (true) {
+     if (b.compare(0, 6, "const ") == 0) { b = b.substr(6); continue; }
++    if (b.compare(0, 7, "struct ") == 0) { b = b.substr(7); continue; }
+     size_t c = b.rfind(" const");
+     if (c != std::string::npos && c == b.size() - 6) {
+       b = b.substr(0, c);
+@@ -137,7 +143,8 @@
+   static const std::set<std::string> structs = {
+     "IODMACommandSpecification",
+   };
+-  return structs.count(baseType(t)) != 0;
++  return structs.count(baseType(t)) != 0 ||
++         (g_structs && g_structs->count(baseType(t)));
+ }
+ 
+ ParamDir
+@@ -166,7 +173,8 @@
+   if (isPlainStructType(p.type) && isConst) return ParamDir::InStruct;
+   /* plain structs (leading underscore convention, e.g. _IOMDPrivateState)
+    * are copied out by value in the reply */
+-  if (!baseType(p.type).empty() && baseType(p.type)[0] == '_' && !isConst)
++  if (!baseType(p.type).empty() && !isConst &&
++      (baseType(p.type)[0] == '_' || (g_structs && g_structs->count(baseType(p.type)))))
+     return ParamDir::OutStruct;
+   return ParamDir::InObject; /* OSObject-derived by reference */
+ }
+@@ -597,6 +605,8 @@
+ {
+   g_charArrayTypedefs = &f.charArrayTypedefs;
+   g_arrayTypedefs = &f.arrayTypedefs;
++  g_enums = &f.enums;
++  g_structs = &f.structs;
+   o += "/* iig-lite generated from " + f.basename + " - kernel-side subset;"
+        " msgids are NOT Apple-ABI */\n\n";
+   for (auto &ch : f.chunks) {
+@@ -1159,6 +1169,8 @@
+ {
+   g_charArrayTypedefs = &f.charArrayTypedefs;
+   g_arrayTypedefs = &f.arrayTypedefs;
++  g_enums = &f.enums;
++  g_structs = &f.structs;
+   std::string stem = f.basename;
+   size_t dot = stem.rfind('.');
+   if (dot != std::string::npos) stem = stem.substr(0, dot);
+--- a/src/parse.cpp
++++ b/src/parse.cpp
+@@ -361,6 +361,12 @@
+       }
+       p = semi + 1;
+     }
++    auto toks = tokenize(clean0);
++    for (size_t i = 0; i + 2 < toks.size(); i++) {
++      if (toks[i + 2] != "{" && toks[i + 2] != ":") continue;
++      if (toks[i] == "enum") out.enums.insert(toks[i + 1]);
++      if (toks[i] == "struct") out.structs.insert(toks[i + 1]);
++    }
+   }
+ 
+   /* pull out "@iig implementation" ... "@iig end" regions: their content is

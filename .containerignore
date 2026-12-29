@@ -1,0 +1,9 @@
+*
+!container
+!patches/iig-tools
+!upstream/apple-libdispatch
+!upstream/bootstrap_cmds
+!upstream/cctools-port
+!upstream/iig-tools
+!upstream/kc-tools
+**/.git

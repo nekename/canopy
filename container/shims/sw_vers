@@ -1,0 +1,3 @@
+#!/bin/sh
+# The macOS release that the pinned Apple sources belong to.
+echo 26.5

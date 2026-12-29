@@ -1,0 +1,17 @@
+#!/bin/bash
+# Compiles Apple's build-time tools for the Linux host.
+host=/opt/toolchain/host
+args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -isysroot) shift ;;
+        -mmacosx-version-min=*) ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+# Apple's tools assume that char is signed, which it is not on ARM Linux.
+exec clang -fsigned-char -D_GNU_SOURCE -Dlinux -D__private_extern__= -D__dead2= -D__LITTLE_ENDIAN__ \
+    -D"__$(uname -m | sed s/aarch64/arm64/)__" -DHAVE_BCMP -DHAVE_BCOPY -DHAVE_BZERO -DHAVE_INDEX -DHAVE_RINDEX \
+    -I$host/include -I$host/cctools/foreign -I$host/cctools -include host-compat.h "${args[@]}" -Wno-unused-command-line-argument \
+    $host/libmacho.a $host/libstuff.a -lbsd -lstdc++ -luuid

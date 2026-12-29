@@ -1,0 +1,83 @@
+Resolve array bounds given as macros
+
+XNU's IOUserServer.iig declares `const char path[kIOUserServrMaxModulePathLength]`.
+
+Source: https://github.com/merckhung/darwin_embedded (tools/iig)
+---
+--- a/include/ast.h
++++ b/include/ast.h
+@@ -29,6 +29,7 @@
+   std::string defaultValue; /* without '=', empty if none */
+   bool isTarget = false;    /* TARGET annotation */
+   int arrayCount = 0;       /* "T * const foo[32]" -> 32; 0 = not an array */
++  std::string arrayCountExpression;
+   std::string portDisposition; /* MACH_MSG_TYPE_* for PORTMAKESEND/COPYSEND */
+ };
+ 
+--- a/src/parse.cpp
++++ b/src/parse.cpp
+@@ -179,9 +179,13 @@
+   }
+   if (toks.empty()) { error = "empty parameter: " + raw; return false; }
+ 
+-  /* name = last identifier; watch for arrays "value[0]" (not expected) */
++  /* The name precedes an array declarator; its bound may be an identifier. */
++  size_t declaratorEnd = toks.size();
++  for (size_t i = 0; i < toks.size(); i++) {
++    if (toks[i] == "[") { declaratorEnd = i; break; }
++  }
+   size_t nameIdx = toks.size();
+-  for (size_t i = toks.size(); i-- > 0;) {
++  for (size_t i = declaratorEnd; i-- > 0;) {
+     if (isIdentChar(toks[i][0]) && !isdigit((unsigned char)toks[i][0])) {
+       nameIdx = i;
+       break;
+@@ -197,6 +201,7 @@
+       isArray = true;
+       toks.erase(toks.begin() + i); /* '[' */
+       if (i < toks.size() && toks[i] != "]") {
++        p.arrayCountExpression = toks[i];
+         p.arrayCount = atoi(toks[i].c_str());
+         toks.erase(toks.begin() + i);
+       }
+@@ -326,6 +331,19 @@
+    * classes. */
+   {
+     std::string clean0 = blankComments(text);
++    size_t lineStart = 0;
++    while (lineStart < clean0.size()) {
++      size_t lineEnd = clean0.find('\n', lineStart);
++      if (lineEnd == std::string::npos) lineEnd = clean0.size();
++      auto define = tokenize(clean0.substr(lineStart, lineEnd - lineStart));
++      if (define.size() == 4 && define[0] == "#" && define[1] == "define") {
++        char *end = nullptr;
++        long value = strtol(define[3].c_str(), &end, 0);
++        if (end && *end == '\0' && value > 0 && value <= 0x7fffffff)
++          out.enumConstants[define[2]] = static_cast<int>(value);
++      }
++      lineStart = lineEnd + 1;
++    }
+     size_t p = 0;
+     while ((p = clean0.find("typedef", p)) != std::string::npos) {
+       size_t semi = clean0.find(';', p);
+@@ -494,8 +512,19 @@
+       Method m;
+       std::string merr;
+       m.fromExtends = !cls.extendsName.empty();
+-      if (parseMethod(d, m, merr))
++      if (parseMethod(d, m, merr)) {
++        for (auto &param : m.params) {
++          if (!param.arrayCountExpression.empty() && param.arrayCount == 0) {
++            auto constant = out.enumConstants.find(param.arrayCountExpression);
++            if (constant == out.enumConstants.end()) {
++              error = "unresolved array bound: " + param.arrayCountExpression;
++              return false;
++            }
++            param.arrayCount = constant->second;
++          }
++        }
+         cls.methods.push_back(m);
++      }
+       else if (!merr.empty()) { error = merr; return false; }
+       /* non-method declarations (fields, using, typedefs) are skipped */
+     }

@@ -1,0 +1,168 @@
+Generate kernel-side dispatch for xnu-12377
+
+The kernel no longer declares IORPCMessageFromMach(); it passes its own validated copy of each
+message in IORPC::kernelContent. Also cover local static RPCs and kernel-only actions.
+
+Source: https://github.com/merckhung/darwin_embedded (tools/iig)
+---
+--- a/src/codegen.cpp
++++ b/src/codegen.cpp
+@@ -447,6 +447,14 @@
+   }
+ 
+   /* protected: LOCAL impl declarations */
++  if (c.isNative && c.isKernel) {
++    for (auto &mi : infos) {
++      const Method &m = *mi.m;
++      if (m.isStatic && m.isLocal && wantsRpc(m) && !m.isOverride)
++        o += "    static " + m.returnType + "\\\n    " + m.name +
++             "_Call(" + mi.args() + ");\\\n\\\n";
++    }
++  }
+   o += "\\\nprotected:\\\n    /* _Impl methods */\\\n\\\n";
+   for (auto &mi : infos) {
+     const Method &m = *mi.m;
+@@ -521,8 +529,10 @@
+       o += "        " + paramDeclDecayed(m.params[i]);
+       o += (i + 1 < m.params.size()) ? ",\\\n" : "";
+     }
+-    o += m.isConst ? ") const APPLE_KEXT_OVERRIDE;\\\n\\\n"
+-                  : ") APPLE_KEXT_OVERRIDE;\\\n\\\n";
++    o += m.isConst ? ") const" : ")";
++    if (m.isPureVirtual) o += " = 0";
++    else if (m.isOverride) o += " APPLE_KEXT_OVERRIDE";
++    o += ";\\\n\\\n";
+   }
+   o += "\n\n";
+ 
+@@ -573,6 +583,12 @@
+     o += "    " + c.name + "_Methods\n    " + c.name + "_VirtualMethods\n};\n\n";
+     o += "#endif /* !KERNEL */\n";
+   }
++  for (const auto &m : c.methods) {
++    if (!m.isKernelOnly || m.actionType.empty()) continue;
++    const std::string action = "OSAction_" + c.name + "_" + m.name;
++    o += "#if KERNEL\nclass " + action + " : public OSAction\n{\n"
++         "    OSDeclareDefaultStructors(" + action + ");\n};\n#endif\n";
++  }
+   o += "\n";
+ }
+ 
+@@ -680,7 +696,8 @@
+   o += "typedef union\n{\n    const IORPC rpc;\n    struct\n    {\n";
+   o += "        const struct " + mi.msg() + " * message;\n";
+   o += "        struct " + mi.rpl() + "       * reply;\n";
+-  o += "        uint32_t sendSize;\n        uint32_t replySize;\n    };\n}\n" +
++  o += "        uint32_t sendSize;\n        uint32_t replySize;\n"
++       "#if KERNEL\n        IORPCMessage * kernelContent;\n#endif\n    };\n}\n" +
+        mi.cls + "_" + m.name + "_Invocation;\n";
+ }
+ 
+@@ -792,12 +809,14 @@
+   if (mi.targetInvokeOneway) {
+     o += "    IORPC rpc = { .message = &buf.msg.mach, .reply = NULL,"
+          " .sendSize = sizeof(*msg), .replySize = 0 };\n";
++    o += "#if KERNEL\n    rpc.kernelContent = &msg->content.__hdr;\n#endif\n";
+     o += "    " + target->name + "->Invoke(rpc);\n}\n\n";
+     return;
+   }
+ 
+   o += "    IORPC _rpc = { .message = &buf.msg.mach, .reply = &buf.rpl.rpl.mach,"
+        " .sendSize = sizeof(buf.msg), .replySize = sizeof(buf.rpl) };\n";
++  o += "#if KERNEL\n    _rpc.kernelContent = &msg->content.__hdr;\n#endif\n";
+   if (m.isStatic) {
+     o += "    ret = OSMTypeID(" + c.name + ")->Invoke(_rpc);\n\n";
+   } else {
+@@ -1000,7 +1019,9 @@
+   if (c.isNative && !c.superName.empty()) {
+     bool isAbstract = false;
+     for (auto &m : c.methods) {
+-      if (m.isPureVirtual) {
++      // LOCAL RPC callbacks get concrete marshaling wrappers in the kernel.
++      // Only a local-only pure virtual declaration keeps the class abstract.
++      if (m.isPureVirtual && m.isLocalOnly) {
+         isAbstract = true;
+         break;
+       }
+@@ -1029,7 +1050,9 @@
+   o += "kern_return_t\n" + c.name + "::_Dispatch(" + c.name +
+        " * self, const IORPC rpc)\n{\n"
+        "    kern_return_t ret = kIOReturnUnsupported;\n"
+-       "    IORPCMessage * msg = IORPCMessageFromMach(rpc.message, false);\n\n"
++       "#if KERNEL\n    IORPCMessage * msg = rpc.kernelContent;\n"
++       "#else\n    IORPCMessage * msg = IORPCMessageFromMach(rpc.message, false);\n#endif\n"
++       "    if (!msg) return kIOReturnIPCError;\n\n"
+        "    switch (msg->msgid)\n    {\n";
+   for (auto &mi : infos) {
+     const Method &m = *mi.m;
+@@ -1071,12 +1094,14 @@
+   o += "#if KERNEL\nkern_return_t\n" + c.name +
+        "::MetaClass::Dispatch(const IORPC rpc)\n{\n"
+        "    kern_return_t ret = kIOReturnUnsupported;\n"
+-       "    IORPCMessage * msg = IORPCMessageFromMach(rpc.message, false);\n\n"
++       "#if KERNEL\n    IORPCMessage * msg = rpc.kernelContent;\n"
++       "#else\n    IORPCMessage * msg = IORPCMessageFromMach(rpc.message, false);\n#endif\n"
++       "    if (!msg) return kIOReturnIPCError;\n\n"
+        "    switch (msg->msgid)\n    {\n";
+   for (auto &mi : infos) {
+     const Method &m = *mi.m;
+     if (!wantsRpc(m) || m.isOverride) continue;
+-    if (!m.isStatic || m.isLocal) continue;
++    if (!m.isStatic || (m.isLocal && !(c.isNative && c.isKernel))) continue;
+     o += "        case " + mi.id() + ":\n";
+     o += "            ret = " + c.name + "::" + m.name + "_Invoke(rpc, &" +
+          c.name + "::" + m.name + "_Impl);\n            break;\n";
+@@ -1090,6 +1115,15 @@
+     if (!wantsRpc(m) || m.isOverride) continue;
+     bool wrapper = wantsWrapper(m);
+     if (wrapper && !hasHandWrittenWrapper(c, m)) emitWrapper(c, mi, o);
++    if (c.isNative && c.isKernel && m.isStatic && m.isLocal) {
++      o += "#if KERNEL\n" + m.returnType + "\n" + c.name + "::" + m.name +
++           "_Call(" + mi.args() + ")\n{\n    return " + m.name + "(";
++      for (size_t i = 0; i < m.params.size(); ++i) {
++        if (i) o += ", ";
++        o += m.params[i].name;
++      }
++      o += ");\n}\n#endif\n\n";
++    }
+     if (!m.actionType.empty()) {
+       /* TYPE(Cls::Method) - action creator */
+       std::string t = m.actionType; /* "IOHIDDevice::CompleteReport" */
+@@ -1097,10 +1131,24 @@
+       std::string typeId = (sep == std::string::npos)
+           ? c.name + "_" + t + "_ID"
+           : t.substr(0, sep) + "_" + t.substr(sep + 2) + "_ID";
++      const std::string action = "OSAction_" + c.name + "_" + m.name;
++      if (m.isKernelOnly)
++        o += "#if KERNEL\nOSDefineMetaClassAndStructors(" + action +
++             ", OSAction)\n#endif\n\n";
+       o += "kern_return_t\n" + c.name + "::CreateAction" + m.name +
+-           "(size_t referenceSize, OSAction ** action)\n{\n"
+-           "    return OSAction::Create(this, " + mi.id() + ", " + typeId +
+-           ", referenceSize, action);\n}\n\n";
++           "(size_t referenceSize, OSAction ** action)\n{\n";
++      if (m.isKernelOnly)
++        o += "#if KERNEL\n#if defined(IOKIT_ENABLE_SHARED_PTR)\n"
++             "    auto typeName = OSString::withCString(\"" + action + "\");\n"
++             "#else\n    OSSharedPtr<OSString> typeName(OSString::withCString(\"" +
++             action + "\"), OSNoRetain);\n#endif\n"
++             "    if (!typeName) return kIOReturnNoMemory;\n"
++             "    return OSAction::CreateWithTypeName(this, " + mi.id() + ", " +
++             typeId + ", referenceSize, typeName.get(), action);\n#else\n";
++      o += "    return OSAction::Create(this, " + mi.id() + ", " + typeId +
++           ", referenceSize, action);\n";
++      if (m.isKernelOnly) o += "#endif\n";
++      o += "}\n\n";
+     }
+     if (wrapper) emitInvoke(c, mi, o);
+   }
+@@ -1118,7 +1166,8 @@
+   o += "/* iig-lite generated from " + f.basename + " - kernel-side subset;"
+        " msgids are NOT Apple-ABI */\n\n";
+   o += "#undef IIG_IMPLEMENTATION\n#define IIG_IMPLEMENTATION \t" + f.basename + "\n\n";
+-  o += "#if KERNEL\n#include <libkern/c++/OSString.h>\n#else\n"
++  o += "#if KERNEL\n#include <libkern/c++/OSString.h>\n"
++       "#include <libkern/c++/OSSharedPtr.h>\n#else\n"
+        "#include <DriverKit/DriverKit.h>\n#endif /* KERNEL */\n"
+        "#include <DriverKit/IOReturn.h>\n"
+        "#include <IOKit/IORPC.h>\n";
