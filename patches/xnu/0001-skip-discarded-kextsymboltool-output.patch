@@ -1,0 +1,18 @@
+Skip kextsymboltool output when it is discarded
+
+The build validates export lists by writing to /dev/null, which cannot be seeked on Linux.
+---
+--- a/SETUP/kextsymboltool/kextsymboltool.c
++++ b/SETUP/kextsymboltool/kextsymboltool.c
+@@ -714,6 +714,11 @@
+ 		goto finish;
+ 	}
+ 
++	if (!strcmp(output_name, "/dev/null")) {
++		err = kErrorNone;
++		goto finish;
++	}
++
+ 	fd = open(output_name, O_WRONLY | O_CREAT | O_TRUNC, 0755);
+ 	if (-1 == fd) {
+ 		perror("kextsymboltool: error: couldn't write output");
