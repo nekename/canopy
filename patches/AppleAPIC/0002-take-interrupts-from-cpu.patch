@@ -1,0 +1,56 @@
+Take interrupts from the CPU's interrupt controller and acknowledge them
+
+Apple's platform driver, which is closed, connects the two on macOS.
+
+Source: https://github.com/PureDarwin/PureDarwin (AppleAPIC)
+---
+--- a/AppleAPIC.cpp
++++ b/AppleAPIC.cpp
+@@ -201,6 +201,18 @@ bool AppleAPIC::start( IOService * provider )
+           (uint32_t) GET_FIELD( indexRead( kIndexVER ), kVERVersion ),
+           (uint32_t) _vectorBase, (uint32_t) (_vectorBase + _vectorCount - 1));
+ 
++    // Take interrupts from the CPU's interrupt controller.
++
++    getPlatform()->setCPUInterruptProperties( provider );
++    if ( provider->registerInterrupt( 0, this, getInterruptHandlerAddress(), 0 )
++         != kIOReturnSuccess )
++    {
++        APIC_LOG("IOAPIC-%ld: no CPU interrupt\n", _vectorBase);
++        sym->release();
++        goto fail;
++    }
++    provider->enableInterrupt( 0 );
++
+     getPlatform()->registerInterruptController( (OSSymbol *) sym, this );
+     sym->release();
+ 
+@@ -519,14 +531,17 @@ IOReturn AppleAPIC::handleInterrupt( void *      savedState,
+     // Convert the system interrupt to a vector table entry offset.
+ 
+     vectorNumber = SYS_TO_PIC_VECTOR(source);
+-    assert( vectorNumber >= 0 );
+-    assert( vectorNumber < _vectorCount );
++    if ( vectorNumber < 0 || vectorNumber >= _vectorCount )
++    {
++        lapic_end_of_interrupt();
++        return kIOReturnBadArgument;
++    }
+ 
+     vector = &vectors[ vectorNumber ];
+ 
+     vector->interruptActive = 1;
+ 
+-    if ( !vector->interruptDisabledSoft && vector->interruptRegistered )
++    if ( !vector->interruptDisabledSoft && vector->interruptRegistered && vector->handler )
+     {
+         vector->handler( vector->target, vector->refCon,
+                          vector->nub, vector->source );
+@@ -550,6 +565,7 @@ IOReturn AppleAPIC::handleInterrupt( void *      savedState,
+ 
+     vector->interruptActive = 0;
+ 
++    lapic_end_of_interrupt();
+ 
+     return kIOReturnSuccess;
+ }

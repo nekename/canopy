@@ -10,6 +10,10 @@ mkdir -p $obj
 $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib \
     -x c /dev/null -o $obj/libSystem.dylib
 
+for project in AppleAPIC; do
+    /canopy/patches/apply.sh $project
+done
+
 cmake -G Ninja -S /canopy/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ \
     -DCMAKE_C_COMPILER_WORKS=1 -DCMAKE_CXX_COMPILER_WORKS=1 \

@@ -1,0 +1,92 @@
+Hold the lock around every access to the indirect registers
+
+Source: https://github.com/PureDarwin/PureDarwin (AppleAPIC)
+---
+--- a/AppleAPIC.cpp
++++ b/AppleAPIC.cpp
+@@ -327,10 +327,10 @@ void AppleAPIC::writeVectorEntry( IOInterruptVectorNumber vectorNumber )
+ 
+     state = IOSimpleLockLockDisableInterrupt( _apicLock );
+         
+-    indexWrite( kIndexRTLO + vectorNumber * 2,
++    indexWriteLocked( kIndexRTLO + vectorNumber * 2,
+                 _vectorTable[vectorNumber].l32 );
+ 
+-    indexWrite( kIndexRTHI + vectorNumber * 2,
++    indexWriteLocked( kIndexRTHI + vectorNumber * 2,
+                 _vectorTable[vectorNumber].h32 );
+ 
+     IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
+@@ -347,8 +347,8 @@ void AppleAPIC::writeVectorEntry( IOInterruptVectorNumber vectorNumber, VectorEn
+ 
+     state = IOSimpleLockLockDisableInterrupt( _apicLock );
+ 
+-    indexWrite( kIndexRTLO + vectorNumber * 2, entry.l32 );
+-    indexWrite( kIndexRTHI + vectorNumber * 2, entry.h32 );
++    indexWriteLocked( kIndexRTLO + vectorNumber * 2, entry.l32 );
++    indexWriteLocked( kIndexRTHI + vectorNumber * 2, entry.h32 );
+ 
+     IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
+ }
+--- a/AppleAPIC.h
++++ b/AppleAPIC.h
+@@ -170,18 +170,39 @@ protected:
+     // Inline functions to read and write to the APIC
+     // indirect registers. Must be accessed as 32-bit values.
+ 
+-    inline UInt32    indexRead( UInt32 index )
++    // Callers must hold _apicLock, as the index applies to whoever accesses the
++    // data register next.
++
++    inline UInt32    indexReadLocked( UInt32 index )
+     {
+         IOAPIC_REG( IND ) = index;
+         return IOAPIC_REG( DAT );
+     }
+ 
+-    inline void      indexWrite( UInt32 index, UInt32 value )
++    inline void      indexWriteLocked( UInt32 index, UInt32 value )
+     {
+         IOAPIC_REG( IND ) = index;
+         IOAPIC_REG( DAT ) = value;
+     }
+ 
++    inline UInt32    indexRead( UInt32 index )
++    {
++        IOInterruptState state;
++        UInt32           value;
++        state = IOSimpleLockLockDisableInterrupt( _apicLock );
++        value = indexReadLocked( index );
++        IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
++        return value;
++    }
++
++    inline void      indexWrite( UInt32 index, UInt32 value )
++    {
++        IOInterruptState state;
++        state = IOSimpleLockLockDisableInterrupt( _apicLock );
++        indexWriteLocked( index, value );
++        IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
++    }
++
+     // Enable or disable (mask) a vector entry. Protected with
+     // a spinlock with interrupt disabled.
+ 
+@@ -190,7 +211,7 @@ protected:
+         IOInterruptState state;
+         state = IOSimpleLockLockDisableInterrupt( _apicLock );
+         _vectorTable[vectorNumber].l32 &= ~kRTLOMaskDisabled;
+-        indexWrite( kIndexRTLO + vectorNumber * 2,
++        indexWriteLocked( kIndexRTLO + vectorNumber * 2,
+                     _vectorTable[vectorNumber].l32 );
+         IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
+     }
+@@ -200,7 +221,7 @@ protected:
+         IOInterruptState state;
+         state = IOSimpleLockLockDisableInterrupt( _apicLock );
+         _vectorTable[vectorNumber].l32 |= kRTLOMaskDisabled;
+-        indexWrite( kIndexRTLO + vectorNumber * 2,
++        indexWriteLocked( kIndexRTLO + vectorNumber * 2,
+                     _vectorTable[vectorNumber].l32 );
+         IOSimpleLockUnlockEnableInterrupt( _apicLock, state );
+     }
