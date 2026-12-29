@@ -11,6 +11,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0003 | Use the clock frequency measured by the boot loader when the CPU does not report its own |
 | 0004 | Accept Intel CPUs that Apple never shipped |
 | 0005 | Build Apple's NVRAM controller class for x86_64 too, which the platform driver needs (from PureDarwin) |
+| 0006 | Boot without Apple's closed-source trust cache verifier (from PureDarwin; see [code signing](code-signing.md)) |
 
 ## Differences from Apple's kernel
 
