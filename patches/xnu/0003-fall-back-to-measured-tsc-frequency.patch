@@ -1,0 +1,58 @@
+Fall back to the measured TSC frequency
+
+Skylake and later may leave CPUID leaf 0x15 empty, and virtual machines may not implement the
+MSRs holding the bus ratio on other CPUs. Rather than dividing by zero or faulting, use the
+TSCFrequency that the boot loader measures.
+---
+--- a/osfmk/i386/tsc.c
++++ b/osfmk/i386/tsc.c
+@@ -202,8 +202,13 @@
+ 			}
+ 		}
+ 
+-		assert(N != 0);
+-		assert(M != 1);
++		if (N == 0 || M == 0) {
++			busFreq = EFI_get_frequency("FSBFrequency");
++			if (busFreq == 0) {
++				busFreq = BASE_NHM_CLOCK_SOURCE;
++			}
++			break;
++		}
+ 		tscFreq = refFreq * N / M;
+ 		busFreq = tscFreq;              /* bus is APIC frequency */
+ 
+@@ -215,12 +220,12 @@
+ 		break;
+ 	}
+ 	default: {
+-		uint64_t msr_flex_ratio;
+-		uint64_t msr_platform_info;
++		uint64_t msr_flex_ratio = 0;
++		uint64_t msr_platform_info = 0;
+ 
+ 		/* See if FLEX_RATIO is being used */
+-		msr_flex_ratio = rdmsr64(MSR_FLEX_RATIO);
+-		msr_platform_info = rdmsr64(MSR_PLATFORM_INFO);
++		(void)rdmsr64_carefully(MSR_FLEX_RATIO, &msr_flex_ratio);
++		(void)rdmsr64_carefully(MSR_PLATFORM_INFO, &msr_platform_info);
+ 		flex_ratio_min = (uint32_t)bitfield(msr_platform_info, 47, 40);
+ 		flex_ratio_max = (uint32_t)bitfield(msr_platform_info, 15, 8);
+ 		/* No BIOS-programed flex ratio. Use hardware max as default */
+@@ -283,7 +288,15 @@
+ 		 * 0.5 more than this - i.e.  that the true bus ratio
+ 		 * is (2*tscGranularity + 1)/2.
+ 		 */
+-		if (N_by_2_bus_ratio) {
++		if (tscGranularity == 0) {
++			/* The CPU did not report a ratio. */
++			tscFreq = EFI_get_frequency("TSCFrequency");
++			if (tscFreq == 0) {
++				panic("tsc_init: unknown TSC frequency");
++			}
++			tscFCvtt2n = ((1 * Giga) << 32) / tscFreq;
++			tscGranularity = MAX(tscFreq / busFreq, 1);
++		} else if (N_by_2_bus_ratio) {
+ 			tscFCvtt2n = busFCvtt2n * 2 / (1 + 2 * tscGranularity);
+ 		} else {
+ 			tscFCvtt2n = busFCvtt2n / tscGranularity;
