@@ -1,0 +1,32 @@
+[submodule "upstream/xnu"]
+	path = upstream/xnu
+	url = https://github.com/apple-oss-distributions/xnu
+	shallow = true
+[submodule "upstream/AvailabilityVersions"]
+	path = upstream/AvailabilityVersions
+	url = https://github.com/apple-oss-distributions/AvailabilityVersions
+	shallow = true
+[submodule "upstream/bootstrap_cmds"]
+	path = upstream/bootstrap_cmds
+	url = https://github.com/apple-oss-distributions/bootstrap_cmds
+	shallow = true
+[submodule "upstream/libdispatch"]
+	path = upstream/libdispatch
+	url = https://github.com/apple-oss-distributions/libdispatch
+	shallow = true
+[submodule "upstream/cctools-port"]
+	path = upstream/cctools-port
+	url = https://github.com/tpoechtrager/cctools-port
+	shallow = true
+[submodule "upstream/apple-libdispatch"]
+	path = upstream/apple-libdispatch
+	url = https://github.com/tpoechtrager/apple-libdispatch
+	shallow = true
+[submodule "upstream/iig-tools"]
+	path = upstream/iig-tools
+	url = https://github.com/PureDarwin/iig-tools
+	shallow = true
+[submodule "upstream/kc-tools"]
+	path = upstream/kc-tools
+	url = https://github.com/PureDarwin/kc-tools
+	shallow = true
