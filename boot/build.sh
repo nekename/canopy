@@ -13,8 +13,12 @@ cmake -G Ninja -S /build/src/xnu-loader -B $obj -DARCH=x86_64 -DGNU_EFI_DIR=/usr
     -DCMAKE_LINKER=/usr/bin/x86_64-linux-gnu-ld -DCMAKE_OBJCOPY=/usr/bin/x86_64-linux-gnu-objcopy
 ninja -C $obj
 
-# XNU only boots from a kernel collection.
-/opt/toolchain/bin/kc-builder -kernel $root/out/kernel -o $obj/kernel.kc
+# XNU only boots from a kernel collection. The codeless kexts are the kernel interfaces others depend on.
+# kc-builder binds each extension to the ones before it.
+kexts=()
+for kext in $($root/boot/kext-order.py /build/kexts/System/Library/Extensions); do kexts+=(-kext "$kext"); done
+for kext in /build/obj/xnu/RELEASE_X86_64/config/System.kext/PlugIns/*.kext; do kexts+=(-codeless "$kext"); done
+/opt/toolchain/bin/kc-builder -kernel $root/out/kernel "${kexts[@]}" -o $obj/kernel.kc
 
 rm -f $image
 truncate -s 64M $image
