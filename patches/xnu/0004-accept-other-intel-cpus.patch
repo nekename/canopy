@@ -1,0 +1,68 @@
+Accept Intel CPUs that Apple did not ship
+
+Recognise Broadwell Xeons, treat other unknown models with AVX2 as Ice Lake instead of panicking, and
+take the crystal frequency from CPUID leaf 0x15 when reported, since it varies between them.
+---
+--- a/osfmk/i386/cpuid.c
++++ b/osfmk/i386/cpuid.c
+@@ -869,6 +869,7 @@
+ 		cpuid_fn(0x15, reg);
+ 		info_p->cpuid_tsc_leaf.denominator = reg[eax];
+ 		info_p->cpuid_tsc_leaf.numerator   = reg[ebx];
++		info_p->cpuid_tsc_leaf.crystal_hz  = reg[ecx];
+ 
+ 		DBG(" TSC/CCC Information Leaf:\n");
+ 		DBG("  numerator     : 0x%x\n", reg[ebx]);
+@@ -914,6 +915,8 @@
+ 			break;
+ 		case CPUID_MODEL_BROADWELL:
+ 		case CPUID_MODEL_BRYSTALWELL:
++		case CPUID_MODEL_BROADWELL_EP:
++		case CPUID_MODEL_BROADWELL_DE:
+ 			cpufamily = CPUFAMILY_INTEL_BROADWELL;
+ 			break;
+ 		case CPUID_MODEL_SKYLAKE:
+@@ -933,6 +936,12 @@
+ 		case CPUID_MODEL_COMETLAKE_DT:
+ 			cpufamily = CPUFAMILY_INTEL_COMETLAKE;
+ 			break;
++		default:
++			/* Newer than any CPU Apple shipped: treat it as the latest known family. */
++			if (info_p->cpuid_leaf7_features & CPUID_LEAF7_FEATURE_AVX2) {
++				cpufamily = CPUFAMILY_INTEL_ICELAKE;
++			}
++			break;
+ 		}
+ 		break;
+ 	}
+--- a/osfmk/i386/cpuid.h
++++ b/osfmk/i386/cpuid.h
+@@ -262,6 +262,8 @@
+ #define CPUID_MODEL_BROADWELL_ULX       0x3D
+ #define CPUID_MODEL_BROADWELL_ULT       0x3D
+ #define CPUID_MODEL_BRYSTALWELL         0x47
++#define CPUID_MODEL_BROADWELL_EP        0x4F
++#define CPUID_MODEL_BROADWELL_DE        0x56
+ #define CPUID_MODEL_SKYLAKE             0x4E
+ #define CPUID_MODEL_SKYLAKE_ULT         0x4E
+ #define CPUID_MODEL_SKYLAKE_ULX         0x4E
+@@ -422,6 +424,7 @@
+ typedef struct {
+ 	uint32_t        numerator;
+ 	uint32_t        denominator;
++	uint32_t        crystal_hz;     /* 0 if not reported */
+ } cpuid_tsc_leaf_t;
+ 
+ /* Physical CPU info - this is exported out of the kernel (kexts), so be wary of changes */
+--- a/osfmk/i386/tsc.c
++++ b/osfmk/i386/tsc.c
+@@ -185,6 +185,9 @@
+ 
+ 		refFreq = EFI_get_frequency("ARTFrequency");
+ 		if (refFreq == 0) {
++			refFreq = tsc_leafp->crystal_hz;
++		}
++		if (refFreq == 0) {
+ 			/*
+ 			 * Intel Scalable Processor (Xeon-SP) CPUs use a different
+ 			 * ART frequency.  Use that default here if EFI didn't
