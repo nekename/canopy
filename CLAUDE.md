@@ -1,0 +1,8 @@
+# Canopy development guide
+
+- **Write as little code as possible.** Use existing projects wherever good ones exist, and write only what connects them. Don't narrow hardware support or compatibility for convenience.
+- **Finish one area before moving on to the next.** Give an honest estimate before starting anything long, and speak up when it turns out to be wrong.
+- **Keep commits clean and contained.** Commit following a single change and describe it by a single-line Conventional Commits message scoped to the project area (e.g. `feat(kernel):`, `chore(packaging):`, etc.). Prefer rewriting recent history over adding hotfix commits or commits that are out of order: fold a fix into the commit that it belongs to.
+- **Don't touch upstream sources.** Pull upstream projects in as submodules and maintain any modification as a patch. Take each project from its original source, with other people's changes to it applied as patches, rather than from a copy that was modified in place. Apple's code therefore comes from Apple, while PureDarwin's own projects are fine to use. Every build step and workflow should run in the container so that the system can be built on any platform.
+- **Keep notes in `docs/`.** They cover the changes made to each upstream project, known limitations and what has been tested. Keep them concise and update them in the same commit as the change; they describe the current state, not how it came about.
+- **Keep Canopy distributable.** Check the licence before adding a project. GPL-only code must not be linked into the kernel or its extensions, and nothing legally questionable may enter the commit history.
