@@ -34,3 +34,11 @@
 	path = upstream/xnu-loader
 	url = https://github.com/PureDarwin/xnu-loader
 	shallow = true
+[submodule "upstream/corecrypto"]
+	path = upstream/corecrypto
+	url = https://github.com/Vali0004/corecrypto
+	shallow = true
+[submodule "upstream/PureDarwin"]
+	path = upstream/PureDarwin
+	url = https://github.com/PureDarwin/PureDarwin
+	shallow = true
