@@ -2,6 +2,7 @@
 #pragma once
 #include_next <sys/uio.h>
 
+enum uio_rw { UIO_READ, UIO_WRITE };
 enum uio_seg { UIO_USERSPACE, UIO_SYSSPACE };
 
 struct uio {
@@ -10,5 +11,6 @@ struct uio {
 	off_t uio_offset;
 	ssize_t uio_resid;
 	enum uio_seg uio_segflg;
+	enum uio_rw uio_rw;
 	struct thread *uio_td;
 };

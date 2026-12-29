@@ -9,12 +9,15 @@
 #include <machine/stdarg.h>
 #include <dev/nvme/nvme_private.h>
 #include <dev/pci/pcivar.h>
+#include <sys/cdio.h>
 #include <sys/devicestat.h>
+#include <sys/taskqueue.h>
 #include <cam/cam.h>
 #include <cam/cam_ccb.h>
 #include <cam/cam_queue.h>
 #include <cam/cam_periph.h>
 #include <cam/cam_xpt_internal.h>
+#include <cam/scsi/scsi_all.h>
 
 #include "storage.h"
 
@@ -108,38 +111,181 @@ disk_alloc(void)
 	return (malloc(sizeof(struct disk), M_TEMP, M_WAITOK | M_ZERO));
 }
 
+// What d_geom points to. FreeBSD learns the size of many disks only when they are opened, which GEOM does on
+// a thread of its own. Here each disk has one, as some take long to answer.
+struct storage_state {
+	struct taskqueue *queue;
+	struct task update, eject, release;
+	struct storage_disk info;
+	void *handle;
+	int open, changed, removed, gone, error;
+};
+
+static struct devstat storage_stat;
+
+static int
+storage_is_cam(struct disk *disk)
+{
+	return (strcmp(disk->d_name, "ada") == 0 || strcmp(disk->d_name, "da") == 0 ||
+	    strcmp(disk->d_name, "cd") == 0);
+}
+
+static void
+storage_describe(struct disk *disk, struct storage_disk *info)
+{
+	struct storage_state *state = disk->d_geom;
+
+	info->size = state->open ? disk->d_mediasize : 0;
+	info->block_size = disk->d_sectorsize != 0 ? disk->d_sectorsize : DEV_BSIZE;
+	info->physical_block_size = MAX(info->block_size, disk->d_stripesize);
+	info->max_transfer = MIN(disk->d_maxsize != 0 ? disk->d_maxsize : 64 * 1024, maxphys);
+	info->read_only = (disk->d_flags & DISKFLAG_WRITE_PROTECT) != 0 || strcmp(disk->d_name, "cd") == 0;
+	info->removable = storage_is_cam(disk) &&
+	    SID_IS_REMOVABLE(&((struct cam_periph *)disk->d_drv1)->path->device->inq_data);
+	strlcpy(info->product, disk->d_descr, sizeof(info->product));
+	strlcpy(info->serial, disk->d_ident, sizeof(info->serial));
+}
+
+static void
+storage_close(struct disk *disk)
+{
+	struct storage_state *state = disk->d_geom;
+
+	if (state->open && disk->d_close != NULL)
+		disk->d_close(disk);
+	state->open = 0;
+}
+
+static void
+storage_update(void *arg, int pending)
+{
+	struct disk *disk = arg;
+	struct storage_state *state = disk->d_geom;
+
+	if (state->gone) {
+		if (state->handle != NULL)
+			storage_disk_gone(state->handle);
+		else
+			storage_disk_release(disk);
+		return;
+	}
+	if (atomic_readandclear_int(&state->changed))
+		storage_close(disk);
+	// Opening a drive again would load what it has ejected.
+	if (!state->open && !state->removed)
+		state->open = disk->d_open == NULL || disk->d_open(disk) == 0;
+	storage_describe(disk, &state->info);
+	if (state->handle != NULL)
+		storage_disk_changed(state->handle, &state->info);
+	else if (state->info.size != 0 || state->info.removable)
+		state->handle = storage_disk_found(&state->info);
+}
+
+// Drives refuse to eject a medium that is open.
+static void
+storage_eject_task(void *arg, int pending)
+{
+	struct disk *disk = arg;
+	struct storage_state *state = disk->d_geom;
+
+	storage_close(disk);
+	state->error = disk->d_ioctl == NULL ? ENOTSUP :
+	    disk->d_ioctl(disk, CDIOCEJECT, NULL, 0, curthread);
+}
+
+static void
+storage_release_task(void *arg, int pending)
+{
+	struct storage_state *state = arg;
+
+	taskqueue_free(state->queue);
+	free(state, M_TEMP);
+}
+
 void
 disk_create(struct disk *disk, int version)
 {
-	struct storage_disk info;
+	struct storage_state *state = malloc(sizeof(*state), M_TEMP, M_WAITOK | M_ZERO);
 	device_t dev;
 
-	memset(&info, 0, sizeof(info));
-	info.disk = disk;
+	TASK_INIT(&state->update, 0, storage_update, disk);
+	TASK_INIT(&state->eject, 0, storage_eject_task, disk);
+	TASK_INIT(&state->release, 0, storage_release_task, state);
+	state->queue = taskqueue_create("disk", M_WAITOK, taskqueue_thread_enqueue, &state->queue);
+	taskqueue_start_threads(&state->queue, 1, PRIBIO, "%s%d", disk->d_name, disk->d_unit);
+	state->info.disk = disk;
 	// CAM finds disks on threads of its own, long after their controller attached.
-	if (strcmp(disk->d_name, "ada") == 0) {
-		dev = ((struct cam_periph *)disk->d_drv1)->path->bus->parent_dev;
-		info.pci = pd_pci_iokit_device(pci_get_bus(dev), pci_get_slot(dev), pci_get_function(dev));
+	dev = storage_is_cam(disk) ? ((struct cam_periph *)disk->d_drv1)->path->bus->parent_dev :
+	    storage_attaching_child();
+	state->info.controller = storage_controller(dev == NULL ? NULL :
+	    pd_pci_iokit_device(pci_get_bus(dev), pci_get_slot(dev), pci_get_function(dev)));
+	disk->d_geom = (void *)state;
+	disk->d_devstat = &storage_stat;
+	taskqueue_enqueue(state->queue, &state->update);
+}
+
+static void
+storage_refresh(struct disk *disk)
+{
+	struct storage_state *state = disk->d_geom;
+
+	if (state != NULL)
+		taskqueue_enqueue(state->queue, &state->update);
+}
+
+void
+disk_media_changed(struct disk *disk, int flags)
+{
+	struct storage_state *state = disk->d_geom;
+
+	if (state != NULL) {
+		atomic_store_rel_int(&state->removed, 0);
+		atomic_store_rel_int(&state->changed, 1);
 	}
-	info.size = disk->d_mediasize;
-	info.block_size = disk->d_sectorsize;
-	info.physical_block_size = MAX(disk->d_sectorsize, disk->d_stripesize);
-	info.max_transfer = MIN(disk->d_maxsize != 0 ? disk->d_maxsize : 64 * 1024, maxphys);
-	info.read_only = (disk->d_flags & DISKFLAG_WRITE_PROTECT) != 0;
-	strlcpy(info.product, disk->d_descr, sizeof(info.product));
-	strlcpy(info.serial, disk->d_ident, sizeof(info.serial));
-	disk->d_geom = storage_disk_found(&info);
+	storage_refresh(disk);
+}
+
+void
+disk_media_gone(struct disk *disk, int flags)
+{
+	struct storage_state *state = disk->d_geom;
+
+	if (state != NULL) {
+		atomic_store_rel_int(&state->removed, 1);
+		atomic_store_rel_int(&state->changed, 1);
+	}
+	storage_refresh(disk);
 }
 
 void
 disk_gone(struct disk *disk)
 {
-	storage_disk_gone(disk->d_geom);
+	struct storage_state *state = disk->d_geom;
+
+	if (state != NULL)
+		atomic_store_rel_int(&state->gone, 1);
+	storage_refresh(disk);
+}
+
+int
+storage_eject(struct disk *disk)
+{
+	struct storage_state *state = disk->d_geom;
+
+	taskqueue_enqueue(state->queue, &state->eject);
+	taskqueue_drain(state->queue, &state->eject);
+	return (state->error);
 }
 
 void
 storage_disk_release(struct disk *disk)
 {
+	struct storage_state *state = disk->d_geom;
+
+	storage_close(disk);
+	disk->d_geom = NULL;
+	// This can be the queue's own thread.
+	taskqueue_enqueue(taskqueue_thread, &state->release);
 	if (disk->d_gone != NULL)
 		disk->d_gone(disk);
 }
@@ -150,7 +296,7 @@ disk_destroy(struct disk *disk)
 	free(disk, M_TEMP);
 }
 
-// Sizes and attributes only change after a firmware update or a hotplug, which nothing reports to I/O Kit yet.
+// Disks that grow while in use keep their old size until they are found again.
 int
 disk_resize(struct disk *disk, int flags)
 {
@@ -174,7 +320,7 @@ struct devstat *
 devstat_new_entry(const void *name, int unit, uint32_t block_size, devstat_support_flags flags,
     devstat_type_flags type, devstat_priority priority)
 {
-	return (NULL);
+	return (&storage_stat);
 }
 
 void
@@ -232,8 +378,8 @@ load_done(void *arg, bus_dma_segment_t *segments, int count, int error)
 {
 	struct load *load = arg;
 
-	load->error = error;
-	load->callback(load->arg, segments, count, error);
+	load->error = storage_error(error);
+	load->callback(load->arg, segments, count, load->error);
 }
 
 int
@@ -247,6 +393,14 @@ bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem,
 		return (EINVAL);
 	error = bus_dmamap_load(tag, map, mem->u.md_vaddr, mem->md_len, load_done, &load, flags);
 	return (error != 0 ? error : load.error);
+}
+
+// Only for requests from programs.
+int
+bus_dmamap_load_uio(bus_dma_tag_t tag, bus_dmamap_t map, struct uio *uio, bus_dmamap_callback2_t *callback,
+    void *arg, int flags)
+{
+	return (ENOTSUP);
 }
 
 int

@@ -15,6 +15,7 @@ typedef long long sbintime_t;
 #define __diagused __attribute__((__unused__))
 
 #include <sys/param.h>
+#include <sys/endian.h>
 #include <sys/kernel.h>
 #include <sys/malloc.h>
 #include <sys/systm.h>
@@ -25,6 +26,7 @@ typedef long long sbintime_t;
 #include <sys/bus_dma.h>
 #include <sys/sysctl.h>
 #include <sys/taskqueue.h>
+#include <sys/condvar.h>
 #include <sys/ctype.h>
 #include <sys/eventhandler.h>
 #include <vm/vm.h>
@@ -118,6 +120,12 @@ int pdos_bootarg_int(const char *name, int def);
 #define sysctl_oid storage_sysctl_oid
 struct sysctl_oid {
 	void *oid_arg1;
+	intmax_t oid_arg2;
+};
+#define sysctl_req storage_sysctl_req
+struct sysctl_req {
+	void *newptr;
+	size_t newlen, newidx;
 };
 #undef SYSCTL_HANDLER_ARGS
 #define SYSCTL_HANDLER_ARGS struct sysctl_oid *oidp, void *arg1, int arg2, struct sysctl_req *req
@@ -176,6 +184,12 @@ struct intr_config_hook;
 typedef enum { DS_NOTPRESENT = 10, DS_ATTACHED = 30 } device_state_t;
 device_state_t device_get_state(device_t dev);
 int device_probe(device_t dev);
+device_t device_find_child(device_t dev, const char *name, int unit);
+int device_probe_and_attach(device_t dev);
+int storage_attach_children(device_t dev);
+device_t storage_attaching_child(void);
+#define bus_generic_attach(dev) storage_attach_children(dev)
+#define device_quiet(dev)
 int device_delete_children(device_t dev);
 #define bus_dma_iommu_set_buswide(dev) 0
 #define SYSCTL_ADD_NODE_WITH_LABEL(...) NULL
@@ -202,10 +216,166 @@ void *bsearch(const void *key, const void *base, size_t count, size_t size,
     int (*compare)(const void *, const void *));
 
 struct cam_path;
-struct ata_params;
-typedef void (*ada_probe_veto_fn)(void *, struct cam_path *, struct ata_params *, int *);
-EVENTHANDLER_DECLARE(ada_probe_veto, ada_probe_veto_fn);
 
 union ccb;
 int bus_dmamap_load_ccb(bus_dma_tag_t tag, bus_dmamap_t map, union ccb *ccb,
     bus_dmamap_callback_t *callback, void *arg, int flags);
+
+// Collections of DMA tag parameters. Each BD_ macro sets one of them.
+typedef struct {
+	bus_dma_tag_t parent;
+	bus_size_t alignment, maxsize, maxsegsize;
+	bus_addr_t boundary, lowaddr, highaddr;
+	int nsegments, flags;
+	bus_dma_lock_t *lockfunc;
+	void *lockfuncarg;
+} bus_dma_template_t;
+
+#define BD_PARENT(value) template_->parent = (value)
+#define BD_ALIGNMENT(value) template_->alignment = (value)
+#define BD_BOUNDARY(value) template_->boundary = (value)
+#define BD_LOWADDR(value) template_->lowaddr = (value)
+#define BD_HIGHADDR(value) template_->highaddr = (value)
+#define BD_MAXSIZE(value) template_->maxsize = (value)
+#define BD_NSEGMENTS(value) template_->nsegments = (value)
+#define BD_MAXSEGSIZE(value) template_->maxsegsize = (value)
+#define BD_FLAGS(value) template_->flags = (value)
+#define BD_LOCKFUNC(value) template_->lockfunc = (value)
+#define BD_LOCKFUNCARG(value) template_->lockfuncarg = (value)
+#define BUS_DMA_TEMPLATE_FILL(template, ...) \
+	do { \
+		bus_dma_template_t *template_ = (template); \
+		__VA_ARGS__; \
+	} while (0)
+#define bus_dma_template_init(template, dma_parent) \
+	(*(template) = (bus_dma_template_t){ .parent = (dma_parent), .alignment = 1, \
+	    .maxsize = BUS_SPACE_MAXSIZE, .maxsegsize = BUS_SPACE_MAXSIZE, .lowaddr = BUS_SPACE_MAXADDR, \
+	    .highaddr = BUS_SPACE_MAXADDR, .nsegments = BUS_SPACE_UNRESTRICTED })
+#define bus_dma_template_tag(t, tag) \
+	bus_dma_tag_create((t)->parent, (t)->alignment, (t)->boundary, (t)->lowaddr, (t)->highaddr, NULL, \
+	    NULL, (t)->maxsize, (t)->nsegments, (t)->maxsegsize, (t)->flags, (t)->lockfunc, \
+	    (t)->lockfuncarg, tag)
+
+#define PUSER 0
+#define PPAUSE 0
+#define INTR_TYPE_CAM 256
+#define ENOIOCTL ENOTTY
+#define PCPU_GET(member) 0
+// Zero means no timeout.
+#define msleep_sbt(chan, mtx, pri, wmesg, sbt, pr, flags) \
+	msleep(chan, mtx, pri, wmesg, (sbt) == 0 ? 0 : sbttoticks(sbt))
+#define sbintime_getsec(sbt) ((sbt) >> 32)
+#define getmicrotime(tv) getmicrouptime(tv)
+#define resource_long_value(name, unit, key, value) ENOENT
+#define pci_disable_io(dev, space) 0
+#define omin(a, b) MIN(a, b)
+long strtol(const char *string, char **end, int base);
+#define TUNABLE_STR_FETCH(path, var, size) 0
+#define kproc_exit(code) kthread_exit()
+#define kproc_create(func, arg, proc, flags, pages, ...) \
+	kproc_kthread_add(func, arg, NULL, (struct thread **)(proc), flags, pages, "disk", __VA_ARGS__)
+#define hexdump(...)
+#define MTX_NOWITNESS 0
+#define resettodr()
+#define validbcd(bcd) ((bcd) < 0xa0 && ((bcd) & 0xf) < 0xa)
+#define selwakeuppri(info, priority)
+
+void pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t *parent, bus_size_t *alignment,
+    bus_addr_t *boundary, bus_addr_t *lowaddr, bus_addr_t *highaddr, bus_size_t *maxsize, int *nsegments,
+    bus_size_t *maxsegsize, int *flags);
+#define bus_dma_template_clone(t, tag) \
+	((t)->lockfunc = NULL, (t)->lockfuncarg = NULL, \
+	    pd_bus_dma_tag_parameters(tag, &(t)->parent, &(t)->alignment, &(t)->boundary, &(t)->lowaddr, \
+	    &(t)->highaddr, &(t)->maxsize, &(t)->nsegments, &(t)->maxsegsize, &(t)->flags))
+
+struct thread {
+	int td_no_sleeping;
+};
+#undef curthread
+#define curthread (&(struct thread){ 0 })
+
+#define __FreeBSD__ 14
+#define KERNEL_PANICKED() 0
+#define PCI_MAXMAPS_0 6
+#define pci_cfg_restore(dev, info)
+#define bus_get_resource_start(dev, type, id) 0
+#define TUNABLE_INT64(path, var)
+#define SYSCTL_IN(req, data, length) EPERM
+#define realloc(data, size, type, flags) realloc(data, size)
+#define bin2bcd(value) (((value) / 10 << 4) | (value) % 10)
+#define ZERO_REGION_SIZE (64 * 1024)
+extern const void *zero_region;
+static inline struct timeval
+sbttotv(sbintime_t sbt)
+{
+	return ((struct timeval){ sbt >> 32, ((uint64_t)(uint32_t)sbt * 1000000) >> 32 });
+}
+void getnanotime(struct timespec *ts);
+
+// Only for requests from programs, which cannot reach the drivers.
+struct proc {
+	int p_pid;
+	char p_comm[1];
+};
+#define curproc ((struct proc *)NULL)
+
+extern struct mtx storage_topology;
+#define bus_topo_lock() mtx_lock(&storage_topology)
+#define bus_topo_unlock() mtx_unlock(&storage_topology)
+#define device_busy(dev)
+#define device_unbusy(dev)
+#define devfs_set_cdevpriv(data, destructor) ENXIO
+#define mstosbt(ms) ((ms) * SBT_1MS)
+#define taskqueue_bus taskqueue_thread
+#define ulmin(a, b) MIN((unsigned long)(a), (unsigned long)(b))
+
+// The layer uses Haiku's error numbers, which are negative. CAM combines FreeBSD's with flags.
+static inline int
+storage_error(int error)
+{
+	switch (error) {
+	case EWOULDBLOCK:
+	case ETIMEDOUT: // when a sleep ends
+		return (35);
+	case EBUSY:
+		return (16);
+	case EFBIG:
+		return (27);
+	case EINPROGRESS:
+		return (36);
+	case EINTR:
+		return (4);
+	case EINVAL:
+		return (22);
+	case ENOMEM:
+		return (12);
+	default:
+		return (error < -4095 ? 5 : error);
+	}
+}
+static inline int
+storage_dmamap_load(bus_dma_tag_t tag, bus_dmamap_t map, void *data, bus_size_t size,
+    bus_dmamap_callback_t *callback, void *arg, int flags)
+{
+	return (storage_error(bus_dmamap_load(tag, map, data, size, callback, arg, flags)));
+}
+static inline int
+storage_timedwait(struct cv *cv, struct mtx *mutex, int timeout)
+{
+	return (storage_error(cv_timedwait(cv, mutex, timeout)));
+}
+static inline int
+storage_sleep(void *channel, struct mtx *mutex, int priority, const char *name, int timeout)
+{
+	return (storage_error(msleep(channel, mutex, priority, name, timeout)));
+}
+#undef bus_dmamap_load
+#undef cv_timedwait
+#undef msleep
+#define bus_dmamap_load storage_dmamap_load
+#define cv_timedwait storage_timedwait
+#define msleep storage_sleep
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmacro-redefined"
+#include <sys/sys/errno.h>
+#pragma clang diagnostic pop

@@ -13,6 +13,7 @@ typedef int d_close_t(struct cdev *dev, int flags, int type, struct thread *td);
 typedef int d_ioctl_t(struct cdev *dev, u_long cmd, caddr_t data, int flags, struct thread *td);
 typedef void d_strategy_t(struct bio *bp);
 typedef int d_read_t(struct cdev *dev, struct uio *uio, int flags);
+typedef int d_poll_t(struct cdev *dev, int events, struct thread *td);
 typedef int dumper_t(void *arg, void *virtual, off_t offset, size_t length);
 
 struct cdevsw {
@@ -25,6 +26,7 @@ struct cdevsw {
 	d_read_t *d_write;
 	d_ioctl_t *d_ioctl;
 	d_strategy_t *d_strategy;
+	d_poll_t *d_poll;
 };
 
 struct cdev {
@@ -45,6 +47,10 @@ struct make_dev_args {
 #define UID_ROOT 0
 #define GID_WHEEL 0
 #define GID_OPERATOR 5
+#define MAKEDEV_CHECKNAME 0
+#define MAKEDEV_WAITOK 0
+#define make_dev_alias_p(flags, dev, target, ...) ((void)(*(dev) = NULL), 0)
+#define make_dev_alias(target, ...) ((struct cdev *)NULL)
 #define make_dev(switch, ...) ((void)(switch), (struct cdev *)NULL)
 #define devtoname(dev) ((dev)->si_name)
 #define physread NULL

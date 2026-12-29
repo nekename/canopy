@@ -4,51 +4,37 @@
 
 typedef void (*kobjop_t)(void);
 
-struct kobjop_desc {
-	unsigned int id;
-	struct {
-		struct kobjop_desc *desc;
-		kobjop_t func;
-	} deflt;
-};
+typedef struct kobj_method {
+	struct kobjop_desc *desc;
+	kobjop_t func;
+} kobj_method_t;
 
-// The callers look methods up in ((kobj_t)dev)->ops, which gives the device itself here.
+typedef struct kobjop_desc {
+	unsigned int id;
+	kobj_method_t deflt;
+} *kobjop_desc_t;
+
+// The callers look methods up in ((kobj_t)dev)->ops, which gives the device itself here. So does ops->cls.
 typedef struct {
-	char ops[1];
+	struct {
+		char cls[1];
+	} ops[1];
 } *kobj_t;
 
 #define KOBJOPLOOKUP(dev, op) _m = storage_method((device_t)(dev), ID_##op, op##_desc.deflt.func)
 kobjop_t storage_method(device_t dev, int id, kobjop_t otherwise);
+kobj_method_t *kobj_lookup_method(void *dev, kobj_method_t **cache, kobjop_desc_t desc);
 void kobj_error_method(void);
 
-// Numbers for the methods that the layer does not call itself.
+// Numbers for the methods that the layer does not call itself. kexts/freebsd.sh lists the generated ones.
 enum {
-	ID_bus_child_detached = ID_other,
+	ID_bus_add_child = ID_other,
+	ID_bus_child_deleted,
+	ID_bus_child_detached,
 	ID_bus_child_pnpinfo,
 	ID_bus_driver_added,
 	ID_bus_write_ivar,
-	ID_virtio_attach_completed,
-	ID_virtio_config_change,
-	ID_virtio_bus_alloc_virtqueues,
-	ID_virtio_bus_config_generation,
-	ID_virtio_bus_finalize_features,
-	ID_virtio_bus_negotiate_features,
-	ID_virtio_bus_notify_vq,
-	ID_virtio_bus_poll,
-	ID_virtio_bus_read_device_config,
-	ID_virtio_bus_reinit,
-	ID_virtio_bus_reinit_complete,
-	ID_virtio_bus_setup_intr,
-	ID_virtio_bus_stop,
-	ID_virtio_bus_with_feature,
-	ID_virtio_bus_write_device_config,
-	ID_virtio_pci_disable_vq,
-	ID_virtio_pci_get_vq_notify_off,
-	ID_virtio_pci_get_vq_size,
-	ID_virtio_pci_read_isr,
-	ID_virtio_pci_register_cfg_msix,
-	ID_virtio_pci_register_vq_msix,
-	ID_virtio_pci_set_vq,
+#include <method_ids.h>
 };
 
 #define BUS_READ_IVAR(bus, dev, index, value) \
@@ -57,3 +43,17 @@ enum {
 #define BUS_WRITE_IVAR(bus, dev, index, value) \
 	((int (*)(device_t, device_t, int, uintptr_t))storage_method(bus, ID_bus_write_ivar, \
 	    kobj_error_method))(bus, dev, index, value)
+
+// The layer's version returns nothing.
+#undef __BUS_ACCESSOR
+#define __BUS_ACCESSOR(varp, var, ivarp, ivar, type) \
+	static __inline type varp##_get_##var(device_t dev) \
+	{ \
+		uintptr_t value = 0; \
+		BUS_READ_IVAR(device_get_parent(dev), dev, ivarp##_IVAR_##ivar, &value); \
+		return ((type)value); \
+	} \
+	static __inline void varp##_set_##var(device_t dev, type value) \
+	{ \
+		BUS_WRITE_IVAR(device_get_parent(dev), dev, ivarp##_IVAR_##ivar, (uintptr_t)value); \
+	}

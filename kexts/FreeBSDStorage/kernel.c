@@ -6,6 +6,7 @@
 #include <sys/sbuf.h>
 #include <machine/stdarg.h>
 #include <shared.h>
+#include "storage.h"
 
 device_method_signature_t resolve_device_method(driver_t *driver, int id);
 
@@ -78,7 +79,80 @@ device_probe(device_t dev)
 
 	if (driver == NULL || device_set_driver(dev, driver) != 0)
 		return (ENXIO);
+	strlcpy(dev->device_name, driver->name, sizeof(dev->device_name));
+	snprintf(dev->nameunit, sizeof(dev->nameunit), "%s%d", driver->name, dev->unit);
 	return (0);
+}
+
+// Recursive, unlike the layer's Giant, which it holds while a controller attaches.
+struct mtx storage_topology;
+// The device on a driver's own bus that is attaching. Attaching one can add and attach others.
+static device_t storage_child;
+MTX_SYSINIT(storage_topology, &storage_topology, "storage devices", MTX_RECURSE);
+
+device_t
+storage_attaching_child(void)
+{
+	return (mtx_owned(&storage_topology) ? storage_child : NULL);
+}
+
+int
+device_probe_and_attach(device_t dev)
+{
+	device_t previous;
+	int error;
+
+	if (device_is_attached(dev))
+		return (0);
+	if (dev->driver == NULL && (error = device_probe(dev)) != 0)
+		return (error);
+	mtx_lock(&storage_topology);
+	previous = storage_child;
+	storage_child = dev;
+	error = device_attach(dev);
+	storage_child = previous;
+	mtx_unlock(&storage_topology);
+	return (error);
+}
+
+// The layer's version attaches devices again if they were attached already.
+int
+storage_attach_children(device_t dev)
+{
+	device_t *children;
+	int count, error;
+
+	error = device_get_children(dev, &children, &count);
+	for (int i = 0; error == 0 && i < count; i++)
+		device_probe_and_attach(children[i]);
+	free(children, M_TEMP);
+	return (error);
+}
+
+// Drivers only ask whether a device has a method of its own.
+kobj_method_t *
+kobj_lookup_method(void *dev, kobj_method_t **cache, kobjop_desc_t desc)
+{
+	static kobj_method_t own;
+
+	return (storage_method(dev, desc->id, NULL) != NULL ? &own : &desc->deflt);
+}
+
+device_t
+device_find_child(device_t dev, const char *name, int unit)
+{
+	device_t *children, found = NULL;
+	int count;
+
+	if (device_get_children(dev, &children, &count) != 0)
+		return (NULL);
+	for (int i = 0; found == NULL && i < count; i++) {
+		if (strcmp(device_get_name(children[i]), name) == 0 &&
+		    (unit == -1 || device_get_unit(children[i]) == unit))
+			found = children[i];
+	}
+	free(children, M_TEMP);
+	return (found);
 }
 
 int
@@ -152,4 +226,25 @@ sbuf_printf_drain(void *arg, const char *data, int length)
 {
 	printf("%.*s", length, data);
 	return (length);
+}
+
+static const char zeros[ZERO_REGION_SIZE];
+const void *zero_region = zeros;
+
+// Drivers give this as the address of data that has none.
+static char unmapped[1];
+char *unmapped_buf = unmapped;
+
+void
+getnanotime(struct timespec *ts)
+{
+	storage_time(&ts->tv_sec, &ts->tv_nsec);
+}
+
+// Drivers write out what their controllers have cached.
+void
+storage_shutdown(void)
+{
+	EVENTHANDLER_INVOKE(shutdown_post_sync, 0);
+	EVENTHANDLER_INVOKE(shutdown_final, 0);
 }

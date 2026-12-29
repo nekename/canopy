@@ -42,8 +42,10 @@ bool FreeBSDStorageController::start(IOService *provider)
 	pci->setMemoryEnable(true);
 	pci->setBusMasterEnable(true);
 	// Without this, all of a device's interrupts share one vector. The layer runs drivers as if on one
-	// processor, so they use one for their queue and one for everything else.
-	pci->configureInterrupts(kIOInterruptTypePCIMessagedX, 1, 2);
+	// processor, so they use one for their queue and one for everything else. It only offers them MSI-X on
+	// devices without MSI.
+	pci->configureInterrupts(pci->findPCICapability(kIOPCIMSICapability) ? kIOInterruptTypePCIMessaged :
+	    kIOInterruptTypePCIMessagedX, 1, 2);
 
 	pdos_xnu_init();
 	pd_fbsd_driver_enter(pd_fbsd_driver_record());
@@ -61,6 +63,12 @@ bool FreeBSDStorageController::start(IOService *provider)
 
 void FreeBSDStorageController::systemWillShutdown(IOOptionBits specifier)
 {
+	static bool done;
+
+	if (!done) {
+		done = true;
+		storage_shutdown();
+	}
 	pd_fbsd_shutdown_device(device);
 	IOService::systemWillShutdown(specifier);
 }
@@ -73,7 +81,8 @@ public:
 	bool initWithDisk(const struct storage_disk *info);
 	void free() override;
 
-	IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
+	IOReturn doEjectMedia() override;
+	void changed(const struct storage_disk *info);
 	IOReturn doFormatMedia(UInt64) override { return kIOReturnUnsupported; }
 	UInt32 doGetFormatCapacities(UInt64 *capacities, UInt32 max) const override;
 	char *getVendorString() override { return const_cast<char *>(""); }
@@ -81,10 +90,10 @@ public:
 	char *getRevisionString() override { return const_cast<char *>(""); }
 	char *getAdditionalDeviceInfoString() override { return const_cast<char *>(""); }
 	IOReturn reportBlockSize(UInt64 *size) override { *size = info.block_size; return kIOReturnSuccess; }
-	IOReturn reportEjectability(bool *ejectable) override { *ejectable = false; return kIOReturnSuccess; }
+	IOReturn reportEjectability(bool *ejectable) override { *ejectable = info.removable; return kIOReturnSuccess; }
 	IOReturn reportMaxValidBlock(UInt64 *block) override;
 	IOReturn reportMediaState(bool *present, bool *changed) override;
-	IOReturn reportRemovability(bool *removable) override { *removable = false; return kIOReturnSuccess; }
+	IOReturn reportRemovability(bool *removable) override { *removable = info.removable; return kIOReturnSuccess; }
 	IOReturn reportWriteProtection(bool *isProtected) override;
 	IOReturn doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
 	    IOStorageAttributes *attributes, IOStorageCompletion *completion) override;
@@ -140,6 +149,25 @@ void FreeBSDDisk::free()
 	IOBlockStorageDevice::free();
 }
 
+IOReturn FreeBSDDisk::doEjectMedia()
+{
+	if (storage_eject(info.disk))
+		return kIOReturnNotPermitted;
+	info.size = 0;
+	return kIOReturnSuccess;
+}
+
+void FreeBSDDisk::changed(const struct storage_disk *disk)
+{
+	if (disk->size == info.size && disk->block_size == info.block_size && !info.removable)
+		return;
+	if (info.size)
+		messageClients(kIOMessageMediaStateHasChanged, (void *)kIOMediaStateOffline);
+	info = *disk;
+	if (info.size)
+		messageClients(kIOMessageMediaStateHasChanged, (void *)kIOMediaStateOnline);
+}
+
 UInt32 FreeBSDDisk::doGetFormatCapacities(UInt64 *capacities, UInt32 max) const
 {
 	if (capacities && max)
@@ -155,7 +183,7 @@ IOReturn FreeBSDDisk::reportMaxValidBlock(UInt64 *block)
 
 IOReturn FreeBSDDisk::reportMediaState(bool *present, bool *changed)
 {
-	*present = true;
+	*present = info.size != 0;
 	*changed = false;
 	return kIOReturnSuccess;
 }
@@ -252,12 +280,21 @@ IOReturn FreeBSDDisk::doSynchronize(UInt64, UInt64, IOStorageSynchronizeOptions)
 	return wait.error ? kIOReturnIOError : kIOReturnSuccess;
 }
 
+void *storage_controller(void *pci)
+{
+	return pci ? ((IOPCIDevice *)pci)->getClient() : attaching;
+}
+
+void storage_disk_changed(void *handle, const struct storage_disk *info)
+{
+	((FreeBSDDisk *)handle)->changed(info);
+}
+
 void *storage_disk_found(const struct storage_disk *info)
 {
 	FreeBSDDisk *disk = OSTypeAlloc(FreeBSDDisk);
-	IOService *controller = info->pci ? ((IOPCIDevice *)info->pci)->getClient() : attaching;
 
-	if (!disk->initWithDisk(info) || !disk->attach(controller))
+	if (!disk->initWithDisk(info) || !disk->attach((IOService *)info->controller))
 		panic("FreeBSDStorage: cannot publish %s", info->product);
 	disk->registerService();
 	return disk;
@@ -269,6 +306,16 @@ void storage_disk_gone(void *handle)
 
 	disk->terminate();
 	disk->release();
+}
+
+void storage_time(long *seconds, long *nanoseconds)
+{
+	clock_sec_t sec;
+	clock_nsec_t nsec;
+
+	clock_get_calendar_nanotime(&sec, &nsec);
+	*seconds = sec;
+	*nanoseconds = nsec;
 }
 
 extern "C" unsigned long storage_physical_pages(void)

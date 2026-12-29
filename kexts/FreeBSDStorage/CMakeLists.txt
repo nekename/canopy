@@ -27,14 +27,65 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/cam/ata/ata_xpt.c
         ${FREEBSD}/cam/nvme/nvme_all.c
         ${FREEBSD}/cam/scsi/scsi_all.c
+        ${FREEBSD}/cam/scsi/scsi_da.c
         ${FREEBSD}/cam/scsi/scsi_xpt.c
         ${FREEBSD}/cam/scsi/smp_all.c
+        ${FREEBSD}/kern/kern_sema.c
+        ${FREEBSD}/kern/subr_clock.c
         ${FREEBSD}/kern/subr_disk.c
+        ${FREEBSD}/kern/subr_eventhandler.c
         ${FREEBSD}/kern/subr_sglist.c
         ${FREEBSD}/libkern/bsearch.c
         ${FREEBSD}/libkern/strspn.c
+        ${FREEBSD}/dev/aac/aac.c
+        ${FREEBSD}/dev/aac/aac_cam.c
+        ${FREEBSD}/dev/aac/aac_disk.c
+        ${FREEBSD}/dev/aac/aac_pci.c
+        ${FREEBSD}/dev/aacraid/aacraid.c
+        ${FREEBSD}/dev/aacraid/aacraid_cam.c
+        ${FREEBSD}/dev/aacraid/aacraid_pci.c
         ${FREEBSD}/dev/ahci/ahci.c
         ${FREEBSD}/dev/ahci/ahci_pci.c
+        ${FREEBSD}/dev/ciss/ciss.c
+        ${FREEBSD}/dev/mfi/mfi.c
+        ${FREEBSD}/dev/mfi/mfi_cam.c
+        ${FREEBSD}/dev/mfi/mfi_debug.c
+        ${FREEBSD}/dev/mfi/mfi_disk.c
+        ${FREEBSD}/dev/mfi/mfi_pci.c
+        ${FREEBSD}/dev/mfi/mfi_syspd.c
+        ${FREEBSD}/dev/mfi/mfi_tbolt.c
+        ${FREEBSD}/dev/mpi3mr/mpi3mr.c
+        ${FREEBSD}/dev/mpi3mr/mpi3mr_app.c
+        ${FREEBSD}/dev/mpi3mr/mpi3mr_cam.c
+        ${FREEBSD}/dev/mpi3mr/mpi3mr_pci.c
+        ${FREEBSD}/dev/mpr/mpr.c
+        ${FREEBSD}/dev/mpr/mpr_config.c
+        ${FREEBSD}/dev/mpr/mpr_mapping.c
+        ${FREEBSD}/dev/mpr/mpr_pci.c
+        ${FREEBSD}/dev/mpr/mpr_sas.c
+        ${FREEBSD}/dev/mpr/mpr_sas_lsi.c
+        ${FREEBSD}/dev/mpr/mpr_table.c
+        ${FREEBSD}/dev/mpr/mpr_user.c
+        ${FREEBSD}/dev/mps/mps.c
+        ${FREEBSD}/dev/mps/mps_config.c
+        ${FREEBSD}/dev/mps/mps_mapping.c
+        ${FREEBSD}/dev/mps/mps_pci.c
+        ${FREEBSD}/dev/mps/mps_sas.c
+        ${FREEBSD}/dev/mps/mps_sas_lsi.c
+        ${FREEBSD}/dev/mps/mps_table.c
+        ${FREEBSD}/dev/mps/mps_user.c
+        ${FREEBSD}/dev/mpt/mpt.c
+        ${FREEBSD}/dev/mpt/mpt_cam.c
+        ${FREEBSD}/dev/mpt/mpt_debug.c
+        ${FREEBSD}/dev/mpt/mpt_pci.c
+        ${FREEBSD}/dev/mpt/mpt_raid.c
+        ${FREEBSD}/dev/mrsas/mrsas.c
+        ${FREEBSD}/dev/mrsas/mrsas_cam.c
+        ${FREEBSD}/dev/mrsas/mrsas_fp.c
+        ${FREEBSD}/dev/mrsas/mrsas_ioctl.c
+        ${FREEBSD}/dev/mvs/mvs.c
+        ${FREEBSD}/dev/mvs/mvs_if.c
+        ${FREEBSD}/dev/mvs/mvs_pci.c
         ${FREEBSD}/dev/nvd/nvd.c
         ${FREEBSD}/dev/nvme/nvme.c
         ${FREEBSD}/dev/nvme/nvme_ctrlr.c
@@ -45,6 +96,25 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/nvme/nvme_qpair.c
         ${FREEBSD}/dev/nvme/nvme_sysctl.c
         ${FREEBSD}/dev/nvme/nvme_util.c
+        ${FREEBSD}/dev/siis/siis.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_cam.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_cmd.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_discovery.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_event.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_features.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_helper.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_init.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_intr.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_ioctl.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_main.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_mem.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_misc.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_queue.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_request.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_response.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_sis.c
+        ${FREEBSD}/dev/smartpqi/smartpqi_tag.c
+        ${FREEBSD}/dev/sym/sym_hipd.c
         ${FREEBSD}/dev/virtio/virtio.c
         ${FREEBSD}/dev/virtio/virtio_bus_if.c
         ${FREEBSD}/dev/virtio/virtio_if.c
@@ -53,14 +123,18 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/virtio/pci/virtio_pci.c
         ${FREEBSD}/dev/virtio/pci/virtio_pci_if.c
         ${FREEBSD}/dev/virtio/pci/virtio_pci_legacy.c
-        ${FREEBSD}/dev/virtio/pci/virtio_pci_modern.c)
+        ${FREEBSD}/dev/virtio/pci/virtio_pci_modern.c
+        ${FREEBSD}/dev/virtio/scsi/virtio_scsi.c
+        ${FREEBSD}/dev/vmware/pvscsi/pvscsi.c)
 
 target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/freebsd.h"
     "SHELL:-iquote ${FREEBSD}/dev/nvme"
     "SHELL:-iquote ${FREEBSD}/dev/virtio"
     "SHELL:-iquote ${FREEBSD}/dev/virtio/pci"
+    "SHELL:-iquote ${FREEBSD}/dev/mvs"
     "SHELL:-idirafter ${FREEBSD}"
+    "SHELL:-idirafter ${FREEBSD}/.."
     -Werror=implicit-function-declaration)
 target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(FreeBSDStorage.kext PRIVATE IOStorageFamilyHeaders)

@@ -1,6 +1,7 @@
 // Resources of devices on a bus that a driver provides. kernel.c implements these.
 #pragma once
 #include_next <sys/rman.h>
+#include <vm/vm.h>
 
 typedef unsigned long rman_res_t;
 
@@ -19,6 +20,10 @@ struct resource *rman_reserve_resource(struct rman *rm, rman_res_t start, rman_r
     rman_res_t count, u_int flags, device_t dev);
 int rman_release_resource(struct resource *r);
 
+#define rman_get_virtual(r) ((void *)rman_get_bushandle(r))
+// The layer's version returns the address that registers are mapped at.
+#define rman_get_start(r) \
+	((r)->r_type == SYS_RES_MEMORY ? pmap_kextract((r)->r_bushandle) : (r)->r_bushandle)
 #define rman_get_end(r) (rman_get_start(r) + rman_get_size(r) - 1)
 #define rman_set_bushandle(r, handle) ((r)->r_bushandle = (handle))
 #define rman_set_bustag(r, tag) ((r)->r_bustag = (tag))

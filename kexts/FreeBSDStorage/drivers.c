@@ -1,30 +1,74 @@
-// The FreeBSD drivers in this extension, for the compatibility layer to try on each controller.
+// The FreeBSD drivers in this extension.
 #include <sys/bus.h>
 
-extern driver_t *DRIVER_MODULE_NAME(ahci, pci);
-extern driver_t *DRIVER_MODULE_NAME(ahcich, ahci);
-extern driver_t *DRIVER_MODULE_NAME(nvme, pci);
-extern driver_t *DRIVER_MODULE_NAME(virtio_pci_legacy, pci);
-extern driver_t *DRIVER_MODULE_NAME(virtio_pci_modern, pci);
-extern driver_t *DRIVER_MODULE_NAME(virtio_blk, virtio_pci);
+#define DRIVERS(DRIVER) \
+	DRIVER(aac, pci) \
+	DRIVER(aacch, pci) \
+	DRIVER(aacd, aac) \
+	DRIVER(aacp, aac) \
+	DRIVER(aacraid, pci) \
+	DRIVER(aacraidp, aacraid) \
+	DRIVER(ahci, pci) \
+	DRIVER(ahcich, ahci) \
+	DRIVER(ciss, pci) \
+	DRIVER(mfi, pci) \
+	DRIVER(mfid, mfi) \
+	DRIVER(mfip, mfi) \
+	DRIVER(mfisyspd, mfi) \
+	DRIVER(mpi3mr, pci) \
+	DRIVER(mpr, pci) \
+	DRIVER(mps, pci) \
+	DRIVER(mpt, pci) \
+	DRIVER(mrsas, pci) \
+	DRIVER(mvs, pci) \
+	DRIVER(mvsch, mvs) \
+	DRIVER(nvme, pci) \
+	DRIVER(pvscsi, pci) \
+	DRIVER(siis, pci) \
+	DRIVER(siisch, siis) \
+	DRIVER(smartpqi, pci) \
+	DRIVER(sym, pci) \
+	DRIVER(virtio_blk, virtio_pci) \
+	DRIVER(virtio_pci_legacy, pci) \
+	DRIVER(virtio_pci_modern, pci) \
+	DRIVER(virtio_scsi, virtio_pci)
+
+#define DECLARE(name, bus) extern driver_t *DRIVER_MODULE_NAME(name, bus);
+DRIVERS(DECLARE)
+
+#define ENTRY(name, bus) { #bus, &DRIVER_MODULE_NAME(name, bus) },
+static const struct {
+	const char *bus;
+	driver_t **driver;
+} all[] = {
+	DRIVERS(ENTRY)
+};
 
 HAIKU_FBSD_DRIVERS_GLUE(FreeBSDStorage);
 HAIKU_DRIVER_REQUIREMENTS(FBSD_TASKQUEUES);
+
+// Lists the drivers for devices on a bus, or for one device on it if that is named.
+static void
+find_drivers(const char *bus, const char *name, driver_t *drivers[nitems(all) + 1])
+{
+	int count = 0;
+
+	for (int i = 0; i < nitems(all); i++) {
+		if (strcmp(all[i].bus, bus) == 0 &&
+		    (name[0] == '\0' || strcmp((*all[i].driver)->name, name) == 0))
+			drivers[count++] = *all[i].driver;
+	}
+	drivers[count] = NULL;
+}
 
 // The layer calls this for each device on a bus that a driver provides.
 driver_t *
 __haiku_select_miibus_driver(device_t dev)
 {
-	driver_t *virtio[] = {
-		DRIVER_MODULE_NAME(virtio_blk, virtio_pci),
-		NULL
-	};
+	driver_t *drivers[nitems(all) + 1];
 
-	if (strcmp(device_get_name(dev), "ahcich") == 0)
-		return (DRIVER_MODULE_NAME(ahcich, ahci));
-	if (strcmp(device_get_name(device_get_parent(dev)), "virtio_pci") == 0)
-		return (__haiku_probe_drivers(dev, virtio));
-	return (NULL);
+	find_drivers(device_get_name(device_get_parent(dev)), device_get_name(dev), drivers);
+	return (__haiku_probe_drivers(dev, drivers));
 }
 
 // Message-signalled interrupts need no masking until the driver's handler runs.
@@ -42,13 +86,8 @@ HAIKU_REENABLE_INTERRUPTS(device_t dev)
 void
 __haiku_init_hardware(void)
 {
-	driver_t *drivers[] = {
-		DRIVER_MODULE_NAME(ahci, pci),
-		DRIVER_MODULE_NAME(nvme, pci),
-		DRIVER_MODULE_NAME(virtio_pci_legacy, pci),
-		DRIVER_MODULE_NAME(virtio_pci_modern, pci),
-		NULL
-	};
+	driver_t *drivers[nitems(all) + 1];
 
+	find_drivers("pci", "", drivers);
 	_fbsd_init_hardware_pci(drivers);
 }
