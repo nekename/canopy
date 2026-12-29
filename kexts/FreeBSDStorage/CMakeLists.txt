@@ -27,6 +27,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/cam/ata/ata_xpt.c
         ${FREEBSD}/cam/nvme/nvme_all.c
         ${FREEBSD}/cam/scsi/scsi_all.c
+        ${FREEBSD}/cam/scsi/scsi_cd.c
         ${FREEBSD}/cam/scsi/scsi_da.c
         ${FREEBSD}/cam/scsi/scsi_xpt.c
         ${FREEBSD}/cam/scsi/smp_all.c

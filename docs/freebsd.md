@@ -14,11 +14,11 @@ PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility lay
 
 Drivers can call each other's methods, as virtio's do. FreeBSD generates the functions for this from `*_if.m` files, which `kexts/freebsd.sh` does too, with a number for each method.
 
-SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. CD drives are found but have no driver yet.
+SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached.
 
 ## What has been tested
 
-All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host.
+All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. For CD drives this includes ejecting and inserting discs.
 
 | Drivers | State |
 | --- | --- |
