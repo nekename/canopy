@@ -1,0 +1,33 @@
+Report the size of registers that I/O Kit mapped. FreeBSD drivers size their queues by it.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -121,7 +121,7 @@
+ 	// above RAM; a mapped area id of -2 marks such a mapping for release
+ 	void* pcidev = pd_pci_iokit_device(info->bus, info->device, info->function);
+ 	if (pcidev != NULL) {
+-		uint64_t va = pdos_pci_bar_map(pcidev, bar_index, NULL, NULL);
++		uint64_t va = pdos_pci_bar_map(pcidev, bar_index, &res->r_size, NULL);
+ 		if (va != 0) {
+ 			res->r_mapped_area = -2;
+ 			res->r_bustag = BUS_SPACE_TAG_MEM;
+@@ -347,6 +347,9 @@
+ bus_size_t
+ rman_get_size(struct resource *res)
+ {
++	if (res->r_mapped_area == -2)
++		return res->r_size;
++
+ 	area_info info;
+ 	if (get_area_info(res->r_mapped_area, &info) != B_OK)
+ 		return 0;
+--- a/haiku/freebsd_network/compat/sys/rman.h
++++ b/haiku/freebsd_network/compat/sys/rman.h
+@@ -48,6 +48,7 @@
+ 	bus_space_tag_t		r_bustag;		/* bus_space tag */
+ 	bus_space_handle_t	r_bushandle;	/* bus_space handle */
+ 	area_id				r_mapped_area;
++	bus_size_t			r_size;			/* for memory that I/O Kit mapped */
+ };
+ 
+ 

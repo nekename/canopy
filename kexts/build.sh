@@ -11,9 +11,16 @@ $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kerne
     -x c /dev/null -o $obj/libSystem.dylib
 
 /canopy/kexts/freebsd.sh
-for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily; do
+for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/fbsdkpi; do
     /canopy/patches/apply.sh $project
 done
+
+# The FreeBSD layer refers to its neighbours in PureDarwin by relative paths. Give it Canopy's instead.
+extensions=/build/src/Extensions
+mkdir -p $extensions/Network $extensions/Platform/IOACPIFamily/include/IOKit $extensions/Platform/IOPCIFamily
+ln -sfn /build/src/IONetworkingFamily $extensions/Network/IONetworkingFamily
+ln -sfn /canopy/upstream/IOACPIFamily $extensions/Platform/IOACPIFamily/include/IOKit/acpi
+ln -sfn /build/src/IOPCIFamily $extensions/Platform/IOPCIFamily/include
 
 cmake -G Ninja -S /canopy/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ \
