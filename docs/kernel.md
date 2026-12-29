@@ -12,6 +12,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0004 | Accept Intel CPUs that Apple never shipped |
 | 0005 | Build Apple's NVRAM controller class for x86_64 too, which the platform driver needs (from PureDarwin) |
 | 0006 | Boot without Apple's closed-source trust cache verifier (from PureDarwin; see [code signing](code-signing.md)) |
+| 0007 | Start more than one CPU, including in several sockets (partly from PureDarwin) |
 
 ## Differences from Apple's kernel
 
@@ -23,4 +24,4 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 
 Intel CPUs that XNU does not recognise are treated as Ice Lake if they have AVX2, and rejected otherwise. Newer Atom-class chips without AVX2 and all AMD CPUs are therefore unsupported. PureDarwin's XNU has AMD support that could be ported.
 
-Booting has only been tested in QEMU, with models from Penryn to Sapphire Rapids. QEMU's default Haswell reports a pre-release stepping that XNU rejects; use `-cpu Haswell-noTSX,stepping=3`.
+Booting has only been tested in QEMU, with models from Penryn to Sapphire Rapids and up to 8 CPUs in 4 sockets. QEMU's default Haswell reports a pre-release stepping that XNU rejects; use `-cpu Haswell-noTSX,stepping=3`.

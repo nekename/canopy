@@ -1,0 +1,69 @@
+Start more than one CPU
+
+The platform driver registers the CPUs when it starts, by which time the kernel has write-protected
+its lists of them. Leave those writable, as PureDarwin does.
+
+Also number the sets of CPUs that share a cache from 1 after the boot CPU's set, as the scheduler
+expects. Starting from 2 crashes machines with several such sets, such as those with two sockets.
+---
+--- a/osfmk/i386/cpu_topology.c
++++ b/osfmk/i386/cpu_topology.c
+@@ -193,8 +193,8 @@
+ 			if (i == boot_cpu_id) {
+ 				aset->pset = processor_pset(master_processor);
+ 			} else {
+-				sched_num_psets++;
+ 				aset->pset = pset_create_smp((pset_id_t)sched_num_psets);
++				sched_num_psets++;
+ 				assert3p(aset->pset, !=, PROCESSOR_SET_NULL);
+ 				pset_node_add_pset(sched_boot_pset_node, aset->pset);
+ 			}
+--- a/osfmk/kern/processor.c
++++ b/osfmk/kern/processor.c
+@@ -151,9 +151,16 @@
+ 
+ #endif /* !SCHED_TEST_HARNESS */
+ 
+-SECURITY_READ_ONLY_LATE(processor_t)             processor_list;
+-SECURITY_READ_ONLY_LATE(unsigned int)            processor_count;
+-SECURITY_READ_ONLY_LATE(static processor_t)      processor_list_tail;
++#if __x86_64__
++/* The ACPI platform kext registers secondary CPUs after DATA_CONST is sealed. */
++#define PROCESSOR_BOOT_MUTABLE(type) type
++#else
++#define PROCESSOR_BOOT_MUTABLE(type) SECURITY_READ_ONLY_LATE(type)
++#endif
++
++PROCESSOR_BOOT_MUTABLE(processor_t)             processor_list;
++PROCESSOR_BOOT_MUTABLE(unsigned int)            processor_count;
++PROCESSOR_BOOT_MUTABLE(static processor_t)      processor_list_tail;
+ SIMPLE_LOCK_DECLARE(processor_start_state_lock, 0);
+ 
+ uint32_t                processor_avail_count;
+@@ -174,9 +181,9 @@
+ TUNABLE(bool, enable_processor_exit, "processor_exit", false);
+ #endif
+ 
+-SECURITY_READ_ONLY_LATE(int)              boot_cpu_id = 0;
+-SECURITY_READ_ONLY_LATE(processor_t)      processor_array[MAX_CPUS] = { 0 };
+-SECURITY_READ_ONLY_LATE(processor_set_t)  pset_array[MAX_PSETS] = { 0 };
++PROCESSOR_BOOT_MUTABLE(int)              boot_cpu_id = 0;
++PROCESSOR_BOOT_MUTABLE(processor_t)      processor_array[MAX_CPUS] = { 0 };
++PROCESSOR_BOOT_MUTABLE(processor_set_t)  pset_array[MAX_PSETS] = { 0 };
+ static_assert(MAX_PSETS < PSET_ID_INVALID, "Can store pset ids within 8 bits");
+ 
+ #if CONFIG_SCHED_EDGE
+--- a/osfmk/kern/sched_common.c
++++ b/osfmk/kern/sched_common.c
+@@ -33,7 +33,11 @@
+ 
+ #include <kern/sched_common.h>
+ 
++#if __x86_64__
++uint8_t sched_num_psets = UINT8_MAX;
++#else
+ SECURITY_READ_ONLY_LATE(uint8_t) sched_num_psets = UINT8_MAX;
++#endif
+ static_assert(MAX_PSETS < UINT8_MAX, "UINT8_MAX is used as a sentinel to indicate sched_num_psets is not initialized.");
+ 
+ #if __AMP__

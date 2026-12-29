@@ -20,7 +20,7 @@ USB comes with FreeBSD's whole USB stack, but only with its driver for disks. De
 
 ## What has been tested
 
-All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. For CD drives this includes ejecting and inserting discs, and for USB disks plugging them in and unplugging them, also while in use.
+All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. The drivers for ahci, nvme, virtio, pvscsi, mpt, sym, xhci, ehci and uhci were tested with four CPUs, the others with one. For CD drives this includes ejecting and inserting discs, and for USB disks plugging them in and unplugging them, also while in use.
 
 | Drivers | State |
 | --- | --- |
