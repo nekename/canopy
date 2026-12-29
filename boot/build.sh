@@ -4,15 +4,11 @@
 set -euo pipefail
 
 root=/canopy
-obj=/build/obj/xnu-loader
+obj=/build/obj/boot
 image=$root/out/boot.img
+mkdir -p $obj
 
-$root/patches/apply.sh xnu-loader
-cmake -G Ninja -S /build/src/xnu-loader -B $obj -DARCH=x86_64 -DGNU_EFI_DIR=/usr \
-    -DCMAKE_SYSTEM_NAME=Generic -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_ASM_COMPILER=x86_64-linux-gnu-gcc \
-    -DCMAKE_LINKER=/usr/bin/x86_64-linux-gnu-ld -DCMAKE_OBJCOPY=/usr/bin/x86_64-linux-gnu-objcopy
-ninja -C $obj
+$root/boot/grub.sh
 
 # XNU only boots from a kernel collection. The codeless kexts are the kernel interfaces others depend on.
 # kc-builder binds each extension to the ones before it.
@@ -26,11 +22,13 @@ rm -f $efi
 truncate -s 64M $efi
 mkfs.vfat -F 32 $efi > /dev/null
 mmd -i $efi ::EFI ::EFI/BOOT
-mcopy -i $efi $obj/xnu-loader.efi ::EFI/BOOT/BOOTX64.EFI
-mcopy -i $efi $obj/kernel.kc ::EFI/BOOT/kernel
-mcopy -i $efi $root/boot/boot-args.txt ::EFI/BOOT/boot-args.txt
+/build/grub/bin/grub-mkimage -O x86_64-efi -p /EFI/BOOT -o $obj/grub.efi \
+    efi_gop fat normal part_gpt regexp smbios xnu
+mcopy -i $efi $obj/grub.efi ::EFI/BOOT/BOOTX64.EFI
+mcopy -i $efi $root/boot/grub.cfg ::EFI/BOOT/grub.cfg
+mcopy -i $efi $obj/kernel.kc ::kernel
 
-# OpenZFS imports the pool that boot-args.txt names.
+# OpenZFS imports the pool that grub.cfg names.
 $root/boot/makefs.sh
 rm -rf /build/root
 mkdir -p /build/root/dev

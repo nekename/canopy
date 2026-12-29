@@ -1,1 +1,0 @@
--v debug=0x219 keepsyms=1 serial=3 zfs_boot=canopy

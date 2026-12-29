@@ -1,0 +1,302 @@
+Boot current XNU kernels
+
+- Load 64-bit kernels at the right place in 64-bit GRUB, and clear segments that the file has no data for.
+- Say where the header of the kernel collection is. The kernel finds its extensions through it.
+- Give it a base for the framebuffer that can be above 4 GiB, and the frequency of the TSC.
+- Know the bus frequency of CPUs since Nehalem.
+- Give it copies of the firmware's tables, which it reads at their physical addresses.
+- Map everything that the firmware's runtime services use, which includes registers and flash.
+---
+--- a/include/grub/i386/xnu.h
++++ b/include/grub/i386/xnu.h
+@@ -92,9 +92,23 @@
+   grub_uint32_t unused2[9];
+   grub_uint64_t ram_size;
+   grub_uint64_t fsbfreq;
+-  grub_uint32_t unused3[734];
++  grub_uint32_t unused3[8];
++
++  /* Video parameters again, but with a base that can be above 4 GiB.  */
++  grub_uint32_t lfb_mode;
++  grub_uint32_t lfb_line_len;
++  grub_uint32_t lfb_width;
++  grub_uint32_t lfb_height;
++  grub_uint32_t lfb_depth;
++  grub_uint32_t unused4[7];
++  grub_uint64_t lfb_base;
++
++  grub_uint32_t unused5[2];
++  /* Since minor version 1: the kernel's Mach-O header.  */
++  grub_uint64_t header_address;
++  grub_uint32_t unused6[708];
+ } GRUB_PACKED;
+-#define GRUB_XNU_BOOTARGSV2_VERMINOR 0
++#define GRUB_XNU_BOOTARGSV2_VERMINOR 1
+ #define GRUB_XNU_BOOTARGSV2_VERMAJOR 2
+ 
+ union grub_xnu_boot_params_any
+@@ -142,6 +156,7 @@
+ void grub_cpu_xnu_fini (void);
+ 
+ extern grub_uint32_t grub_xnu_entry_point;
++extern grub_uint32_t grub_xnu_header_address;
+ extern grub_uint32_t grub_xnu_stack;
+ extern grub_uint32_t grub_xnu_arg1;
+ extern char grub_xnu_cmdline[1024];
+--- a/include/grub/machoload.h
++++ b/include/grub/machoload.h
+@@ -60,12 +60,17 @@
+ 			      const char *filename);
+ grub_uint32_t grub_macho_get_entry_point32 (grub_macho_t macho,
+ 					    const char *filename);
++grub_uint32_t grub_macho_get_header_address32 (grub_macho_t macho,
++					       const char *filename);
+ 
+ grub_err_t grub_macho_size64 (grub_macho_t macho, grub_uint64_t *segments_start,
+ 			      grub_uint64_t *segments_end, int flags,
+ 			      const char *filename);
+ grub_uint64_t grub_macho_get_entry_point64 (grub_macho_t macho,
+ 					    const char *filename);
++/* The address of the Mach-O header itself, which one of the segments holds. */
++grub_uint64_t grub_macho_get_header_address64 (grub_macho_t macho,
++					       const char *filename);
+ 
+ /* Ignore BSS segments when loading. */
+ #define GRUB_MACHO_NOBSS 0x1
+--- a/grub-core/loader/i386/xnu.c
++++ b/grub-core/loader/i386/xnu.c
+@@ -36,6 +36,7 @@
+ #include <grub/bitmap_scale.h>
+ #include <grub/cpu/io.h>
+ #include <grub/random.h>
++#include <grub/crypto.h>
+ 
+ #define min(a,b) (((a) < (b)) ? (a) : (b))
+ #define max(a,b) (((a) > (b)) ? (a) : (b))
+@@ -44,6 +45,7 @@
+ 
+ char grub_xnu_cmdline[1024];
+ grub_uint32_t grub_xnu_entry_point, grub_xnu_arg1, grub_xnu_stack;
++grub_uint32_t grub_xnu_header_address;
+ 
+ /* Aliases set for some tables. */
+ struct tbl_alias
+@@ -143,6 +145,18 @@
+     return sane_value;
+ 
+   grub_cpuid (1, a, b, capabilities, d);
++
++  /* The multiplier is elsewhere since Nehalem, but the frequency is fixed.  */
++  switch (((a >> 4) & 0xf) | ((a >> 12) & 0xf0))
++    {
++    case 0x0f: case 0x16: case 0x17: case 0x1d:	/* Core 2 */
++      break;
++    case 0x1a: case 0x1e: case 0x1f: case 0x2e:	/* Nehalem */
++    case 0x25: case 0x2c: case 0x2f:		/* Westmere */
++      return 133333333;
++    default:
++      return sane_value;
++    }
+ 
+   if (! (capabilities & (1 << 7)))
+     return sane_value;
+@@ -684,6 +698,20 @@
+   grub_dprintf ("xnu", "fsb autodetected as %llu\n",
+ 		(unsigned long long) *((grub_uint64_t *) curval->data));
+ 
++#ifdef GRUB_MACHINE_EFI
++  /* Newer CPUs do not always tell the kernel how fast their TSC is.  */
++  curval = grub_xnu_create_value (&(platformkey->first_child), "TSCFrequency");
++  if (! curval)
++    return grub_errno;
++  curval->datasize = sizeof (grub_uint64_t);
++  curval->data = grub_malloc (curval->datasize);
++  if (!curval->data)
++    return grub_errno;
++  grub_uint64_t tsc = grub_get_tsc ();
++  grub_efi_stall (20000);
++  *((grub_uint64_t *) curval->data) = (grub_get_tsc () - tsc) * 50;
++#endif
++
+   cfgtablekey = grub_xnu_create_key (&(efikey->first_child),
+ 				     "configuration-table");
+   if (!cfgtablekey)
+@@ -812,7 +840,8 @@
+ 
+ /* Setup video for xnu. */
+ static grub_err_t
+-grub_xnu_set_video (struct grub_xnu_boot_params_common *params)
++grub_xnu_set_video (struct grub_xnu_boot_params_common *params,
++		    struct grub_xnu_boot_params_v2 *params_v2)
+ {
+   struct grub_video_mode_info mode_info;
+   char *tmp;
+@@ -909,6 +938,16 @@
+   params->lfb_base = (grub_addr_t) framebuffer;
+   params->lfb_mode = bitmap ? GRUB_XNU_VIDEO_SPLASH
+     : GRUB_XNU_VIDEO_TEXT_IN_VIDEO;
++
++  if (params_v2)
++    {
++      params_v2->lfb_width = params->lfb_width;
++      params_v2->lfb_height = params->lfb_height;
++      params_v2->lfb_depth = params->lfb_depth;
++      params_v2->lfb_line_len = params->lfb_line_len;
++      params_v2->lfb_base = (grub_addr_t) framebuffer;
++      params_v2->lfb_mode = params->lfb_mode;
++    }
+ 
+   return GRUB_ERR_NONE;
+ }
+@@ -1012,12 +1051,13 @@
+       bootparams_common = &bootparams->v2.common;
+       bootparams->v2.fsbfreq = fsbfreq;
+       bootparams->v2.ram_size = get_total_ram();
++      bootparams->v2.header_address = grub_xnu_header_address;
+     }
+   else
+     bootparams_common = &bootparams->v1.common;
+ 
+   /* Set video. */
+-  err = grub_xnu_set_video (bootparams_common);
++  err = grub_xnu_set_video (bootparams_common, v2 ? &bootparams->v2 : NULL);
+   if (err != GRUB_ERR_NONE)
+     {
+       grub_print_error ();
+@@ -1049,6 +1089,26 @@
+   if (err)
+     return err;
+ 
++#ifdef GRUB_MACHINE_EFI
++  /* The kernel also reads the system and configuration tables before it maps
++     the runtime services, at their physical addresses.  Give it copies there. */
++  grub_efi_system_table_t *systab;
++  grub_efi_configuration_table_t *conftab;
++  grub_addr_t systab_target, conftab_target;
++
++  err = grub_xnu_heap_malloc (sizeof (*systab), (void **) &systab,
++			      &systab_target);
++  if (err)
++    return err;
++  err = grub_xnu_heap_malloc (SYSTEM_TABLE (num_table_entries)
++			      * sizeof (*conftab), (void **) &conftab,
++			      &conftab_target);
++  if (err)
++    return err;
++  grub_memcpy (conftab, grub_efi_system_table->configuration_table,
++	       SYSTEM_TABLE (num_table_entries) * sizeof (*conftab));
++#endif
++
+   grub_memcpy (bootparams_common->cmdline, grub_xnu_cmdline,
+ 	       sizeof (bootparams_common->cmdline));
+ 
+@@ -1078,8 +1138,8 @@
+ 
+       curdesc->virtual_start = curdesc->physical_start;
+ 
+-      if (curdesc->type == GRUB_EFI_RUNTIME_SERVICES_DATA
+-	  || curdesc->type == GRUB_EFI_RUNTIME_SERVICES_CODE)
++      /* This includes the registers and flash that the services use.  */
++      if (curdesc->attribute & GRUB_EFI_MEMORY_RUNTIME)
+ 	{
+ 	  curdesc->virtual_start = curruntimepage << 12;
+ 	  curruntimepage += curdesc->num_pages;
+@@ -1129,6 +1189,20 @@
+   grub_autoefi_set_virtual_address_map (memory_map_size, descriptor_size,
+ 					descriptor_version, memory_map);
+ 
++#ifdef GRUB_MACHINE_EFI
++  /* By now this has the runtime services' virtual address.  */
++  grub_memcpy (systab, grub_efi_system_table, sizeof (*systab));
++  systab->configuration_table = (void *) conftab_target;
++  systab->hdr.crc32 = 0;
++  grub_uint32_t crc;
++  grub_crypto_hash (GRUB_MD_CRC32, &crc, systab, systab->hdr.header_size);
++  systab->hdr.crc32 = grub_be_to_cpu32 (crc);
++  if (v2)
++    bootparams->v2.efi_system_table = systab_target;
++  else
++    bootparams->v1.efi_system_table = systab_target;
++#endif
++
+   state.eip = grub_xnu_entry_point;
+   state.eax = grub_xnu_arg1;
+   state.esp = grub_xnu_stack;
+--- a/grub-core/loader/machoXX.c
++++ b/grub-core/loader/machoXX.c
+@@ -382,3 +382,24 @@
+   grub_macho_cmds_iterate (macho, find_entry_point, &entry_point, filename);
+   return entry_point;
+ }
++
++static int
++find_header_address (grub_macho_t _macho __attribute__ ((unused)),
++		     struct grub_macho_cmd *hdr0,
++		     void *_arg)
++{
++  grub_macho_segment_t *hdr = (grub_macho_segment_t *) hdr0;
++  grub_macho_addr_t *address = _arg;
++  if (hdr->cmd != GRUB_MACHO_CMD_SEGMENT || hdr->fileoff || ! hdr->filesize)
++    return 0;
++  *address = hdr->vmaddr;
++  return 1;
++}
++
++grub_macho_addr_t
++SUFFIX (grub_macho_get_header_address) (grub_macho_t macho, const char *filename)
++{
++  grub_macho_addr_t address = 0;
++  grub_macho_cmds_iterate (macho, find_header_address, &address, filename);
++  return address;
++}
+--- a/grub-core/loader/xnu.c
++++ b/grub-core/loader/xnu.c
+@@ -469,7 +469,7 @@
+ {
+   grub_err_t err;
+   grub_macho_t macho;
+-  grub_uint64_t startcode, endcode;
++  grub_uint64_t startcode, endcode, vmaddr;
+   int i;
+   char *ptr;
+   void *loadaddr;
+@@ -484,7 +484,7 @@
+   if (! macho)
+     return grub_errno;
+ 
+-  err = grub_macho_size64 (macho, &startcode, &endcode, GRUB_MACHO_NOBSS,
++  err = grub_macho_size64 (macho, &startcode, &endcode, 0,
+ 			   args[0]);
+   if (err)
+     {
+@@ -493,6 +493,7 @@
+       return err;
+     }
+ 
++  vmaddr = startcode;
+   startcode &= 0x0fffffff;
+   endcode &= 0x0fffffff;
+ 
+@@ -514,8 +515,8 @@
+     }
+ 
+   /* Load kernel. */
+-  err = grub_macho_load64 (macho, args[0], (char *) loadaddr - startcode,
+-			   GRUB_MACHO_NOBSS, &grub_xnu_darwin_version);
++  err = grub_macho_load64 (macho, args[0], (char *) loadaddr - vmaddr,
++			   0, &grub_xnu_darwin_version);
+   if (err)
+     {
+       grub_macho_close (macho);
+@@ -531,6 +532,11 @@
+       grub_xnu_unload ();
+       return grub_error (GRUB_ERR_BAD_OS, "couldn't find entry point");
+     }
++
++  /* Newer kernels come in one file with their extensions, and look for its
++     header to find these.  */
++  grub_xnu_header_address = grub_macho_get_header_address64 (macho, args[0])
++    & 0x0fffffff;
+ 
+   grub_macho_close (macho);
+ 

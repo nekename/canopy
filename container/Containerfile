@@ -1,9 +1,10 @@
 FROM docker.io/library/debian:trixie
 
-RUN dpkg --add-architecture amd64 && apt-get update && apt-get install -y --no-install-recommends \
-        bison ca-certificates clang cmake dosfstools fdisk flex gcc-x86-64-linux-gnu git gnu-efi:amd64 libbsd-dev \
-        libc6-dev:amd64 libssl-dev lld llvm llvm-dev m4 make mtools ninja-build original-awk \
-        ovmf patch pax perl python3 qemu-system-x86 rsync tcsh unifdef uuid-dev xxd zlib1g-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        autoconf automake autopoint bison ca-certificates clang cmake dosfstools fdisk flex gawk \
+        gcc-x86-64-linux-gnu gettext git libbsd-dev libssl-dev lld llvm llvm-dev m4 \
+        make mtools ninja-build original-awk ovmf patch pax perl pkg-config python3 qemu-system-x86 rsync tcsh \
+        unifdef uuid-dev xxd zlib1g-dev \
     && update-alternatives --set awk /usr/bin/original-awk \
     && rm -rf /var/lib/apt/lists/*
 
