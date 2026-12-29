@@ -10,7 +10,7 @@ mkdir -p $obj
 $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib \
     -x c /dev/null -o $obj/libSystem.dylib
 
-for project in AppleAPIC; do
+for project in AppleAPIC AppleI386PCI IOPCIFamily; do
     /canopy/patches/apply.sh $project
 done
 

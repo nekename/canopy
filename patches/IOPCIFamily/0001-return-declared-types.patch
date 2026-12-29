@@ -1,0 +1,33 @@
+Return values of the declared type, which stock clang insists on.
+---
+--- a/AppleVTD.cpp
++++ b/AppleVTD.cpp
+@@ -1323,7 +1323,7 @@
+ 		return;
+ 	}
+ 
+-	return vtd->fWorkLoop->runActionBlock(^IOReturn
++	vtd->fWorkLoop->runActionBlock(^IOReturn
+ 	{
+ 		if (vtd->fNumMemoryRanges == kMaxMemRegions)
+ 		{
+--- a/IOPCIBridge.cpp
++++ b/IOPCIBridge.cpp
+@@ -532,7 +532,7 @@
+ 
+ 	if (entry == NULL)
+ 	{
+-		return NULL;
++		return false;
+ 	}
+ 
+ 	entry = entry->getParentEntry(gIOServicePlane);
+@@ -574,8 +574,6 @@
+ 
+ 		return kIOReturnSuccess;
+ 	});
+-
+-    return true;
+ }
+ 
+ void IOPCIHostBridgeData::disablePowerAssertion(void)

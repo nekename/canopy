@@ -1,0 +1,61 @@
+Port to the current IOPCIFamily
+
+Host bridges now derive from IOPCIHostBridge and report link speeds, and the platform's PCI
+driver, closed in Apple's case, sets up messaged interrupts.
+---
+--- a/AppleI386PCI.cpp
++++ b/AppleI386PCI.cpp
+@@ -42,9 +42,9 @@
+ 
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+-#define super IOPCIBridge
++#define super IOPCIHostBridge
+ 
+-OSDefineMetaClassAndStructors(AppleI386PCI, IOPCIBridge)
++OSDefineMetaClassAndStructors(AppleI386PCI, IOPCIHostBridge)
+ 
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+@@ -63,6 +63,14 @@ typedef struct {
+     } u_bus;
+ } PCI_bus_info_t;
+ 
++IOService * AppleI386PCI::probe( IOService * provider, SInt32 * score )
++{
++    // creates the messaged interrupt controller, which the family leaves to the host bridge's driver
++    IOPCIPlatformInitialize();
++
++    return( super::probe( provider, score ));
++}
++
+ bool AppleI386PCI::start( IOService * provider )
+ {
+     OSData *		prop;
+--- a/AppleI386PCI.h
++++ b/AppleI386PCI.h
+@@ -31,8 +31,9 @@
+ #define _IOKIT_APPLEI386PCI_H
+ 
+ #include <IOKit/pci/IOPCIBridge.h>
++#include <IOKit/pci/IOPCIPrivate.h>
+ 
+-class AppleI386PCI : public IOPCIBridge
++class AppleI386PCI : public IOPCIHostBridge
+ {
+     OSDeclareDefaultStructors(AppleI386PCI)
+ 
+@@ -86,9 +87,13 @@ protected:
+     virtual UInt8 lastBusNum( void );
+ 
+ public:
++    virtual IOService * probe( IOService * provider, SInt32 * score );
+     virtual bool start(	IOService * provider );
+     virtual bool configure( IOService * provider );
+ 
++    virtual IOReturn setLinkSpeed( tIOPCILinkSpeed, bool ) { return kIOReturnUnsupported; }
++    virtual IOReturn getLinkSpeed( tIOPCILinkSpeed * ) { return kIOReturnUnsupported; }
++
+     virtual void free();
+     virtual IODeviceMemory * ioDeviceMemory( void );
+ 

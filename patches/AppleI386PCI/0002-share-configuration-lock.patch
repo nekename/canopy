@@ -1,0 +1,43 @@
+Share the lock on PCI configuration ports with the ACPI driver
+
+Source: https://github.com/PureDarwin/PureDarwin (AppleI386PCI)
+---
+--- a/AppleI386PCI.cpp
++++ b/AppleI386PCI.cpp
+@@ -68,8 +68,15 @@ bool AppleI386PCI::start( IOService * provider )
+     OSData *		prop;
+     PCI_bus_info_t *	info;
+ 
+-    if( 0 == (lock = IOSimpleLockAlloc()))
+-	return( false );
++    // the ACPI driver uses the same configuration ports
++    lock = 0;
++    ownsLock = false;
++    provider->callPlatformFunction("PDGetPCIConfigLock", false, &lock, 0, 0, 0);
++    if( 0 == lock) {
++	if( 0 == (lock = IOSimpleLockAlloc()))
++	    return( false );
++	ownsLock = true;
++    }
+ 
+     prop = (OSData *) provider->getProperty("pci-bus-info");
+     if( 0 == prop)
+@@ -134,7 +141,7 @@ void AppleI386PCI::free()
+ {
+     if( ioMemory)
+ 	ioMemory->release();
+-    if( lock)
++    if( lock && ownsLock)
+ 	IOSimpleLockFree( lock);
+ 
+     super::free();
+--- a/AppleI386PCI.h
++++ b/AppleI386PCI.h
+@@ -37,6 +37,7 @@ class AppleI386PCI : public IOPCIBridge
+     OSDeclareDefaultStructors(AppleI386PCI)
+ 
+     IOSimpleLock *	lock;
++    bool		ownsLock;
+     IODeviceMemory *	ioMemory;
+ 
+     UInt8		maxBusNum;        /* Highest valid Bus Number */

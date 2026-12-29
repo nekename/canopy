@@ -11,11 +11,15 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | PDACPIPlatform | Platform driver: finds CPUs and devices through ACPI, handles power and NVRAM | PureDarwin, built on [uACPI](https://github.com/uACPI/uACPI) |
 | PDSPIFamily | SPI bus support, whose headers PDACPIPlatform uses | PureDarwin |
 | AppleAPIC | Interrupt controllers | Apple |
+| IOPCIFamily | PCI buses and devices | Apple |
+| AppleI386PCI | PCI host bridge | Apple |
 
-They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily and AppleAPIC, which it has not published for years.
+They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 
 ## Patches
 
 | Project | Changes |
 | --- | --- |
 | AppleAPIC | Connection to the CPU's interrupt controller, which Apple's closed platform driver makes on macOS, and locking around register access (both from PureDarwin) |
+| IOPCIFamily | Three return statements that stock clang rejects, and the sizes of device memory that firmware has already placed (from PureDarwin) |
+| AppleI386PCI | A port to 64 bits and the current IOPCIFamily, including message-signalled interrupts, which IOPCIFamily leaves to Apple's closed ACPI driver, and a lock shared with PDACPIPlatform (from PureDarwin) |
