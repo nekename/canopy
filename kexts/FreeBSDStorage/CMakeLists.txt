@@ -55,6 +55,11 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/mfi/mfi_pci.c
         ${FREEBSD}/dev/mfi/mfi_syspd.c
         ${FREEBSD}/dev/mfi/mfi_tbolt.c
+        ${FREEBSD}/dev/mmc/mmc.c
+        ${FREEBSD}/dev/mmc/mmc_subr.c
+        ${FREEBSD}/dev/mmc/mmcbr_if.c
+        ${FREEBSD}/dev/mmc/mmcbus_if.c
+        ${FREEBSD}/dev/mmc/mmcsd.c
         ${FREEBSD}/dev/mpi3mr/mpi3mr.c
         ${FREEBSD}/dev/mpi3mr/mpi3mr_app.c
         ${FREEBSD}/dev/mpi3mr/mpi3mr_cam.c
@@ -97,6 +102,9 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/nvme/nvme_qpair.c
         ${FREEBSD}/dev/nvme/nvme_sysctl.c
         ${FREEBSD}/dev/nvme/nvme_util.c
+        ${FREEBSD}/dev/sdhci/sdhci.c
+        ${FREEBSD}/dev/sdhci/sdhci_if.c
+        ${FREEBSD}/dev/sdhci/sdhci_pci.c
         ${FREEBSD}/dev/siis/siis.c
         ${FREEBSD}/dev/smartpqi/smartpqi_cam.c
         ${FREEBSD}/dev/smartpqi/smartpqi_cmd.c
@@ -133,7 +141,9 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-iquote ${FREEBSD}/dev/nvme"
     "SHELL:-iquote ${FREEBSD}/dev/virtio"
     "SHELL:-iquote ${FREEBSD}/dev/virtio/pci"
+    "SHELL:-iquote ${FREEBSD}/dev/mmc"
     "SHELL:-iquote ${FREEBSD}/dev/mvs"
+    "SHELL:-iquote ${FREEBSD}/dev/sdhci"
     "SHELL:-idirafter ${FREEBSD}"
     "SHELL:-idirafter ${FREEBSD}/.."
     -Werror=implicit-function-declaration)

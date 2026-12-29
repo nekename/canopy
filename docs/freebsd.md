@@ -24,6 +24,7 @@ All in QEMU, by writing a pattern, reading it back and comparing it with the ima
 | --- | --- |
 | ahci, nvme, virtio_blk, virtio_scsi, pvscsi, mpt, sym | Work |
 | mfi | Works until QEMU's controller stops replying after about 9 MB, and only with changes to the driver for how QEMU differs from the hardware |
+| sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |
 
 Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes and sysctls are not provided.

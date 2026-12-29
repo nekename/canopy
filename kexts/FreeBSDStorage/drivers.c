@@ -15,6 +15,8 @@
 	DRIVER(mfid, mfi) \
 	DRIVER(mfip, mfi) \
 	DRIVER(mfisyspd, mfi) \
+	DRIVER(mmc, sdhci_pci) \
+	DRIVER(mmcsd, mmc) \
 	DRIVER(mpi3mr, pci) \
 	DRIVER(mpr, pci) \
 	DRIVER(mps, pci) \
@@ -24,6 +26,7 @@
 	DRIVER(mvsch, mvs) \
 	DRIVER(nvme, pci) \
 	DRIVER(pvscsi, pci) \
+	DRIVER(sdhci_pci, pci) \
 	DRIVER(siis, pci) \
 	DRIVER(siisch, siis) \
 	DRIVER(smartpqi, pci) \
