@@ -1,0 +1,78 @@
+Use FreeBSD's values for how well a driver suits a device. Some drivers return numbers of their own.
+---
+--- a/haiku/freebsd_network/compat/sys/bus.h
++++ b/haiku/freebsd_network/compat/sys/bus.h
+@@ -18,12 +18,16 @@
+ #define	FILTER_HANDLED			B_HANDLED_INTERRUPT
+ #define	FILTER_SCHEDULE_THREAD	B_INVOKE_SCHEDULER
+ 
+-/* Note that we reversed the original order, so whenever actual (negative)
+-   numbers are used in a driver, we have to change it. */
++/* As on FreeBSD, where some drivers use numbers of their own: the highest one
++   wins. Its errors are positive, and the ones here are far below all of them. */
+ #define BUS_PROBE_SPECIFIC		0
+-#define BUS_PROBE_LOW_PRIORITY	10
+-#define BUS_PROBE_DEFAULT		20
+-#define BUS_PROBE_GENERIC		100
++#define BUS_PROBE_VENDOR		(-10)
++#define BUS_PROBE_DEFAULT		(-20)
++#define BUS_PROBE_LOW_PRIORITY	(-40)
++#define BUS_PROBE_GENERIC		(-100)
++#define PD_PROBE_SUCCEEDED(result) \
++	((result) <= 0 && (result) != B_ERROR \
++		&& (result) > B_GENERAL_ERROR_BASE + 0xffff)
+ 
+ #define __BUS_ACCESSOR(varp, var, ivarp, ivar, type)						\
+ 																			\
+--- a/haiku/freebsd_network/device.c
++++ b/haiku/freebsd_network/device.c
+@@ -628,7 +628,8 @@
+ 		device->driver = drivers[i];
+ 		int result = device->methods.device_probe(device);
+ 		device->driver = previous;
+-		if (result >= 0 && (selected == NULL || result > best)) {
++		if (PD_PROBE_SUCCEEDED(result)
++			&& (selected == NULL || result > best)) {
+ 			selected = drivers[i];
+ 			best = result;
+ 		}
+--- a/haiku/freebsd_network/driver.c
++++ b/haiku/freebsd_network/driver.c
+@@ -268,7 +268,7 @@
+ 
+ 		// some drivers expect probe() to be called before attach()
+ 		// (i.e. they set driver softc in probe(), etc.)
+-		if (device->methods.device_probe(device) >= 0
++		if (PD_PROBE_SUCCEEDED(device->methods.device_probe(device))
+ 				&& device_attach(device) == 0) {
+ 			dprintf("%s: init_driver(%p)\n", gDriverName,
+ 				sProbedDevices[p].driver);
+--- a/pd/pd_driver.c
++++ b/pd/pd_driver.c
+@@ -329,7 +329,7 @@
+ 
+ 	int32 before = gDeviceCount;
+ 	mtx_lock(&Giant);
+-	if (device->methods.device_probe(device) >= 0 && device_attach(device) == 0
++	if (PD_PROBE_SUCCEEDED(device->methods.device_probe(device)) && device_attach(device) == 0
+ 		&& pd_fbsd_wlan_setup(device) == 0) {
+ 		dprintf("%s: attached %s\n", gDriverName, device_get_nameunit(device));
+ 	} else {
+@@ -400,7 +400,7 @@
+ 
+ 	int32 before = gDeviceCount;
+ 	mtx_lock(&Giant);
+-	if (device->methods.device_probe(device) >= 0 && device_attach(device) == 0) {
++	if (PD_PROBE_SUCCEEDED(device->methods.device_probe(device)) && device_attach(device) == 0) {
+ 		dprintf("%s: attached %s\n", gDriverName, device_get_nameunit(device));
+ 	} else {
+ 		dprintf("%s: platform probe or attach failed\n", gDriverName);
+@@ -435,7 +435,7 @@
+ 
+ 	int32 before = gDeviceCount;
+ 	mtx_lock(&Giant);
+-	if (device->methods.device_probe(device) >= 0 && device_attach(device) == 0
++	if (PD_PROBE_SUCCEEDED(device->methods.device_probe(device)) && device_attach(device) == 0
+ 		&& pd_fbsd_wlan_setup(device) == 0) {
+ 		dprintf("%s: attached %s\n", gDriverName, device_get_nameunit(device));
+ 	} else {

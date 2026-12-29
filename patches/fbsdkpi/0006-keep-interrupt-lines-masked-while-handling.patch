@@ -1,0 +1,56 @@
+Run the handlers of interrupts that are not message-signalled before their line is enabled again.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -371,8 +371,21 @@
+ 
+ 
+ //	#pragma mark - Interrupt handling
++
++
++static void
++intr_run_handler(struct internal_intr *intr)
++{
++	if ((intr->flags & INTR_MPSAFE) == 0)
++		mtx_lock(&Giant);
++
++	intr->handler(intr->arg);
+ 
++	if ((intr->flags & INTR_MPSAFE) == 0)
++		mtx_unlock(&Giant);
++}
+ 
++
+ static int32
+ intr_wrapper(void *data)
+ {
+@@ -387,6 +400,14 @@
+ 	} else if (!HAIKU_CHECK_DISABLE_INTERRUPTS(intr->dev))
+ 		return B_UNHANDLED_INTERRUPT;
+ 
++	// A line stays masked only until this returns, and the device holds it until the handler runs. This
++	// is a thread already.
++	struct root_device_softc *root = (struct root_device_softc *)intr->dev->root->softc;
++	if (!root->is_msi && !root->is_msix) {
++		intr_run_handler(intr);
++		return B_HANDLED_INTERRUPT;
++	}
++
+ 	release_sem_etc(intr->sem, 1, B_DO_NOT_RESCHEDULE);
+ 	return intr->handling ? B_HANDLED_INTERRUPT : B_INVOKE_SCHEDULER;
+ }
+@@ -406,13 +427,7 @@
+ 		//device_printf(intr->dev, "in soft interrupt handler.\n");
+ 
+ 		atomic_or(&intr->handling, 1);
+-		if ((intr->flags & INTR_MPSAFE) == 0)
+-			mtx_lock(&Giant);
+-
+-		intr->handler(intr->arg);
+-
+-		if ((intr->flags & INTR_MPSAFE) == 0)
+-			mtx_unlock(&Giant);
++		intr_run_handler(intr);
+ 		atomic_and(&intr->handling, 0);
+ 		if (intr->filter == NULL)
+ 			HAIKU_REENABLE_INTERRUPTS(intr->dev);

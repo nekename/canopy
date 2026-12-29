@@ -1,0 +1,45 @@
+Run a driver's interrupt handler as well as its filter. The filter decides whether the handler is needed.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -380,7 +380,11 @@
+ 
+ 	//device_printf(intr->dev, "in interrupt handler.\n");
+ 
+-	if (!HAIKU_CHECK_DISABLE_INTERRUPTS(intr->dev))
++	if (intr->filter != NULL) {
++		int32 result = intr->filter(intr->arg);
++		if (result != FILTER_SCHEDULE_THREAD)
++			return result;
++	} else if (!HAIKU_CHECK_DISABLE_INTERRUPTS(intr->dev))
+ 		return B_UNHANDLED_INTERRUPT;
+ 
+ 	release_sem_etc(intr->sem, 1, B_DO_NOT_RESCHEDULE);
+@@ -410,7 +414,8 @@
+ 		if ((intr->flags & INTR_MPSAFE) == 0)
+ 			mtx_unlock(&Giant);
+ 		atomic_and(&intr->handling, 0);
+-		HAIKU_REENABLE_INTERRUPTS(intr->dev);
++		if (intr->filter == NULL)
++			HAIKU_REENABLE_INTERRUPTS(intr->dev);
+ 	}
+ 
+ 	return 0;
+@@ -456,7 +461,7 @@
+ 	intr->sem = -1;
+ 	intr->thread = -1;
+ 
+-	if (filter != NULL) {
++	if (handler == NULL) {
+ 		status = install_io_interrupt_handler(intr->irq,
+ 			(interrupt_handler)intr->filter, intr->arg, 0);
+ 	} else {
+@@ -534,7 +539,7 @@
+ 		gPci->disable_msi(info->bus, info->device, info->function);
+ 	}
+ 
+-	if (intr->filter != NULL) {
++	if (intr->handler == NULL) {
+ 		remove_io_interrupt_handler(intr->irq, (interrupt_handler)intr->filter,
+ 			intr->arg);
+ 	} else {

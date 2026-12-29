@@ -1,0 +1,126 @@
+Let drivers provide buses. Their methods hand out resources and interrupts to the devices on them, such as
+the ports of a disk controller.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -204,6 +207,11 @@
+ bus_alloc_resource(device_t dev, int type, int *rid, unsigned long start,
+ 	unsigned long end, unsigned long count, uint32 flags)
+ {
++	if (dev->parent != NULL && dev->parent->methods.bus_alloc_resource != NULL) {
++		return dev->parent->methods.bus_alloc_resource(dev->parent, dev,
++			type, rid, start, end, count, flags);
++	}
++
+ 	struct resource *res;
+ 	int result = -1;
+ 
+@@ -254,6 +262,11 @@
+ int
+ bus_release_resource(device_t dev, int type, int rid, struct resource *res)
+ {
++	if (dev->parent != NULL && dev->parent->methods.bus_release_resource != NULL) {
++		return dev->parent->methods.bus_release_resource(dev->parent, dev,
++			type, rid, res);
++	}
++
+ 	if (res == NULL)
+ 		return EINVAL;
+ 	if (res->r_type != type)
+@@ -421,6 +434,11 @@
+ bus_setup_intr(device_t dev, struct resource *res, int flags,
+ 	driver_filter_t* filter, driver_intr_t handler, void *arg, void **_cookie)
+ {
++	if (dev->parent != NULL && dev->parent->methods.bus_setup_intr != NULL) {
++		return dev->parent->methods.bus_setup_intr(dev->parent, dev,
++			res, flags, filter, handler, arg, _cookie);
++	}
++
+ 	struct internal_intr *intr = (struct internal_intr *)malloc(
+ 		sizeof(struct internal_intr));
+ 	char semName[64];
+@@ -499,6 +517,11 @@
+ int
+ bus_teardown_intr(device_t dev, struct resource *res, void *arg)
+ {
++	if (dev->parent != NULL && dev->parent->methods.bus_teardown_intr != NULL) {
++		return dev->parent->methods.bus_teardown_intr(dev->parent, dev,
++			res, arg);
++	}
++
+ 	struct internal_intr *intr = (struct internal_intr *)arg;
+ 	if (intr == NULL)
+ 		return -1;
+@@ -554,6 +577,8 @@
+ {
+ 	if (dev == NULL || dev->root == NULL)
+ 		return NULL;
++	if (dev->parent != NULL && dev->parent->methods.bus_get_dma_tag != NULL)
++		return dev->parent->methods.bus_get_dma_tag(dev->parent, dev);
+ 
+ 	pci_info* info = get_device_pci_info(dev);
+ 	if (info == NULL)
+--- a/haiku/freebsd_network/compat/sys/method-ids.h
++++ b/haiku/freebsd_network/compat/sys/method-ids.h
+@@ -27,6 +27,11 @@
+ 	ID_bus_print_child,
+ 	ID_bus_read_ivar,
+ 	ID_bus_get_dma_tag,
++	ID_bus_alloc_resource,
++	ID_bus_release_resource,
++	ID_bus_setup_intr,
++	ID_bus_teardown_intr,
++	ID_bus_child_location,
+ 
+ 	ID_ifdi_knlist_add,
+ 	ID_ifdi_knote_event,
+@@ -79,6 +84,9 @@
+ 	ID_ifdi_sysctl_int_delay,
+ 	ID_ifdi_debug,
+ 	ID_ifdi_needs_restart,
++
++	/* from here on, methods that only other drivers call */
++	ID_other = 0x1000,
+ };
+ 
+ 
+--- a/haiku/freebsd_network/device.c
++++ b/haiku/freebsd_network/device.c
+@@ -372,8 +372,15 @@
+ 			METHOD(bus_print_child)
+ 			METHOD(bus_read_ivar)
+ 			METHOD(bus_get_dma_tag)
++			METHOD(bus_alloc_resource)
++			METHOD(bus_release_resource)
++			METHOD(bus_setup_intr)
++			METHOD(bus_teardown_intr)
++			METHOD(bus_child_location)
+ #undef METHOD
+ 			default:
++				if (mth->id >= ID_other)
++					break;
+ 				panic("device_set_driver: method %s not found\n", mth->name);
+ 				break;
+ 		}
+--- a/haiku/freebsd_network/shared.h
++++ b/haiku/freebsd_network/shared.h
+@@ -64,7 +64,18 @@
+ 		int (*bus_print_child)(device_t dev, device_t child);
+ 		int (*bus_read_ivar)(device_t dev, device_t child, int which,
+ 		    uintptr_t *result);
+-		bus_dma_tag_t (*bus_get_dma_tag)(device_t dev);
++		bus_dma_tag_t (*bus_get_dma_tag)(device_t dev, device_t child);
++		struct resource *(*bus_alloc_resource)(device_t dev, device_t child,
++			int type, int *rid, unsigned long start, unsigned long end,
++			unsigned long count, u_int flags);
++		int (*bus_release_resource)(device_t dev, device_t child, int type,
++			int rid, struct resource *res);
++		int (*bus_setup_intr)(device_t dev, device_t child,
++			struct resource *res, int flags, driver_filter_t *filter,
++			driver_intr_t *handler, void *arg, void **cookie);
++		int (*bus_teardown_intr)(device_t dev, device_t child,
++			struct resource *res, void *cookie);
++		void *bus_child_location;
+ 	} methods;
+ 
+ 	struct list_link link;

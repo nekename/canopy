@@ -27,4 +27,4 @@ They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.
 | IOPCIFamily | Three return statements that stock clang rejects, and the sizes of device memory that firmware has already placed (from PureDarwin) |
 | AppleI386PCI | A port to 64 bits and the current IOPCIFamily, including message-signalled interrupts, which IOPCIFamily leaves to Apple's closed ACPI driver, and a lock shared with PDACPIPlatform (from PureDarwin) |
 | IONetworkingFamily | Error numbers for packets that could not be sent (from PureDarwin) |
-| PDFreeBSDKPI | The size of device registers, which it reported as zero |
+| PDFreeBSDKPI | The size of device registers, which it reported as zero, drivers that provide a bus, such as a disk controller with ports, interrupts that have both a filter and a handler or share a line, copies of DMA tags, and the order in which drivers are preferred |

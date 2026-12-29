@@ -1,0 +1,29 @@
+Report what a DMA tag was created with, so that drivers can make others from it.
+---
+--- a/haiku/freebsd_network/bus_dma.cpp
++++ b/haiku/freebsd_network/bus_dma.cpp
+@@ -159,6 +159,24 @@
+ 
+ 	*dmat = newtag;
+ 	return 0;
++}
++
++
++// For copies of a tag with some of its parameters changed.
++extern "C" void
++pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t* parent, bus_size_t* alignment,
++	bus_addr_t* boundary, bus_addr_t* lowaddr, bus_addr_t* highaddr, bus_size_t* maxsize,
++	int* nsegments, bus_size_t* maxsegsz, int* flags)
++{
++	*parent = tag->parent;
++	*alignment = tag->alignment;
++	*boundary = tag->boundary;
++	*lowaddr = tag->lowaddr;
++	*highaddr = tag->highaddr;
++	*maxsize = tag->maxsize;
++	*nsegments = tag->maxsegments;
++	*maxsegsz = tag->maxsegsz;
++	*flags = tag->flags & ~BUS_DMA_COULD_BOUNCE;
+ }
+ 
+ 
