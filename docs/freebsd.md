@@ -8,7 +8,11 @@ PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility lay
 
 - `compat/` fills in definitions that the layer lacks. FreeBSD's own headers are searched last.
 - `disk.c` stands in for GEOM. Every FreeBSD disk driver publishes its disks through `disk_create`, so this is the only connection that further drivers need.
+- `kernel.c` has the remaining kernel functions that they call.
+- `drivers.c` lists the drivers. Those for devices on a bus that another driver provides, such as the ports of an AHCI controller, are chosen by name.
 - `FreeBSDStorage.cpp` attaches drivers to PCI devices and publishes the disks as `IOBlockStorageDevice`.
+
+SATA disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. CD drives are found but have no driver yet.
 
 Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes and sysctls are not provided.
 

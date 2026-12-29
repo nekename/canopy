@@ -14,7 +14,26 @@ add_fbsdkpi_driver(FreeBSDStorage
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/disk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/drivers.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel.c
+        ${FREEBSD}/cam/cam.c
+        ${FREEBSD}/cam/cam_iosched.c
+        ${FREEBSD}/cam/cam_periph.c
+        ${FREEBSD}/cam/cam_queue.c
+        ${FREEBSD}/cam/cam_sim.c
+        ${FREEBSD}/cam/cam_xpt.c
+        ${FREEBSD}/cam/ata/ata_all.c
+        ${FREEBSD}/cam/ata/ata_da.c
+        ${FREEBSD}/cam/ata/ata_pmp.c
+        ${FREEBSD}/cam/ata/ata_xpt.c
+        ${FREEBSD}/cam/nvme/nvme_all.c
+        ${FREEBSD}/cam/scsi/scsi_all.c
+        ${FREEBSD}/cam/scsi/scsi_xpt.c
+        ${FREEBSD}/cam/scsi/smp_all.c
         ${FREEBSD}/kern/subr_disk.c
+        ${FREEBSD}/libkern/bsearch.c
+        ${FREEBSD}/libkern/strspn.c
+        ${FREEBSD}/dev/ahci/ahci.c
+        ${FREEBSD}/dev/ahci/ahci_pci.c
         ${FREEBSD}/dev/nvd/nvd.c
         ${FREEBSD}/dev/nvme/nvme.c
         ${FREEBSD}/dev/nvme/nvme_ctrlr.c

@@ -44,6 +44,8 @@ struct make_dev_args {
 #define SI_UNMAPPED 0x0400
 #define UID_ROOT 0
 #define GID_WHEEL 0
+#define GID_OPERATOR 5
+#define make_dev(switch, ...) ((void)(switch), (struct cdev *)NULL)
 #define devtoname(dev) ((dev)->si_name)
 #define physread NULL
 #define physwrite NULL

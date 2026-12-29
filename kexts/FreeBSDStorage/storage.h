@@ -11,6 +11,7 @@ struct disk;
 
 struct storage_disk {
 	struct disk *disk;
+	void *pci; // the controller's IOPCIDevice, or null if it is the one being attached
 	uint64_t size;
 	uint32_t block_size, physical_block_size, max_transfer;
 	int read_only;

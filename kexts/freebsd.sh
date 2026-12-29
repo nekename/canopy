@@ -14,7 +14,7 @@ version="$commit $(sha256sum < "$0")"
 rm -rf $src
 git init -q $src
 git -C $src remote add origin "$url"
-git -C $src sparse-checkout set sys/dev/{nvd,nvme} sys/geom sys/kern sys/sys
+git -C $src sparse-checkout set sys/cam sys/dev/{ahci,mmc,nvd,nvme} sys/geom sys/kern sys/libkern sys/sys
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
 echo "$version" > $src/version

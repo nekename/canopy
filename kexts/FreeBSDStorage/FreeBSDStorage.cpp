@@ -255,8 +255,9 @@ IOReturn FreeBSDDisk::doSynchronize(UInt64, UInt64, IOStorageSynchronizeOptions)
 void *storage_disk_found(const struct storage_disk *info)
 {
 	FreeBSDDisk *disk = OSTypeAlloc(FreeBSDDisk);
+	IOService *controller = info->pci ? ((IOPCIDevice *)info->pci)->getClient() : attaching;
 
-	if (!disk->initWithDisk(info) || !disk->attach(attaching))
+	if (!disk->initWithDisk(info) || !disk->attach(controller))
 		panic("FreeBSDStorage: cannot publish %s", info->product);
 	disk->registerService();
 	return disk;

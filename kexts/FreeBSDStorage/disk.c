@@ -8,8 +8,17 @@
 #include <geom/geom_disk.h>
 #include <machine/stdarg.h>
 #include <dev/nvme/nvme_private.h>
+#include <dev/pci/pcivar.h>
+#include <sys/devicestat.h>
+#include <cam/cam.h>
+#include <cam/cam_ccb.h>
+#include <cam/cam_queue.h>
+#include <cam/cam_periph.h>
+#include <cam/cam_xpt_internal.h>
 
 #include "storage.h"
+
+void *pd_pci_iokit_device(uint8_t bus, uint8_t device, uint8_t function);
 
 struct bio *
 g_new_bio(void)
@@ -97,9 +106,15 @@ void
 disk_create(struct disk *disk, int version)
 {
 	struct storage_disk info;
+	device_t dev;
 
 	memset(&info, 0, sizeof(info));
 	info.disk = disk;
+	// CAM finds disks on threads of its own, long after their controller attached.
+	if (strcmp(disk->d_name, "nvd") != 0) {
+		dev = ((struct cam_periph *)disk->d_drv1)->path->bus->parent_dev;
+		info.pci = pd_pci_iokit_device(pci_get_bus(dev), pci_get_slot(dev), pci_get_function(dev));
+	}
 	info.size = disk->d_mediasize;
 	info.block_size = disk->d_sectorsize;
 	info.physical_block_size = MAX(disk->d_sectorsize, disk->d_stripesize);
@@ -127,6 +142,44 @@ void
 disk_destroy(struct disk *disk)
 {
 	free(disk, M_TEMP);
+}
+
+// Sizes and attributes only change after a firmware update or a hotplug, which nothing reports to I/O Kit yet.
+int
+disk_resize(struct disk *disk, int flags)
+{
+	return (0);
+}
+
+void
+disk_attr_changed(struct disk *disk, const char *attribute, int flags)
+{
+}
+
+// Attributes are only asked for through GEOM.
+int
+g_handleattr_int(struct bio *bp, const char *attribute, int value)
+{
+	return (0);
+}
+
+// I/O Kit keeps its own statistics.
+struct devstat *
+devstat_new_entry(const void *name, int unit, uint32_t block_size, devstat_support_flags flags,
+    devstat_type_flags type, devstat_priority priority)
+{
+	return (NULL);
+}
+
+void
+devstat_start_transaction(struct devstat *stat, const struct bintime *now)
+{
+}
+
+void
+devstat_end_transaction(struct devstat *stat, uint32_t bytes, devstat_tag_type tag,
+    devstat_trans_flags flags, const struct bintime *now, const struct bintime *then)
+{
 }
 
 int

@@ -24,6 +24,9 @@ typedef long long sbintime_t;
 #include <machine/bus.h>
 #include <sys/bus_dma.h>
 #include <sys/sysctl.h>
+#include <sys/taskqueue.h>
+#include <sys/ctype.h>
+#include <sys/eventhandler.h>
 #include <vm/vm.h>
 #include <dev/pci/pcireg.h>
 #include <dev/pci/pcivar.h>
@@ -51,6 +54,7 @@ unsigned long storage_physical_pages(void);
 #define physmem storage_physical_pages()
 #define maxphys (1024 * 1024ul)
 #define DEV_BSIZE 512
+#define LONG_BIT 64
 #define SCHEDULER_STOPPED() 0
 #define dumping 0
 #define securelevel_gt(cred, level) 0
@@ -115,4 +119,73 @@ int pdos_bootarg_int(const char *name, int def);
 
 struct memdesc;
 int bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem,
+    bus_dmamap_callback_t *callback, void *arg, int flags);
+
+#define __read_mostly
+#define rebooting 0
+#define INTR_ENTROPY 0
+#define DFLTPHYS (64 * 1024)
+#define SI_SUB_TUNABLES 0x0700000
+#define SI_SUB_INT_CONFIG_HOOKS 0xa800000
+#define FEATURE(name, description)
+#define __PDSET_cam_xpt_xport_set "cam_xport"
+#define __PDSET_cam_xpt_proto_set "cam_proto"
+#define THREAD_NO_SLEEPING()
+#define THREAD_SLEEPING_OK()
+#define btoc(x) (((unsigned long)(x) + PAGE_MASK) >> PAGE_SHIFT)
+#define ctob(x) ((unsigned long)(x) << PAGE_SHIFT)
+#define microtime(tv) getmicrouptime(tv)
+typedef void callout_func_t(void *);
+#define callout_reset_sbt(c, sbt, pr, fn, arg, flags) callout_reset(c, sbttoticks(sbt), fn, arg)
+#define callout_deactivate(c)
+static inline void
+binuptime(struct bintime *bt)
+{
+	sbintime_t now = getsbinuptime();
+
+	bt->sec = now >> 32;
+	bt->frac = (uint64_t)now << 32;
+}
+
+// There are no device hints.
+#define resource_find_dev(anchor, name, unit, key, value) ENOENT
+#define resource_find_match(...) ENOENT
+#define resource_string_value(name, unit, key, value) ENOENT
+
+// I/O Kit waits for the root disk to appear.
+struct root_hold_token {
+	int unused;
+};
+#define root_mount_hold_token(name, token)
+#define root_mount_rel(token)
+
+struct intr_config_hook;
+#define config_intrhook_oneshot(func, arg) (func)(arg)
+#define device_set_descf(dev, format, ...) device_set_desc(dev, format)
+#define device_disable(dev)
+int device_delete_children(device_t dev);
+#define bus_dma_iommu_set_buswide(dev) 0
+#define SYSCTL_ADD_NODE_WITH_LABEL(...) NULL
+
+struct proc;
+int kproc_kthread_add(void (*func)(void *), void *arg, struct proc **proc, struct thread **thread, int flags,
+    int pages, const char *process, const char *format, ...);
+
+#include <sys/sbuf.h>
+#define sbuf_hexdump(...)
+void sbuf_putbuf(struct sbuf *sb);
+int sbuf_printf_drain(void *arg, const char *data, int length);
+char *strsep(char **string, const char *delimiters);
+unsigned long strtoul(const char *string, char **end, int base);
+u_quad_t strtouq(const char *string, char **end, int base);
+void *bsearch(const void *key, const void *base, size_t count, size_t size,
+    int (*compare)(const void *, const void *));
+
+struct cam_path;
+struct ata_params;
+typedef void (*ada_probe_veto_fn)(void *, struct cam_path *, struct ata_params *, int *);
+EVENTHANDLER_DECLARE(ada_probe_veto, ada_probe_veto_fn);
+
+union ccb;
+int bus_dmamap_load_ccb(bus_dma_tag_t tag, bus_dmamap_t map, union ccb *ccb,
     bus_dmamap_callback_t *callback, void *arg, int flags);

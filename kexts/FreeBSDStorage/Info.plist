@@ -18,6 +18,17 @@
 	<string>1.0.0</string>
 	<key>IOKitPersonalities</key>
 	<dict>
+		<key>AHCI</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.canopy.driver.FreeBSDStorage</string>
+			<key>IOClass</key>
+			<string>FreeBSDStorageController</string>
+			<key>IOPCIClassMatch</key>
+			<string>0x01060100&amp;0xffffff00</string>
+			<key>IOProviderClass</key>
+			<string>IOPCIDevice</string>
+		</dict>
 		<key>NVMe</key>
 		<dict>
 			<key>CFBundleIdentifier</key>
