@@ -184,6 +184,34 @@
 	path = upstream/s6-portable-utils
 	url = https://github.com/skarnet/s6-portable-utils
 	shallow = true
+[submodule "upstream/coreutils"]
+	path = upstream/coreutils
+	url = https://github.com/uutils/coreutils
+	shallow = true
+[submodule "upstream/findutils"]
+	path = upstream/findutils
+	url = https://github.com/uutils/findutils
+	shallow = true
+[submodule "upstream/diffutils"]
+	path = upstream/diffutils
+	url = https://github.com/uutils/diffutils
+	shallow = true
+[submodule "upstream/sed"]
+	path = upstream/sed
+	url = https://github.com/uutils/sed
+	shallow = true
+[submodule "upstream/grep"]
+	path = upstream/grep
+	url = https://github.com/uutils/grep
+	shallow = true
+[submodule "upstream/bash"]
+	path = upstream/bash
+	url = https://git.savannah.gnu.org/git/bash.git
+	shallow = true
+[submodule "upstream/ncurses"]
+	path = upstream/ncurses
+	url = https://github.com/ThomasDickey/ncurses-snapshots
+	shallow = true
 [submodule "upstream/ICU"]
 	path = upstream/ICU
 	url = https://github.com/apple-oss-distributions/ICU
@@ -199,4 +227,16 @@
 [submodule "upstream/tz"]
 	path = upstream/tz
 	url = https://github.com/eggert/tz
+	shallow = true
+[submodule "upstream/ctrlc"]
+	path = upstream/ctrlc
+	url = https://github.com/Detegr/rust-ctrlc.git
+	shallow = true
+[submodule "upstream/adv_cmds"]
+	shallow = true
+	path = upstream/adv_cmds
+	url = https://github.com/apple-oss-distributions/adv_cmds.git
+[submodule "upstream/system_cmds"]
+	path = upstream/system_cmds
+	url = https://github.com/apple-oss-distributions/system_cmds.git
 	shallow = true
