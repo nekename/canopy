@@ -1,0 +1,12 @@
+#!/usr/bin/execlineb -P
+# A login shell for root on the console, which it opens first so that it becomes the session's terminal.
+redirfd -u 0 /dev/console
+fdmove -c 1 0
+fdmove -c 2 0
+export HOME /var/root
+export USER root
+export LOGNAME root
+export SHELL /bin/bash
+export TERM vt100
+cd /var/root
+exec -a -bash /bin/bash

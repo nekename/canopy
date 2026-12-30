@@ -1,4 +1,6 @@
 #!/usr/bin/execlineb -P
-redirfd -w 2 /dev/console
+# A child opens the console, as it would become the terminal of this session if its leader did.
+pipeline -w { redirfd -w 1 /dev/console s6-cat }
+fdmove -c 2 1
 redirfd -rnb 0 fifo
 s6-log -bp -- t /run/uncaught-logs

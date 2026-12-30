@@ -5,6 +5,8 @@ redirfd -r 0 /dev/null
 redirfd -w 1 /dev/console
 fdmove -c 2 1
 umask 022
+# Without a shared cache, the kernel would log two messages for every program that starts.
+foreground { sysctl -q vm.shared_region_trace_level=0 kern.hostname=canopy }
 if { /usr/libexec/remount-root }
 if { s6-rmrf /run }
 if { s6-hiercopy /etc/s6/run /run }

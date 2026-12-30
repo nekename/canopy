@@ -34,13 +34,14 @@ export CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros"
 build target CC=/opt/toolchain/bin/clang AR=llvm-ar RANLIB=llvm-ranlib STRIP=/opt/toolchain/bin/strip
 
 rm -rf $dst
-mkdir -p $dst/{run,tmp,usr,var/{log,tmp}}
+mkdir -p $dst/{run,tmp,usr/sbin,var/{log,tmp}}
 chmod 1777 $dst/{tmp,var/tmp}
 cp -a $obj/target/root/usr/{bin,libexec} $dst/usr/
 cp -a $root/init/root/. $dst/
 for program in check-libsystem reboot remount-root; do
     /opt/toolchain/bin/clang -fblocks -Os $root/init/$program.c -o $dst/usr/libexec/$program
 done
+/opt/toolchain/bin/clang -w -Os $root/upstream/system_cmds/sysctl/sysctl.c -o $dst/usr/sbin/sysctl
 /opt/toolchain/bin/clang -Os $root/init/check-corefoundation.c -framework CoreFoundation -liconv \
     -o $dst/usr/libexec/check-corefoundation
 $obj/host/root/usr/bin/s6-rc-compile $dst/etc/s6/compiled $root/init/services
