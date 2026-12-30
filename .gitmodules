@@ -184,3 +184,19 @@
 	path = upstream/s6-portable-utils
 	url = https://github.com/skarnet/s6-portable-utils
 	shallow = true
+[submodule "upstream/ICU"]
+	path = upstream/ICU
+	url = https://github.com/apple-oss-distributions/ICU
+	shallow = true
+[submodule "upstream/libiconv"]
+	path = upstream/libiconv
+	url = https://github.com/apple-oss-distributions/libiconv
+	shallow = true
+[submodule "upstream/swift-corelibs-foundation"]
+	path = upstream/swift-corelibs-foundation
+	url = https://github.com/swiftlang/swift-corelibs-foundation
+	shallow = true
+[submodule "upstream/tz"]
+	path = upstream/tz
+	url = https://github.com/eggert/tz
+	shallow = true
