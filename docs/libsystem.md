@@ -7,7 +7,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - **Headers:** `headers.sh` assembles an SDK in `/build/obj/libsystem/sdk`. Most headers come from the projects themselves. For those that Apple does not publish there are stand-ins, from PureDarwin where it has them, otherwise from `libsystem/include`.
 - **Xcode projects:** xcbuild builds most of Apple's libraries from their own projects (see [toolchain.md](toolchain.md)).
 - **CMake:** `CMakeLists.txt` covers the parts without a usable project.
-- **LLVM:** `llvm.sh` builds the C++ library, the unwinder and the compiler's runtime. The submodule only records the commit; the script fetches the parts it needs.
+- **LLVM:** `llvm.sh` builds the C++ library, the unwinder and the compiler's runtime. dyld includes the C++ library; other programs use it as `libc++.1.dylib`. The submodule only records the commit; the script fetches the parts it needs.
 - **Linking:** The libraries depend on each other in circles, so they are linked twice. In the first round `libsystem/ld` ignores missing symbols. The second links against the results of the first, and fails if anything is missing.
 
 ## Replacements for closed parts
@@ -18,6 +18,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | corecrypto | See [corecrypto.md](corecrypto.md) |
 | libm | openlibm, with additions from PureDarwin |
 | libmacho | cctools-port |
+| libsystem_coreservices | `libsystem/coreservices.c` |
 | Hooks for starting and forking a process | `libsystem/hooks.c`, which does nothing |
 
 ## Patches
@@ -33,7 +34,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | libmalloc | Define the variants of the nano allocator |
 | Libnotify | Use the public SDK |
 | libplatform | Define `ffs`, `ffsl`, `fls` and `flsl` |
-| Libsystem | Leave out libcache and libsystem_coreservices, which are closed source |
+| Libsystem | Leave out libcache, which is closed source |
 | libsystem_trace | Follow macOS 26's interface, and do not load CoreFoundation when a process starts |
 | llvm | Export the compiler's runtime |
 | removefile | Build without purgeable files, a feature of APFS |
@@ -44,6 +45,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - There is no Objective-C runtime. Blocks, dispatch objects and XPC objects are not Objective-C objects.
 - CommonCrypto has no public-key cryptography, big numbers or SHA-3.
 - There is no shared cache, so dyld loads each library from its own file, and the kernel logs two messages about it for every program that starts.
+- Users have no directories of their own for temporary and cached files, as nothing creates them. Programs that ask for one get the shared directory for temporary files.
 - DTrace probes are disabled.
 - Nothing provides the services that some functions ask for: the bootstrap server (see [init.md](init.md)), notifyd, syslogd, opendirectoryd, configd and mDNSResponder.
 - libsystem_sandbox can compile profiles, but nothing enforces them.

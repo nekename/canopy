@@ -66,7 +66,7 @@ done
 
 # Stand-ins for headers that Apple does not publish, mostly from PureDarwin
 standins() {
-    cp $puredarwin/libSystem/libc/include/math.h $puredarwin/libsandbox/include/sandbox.h $public/
+    cp $puredarwin/libSystem/libc/include/{ConditionalMacros,MacTypes,math,sysdir}.h $puredarwin/libsandbox/include/sandbox.h $public/
     cp $puredarwin/libsystem_trace/os-include/os/{activity,state_private}.h $public/os/
     cp $src/libsystem_trace/{log,signpost}.h $private/os/
     cp $puredarwin/libSystem/libc/os/variant_private.h $private/os/
@@ -92,6 +92,8 @@ standins() {
 #define AMFI_DYLD_OUTPUT_ALLOW_EMBEDDED_VARS (1 << 8)
 #define AMFI_DYLD_OUTPUT_ALLOW_LIBSYSTEM_OVERRIDE (1 << 9)
 X
+    # Features that Apple has not enabled for everyone
+    echo '#define os_feature_enabled(domain, feature) false' >> $private/os/feature_private.h
     cat $root/libsystem/include/xpc_extra.h >> $public/xpc/private.h
 }
 standins

@@ -1,0 +1,11 @@
+Leave out libcache
+
+Apple does not publish it.
+---
+--- a/requiredlibs
++++ b/requiredlibs
+@@ -1,4 +1,3 @@
+-cache
+ commonCrypto
+ compiler_rt
+ copyfile

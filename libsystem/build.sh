@@ -88,7 +88,7 @@ all_libraries() {
     library dispatch -Wl,-alias_list,/build/src/libdispatch/xcodeconfig/libdispatch.aliases
     library dyld -Wl,-no_inits,-data_const,-dead_strip,-fixup_chains -Wl,-unexported_symbol,'__ZNSt3*' \
         -Wl,-load_hidden,$llvm/libc++abi.a -Wl,-load_hidden,$llvm/libc++.a
-    for name in commonCrypto corecrypto macho system_configuration system_dnssd system_sandbox system_trace xpc; do
+    for name in commonCrypto corecrypto macho system_configuration system_coreservices system_dnssd system_sandbox system_trace xpc; do
         library $name
     done
 }
@@ -114,7 +114,17 @@ cp $output/*.dylib $libraries/
 project Libsystem System
 cp $obj/Libsystem/out/libSystem.B.dylib $dst/usr/lib/
 (cd /build/src/Libsystem && PLATFORM_NAME=macosx xcodescripts/create_dylib_symlinks.sh $dst build normal)
+
+# The C++ library
+for name in c++abi:c++abi c++.1:c++; do
+    libraries=(-Wl,-force_load,$llvm/lib${name#*:}.a)
+    [ $name = c++abi:c++abi ] || libraries+=(-Wl,-reexport_library,$dst/usr/lib/libc++abi.dylib)
+    $clang -dynamiclib -nostdlib -isysroot $sdk -install_name /usr/lib/lib${name%:*}.dylib -compatibility_version 1 \
+        -current_version 1 "${libraries[@]}" -L$dst/usr/lib -L$sdk/usr/local/lib -lSystem -lCrashReporterClient -o $dst/usr/lib/lib${name%:*}.dylib
+done
+ln -s libc++.1.dylib $dst/usr/lib/libc++.dylib
 cp -a $dst/usr/lib/lib* $sdk/usr/lib/
+cp -r $llvm/../include/c++ $sdk/usr/include/
 
 # dyld, which has everything it uses inside. The variables in _libc_funcptr.o are also in Libc's part.
 project libpthread "libpthread dyld"

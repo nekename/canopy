@@ -34,7 +34,8 @@ export CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros"
 build target CC=/opt/toolchain/bin/clang AR=llvm-ar RANLIB=llvm-ranlib STRIP=/opt/toolchain/bin/strip
 
 rm -rf $dst
-mkdir -p $dst/{run,tmp,usr,var/log}
+mkdir -p $dst/{run,tmp,usr,var/{log,tmp}}
+chmod 1777 $dst/{tmp,var/tmp}
 cp -a $obj/target/root/usr/{bin,libexec} $dst/usr/
 cp -a $root/init/root/. $dst/
 for program in check-libsystem reboot remount-root; do

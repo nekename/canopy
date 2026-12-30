@@ -129,6 +129,9 @@ file(GLOB TRACE_SOURCES ${SOURCES}/libsystem_trace/*.c)
 add_library(system_trace_objects OBJECT ${TRACE_SOURCES} trace.c hooks.c)
 target_include_directories(system_trace_objects PRIVATE ${SOURCES}/libsystem_trace)
 
+# libsystem_coreservices
+add_library(system_coreservices_objects OBJECT coreservices.c)
+
 # libsystem_sandbox
 add_library(system_sandbox_objects OBJECT ${PUREDARWIN}/libsandbox/sandbox.c ${PUREDARWIN}/libsandbox/sbpl.c)
 target_include_directories(system_sandbox_objects PRIVATE ${PUREDARWIN}/libsandbox ${PUREDARWIN}/libsandbox/include ${SOURCES}/Libc/darwin)
