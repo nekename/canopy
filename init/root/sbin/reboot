@@ -1,0 +1,2 @@
+#!/usr/bin/execlineb -P
+/etc/s6/shutdown reboot

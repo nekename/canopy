@@ -1,0 +1,12 @@
+#!/usr/bin/execlineb -S1
+# Stops the services, then restarts or halts the machine: shutdown reboot|halt
+# The kernel ends the remaining processes and unmounts the filesystems.
+background -d
+{
+    s6-setsid -qb
+    redirfd -w 1 /dev/console
+    fdmove -c 2 1
+    foreground { s6-rc -v 2 -b -t 30000 -da change }
+    /usr/libexec/reboot $1
+}
+exit 0

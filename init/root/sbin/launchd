@@ -1,0 +1,16 @@
+#!/usr/bin/execlineb -P
+# The kernel starts this as process 1. It prepares /run and becomes s6-svscan, which supervises the services.
+export PATH /usr/bin:/bin:/usr/sbin:/sbin
+redirfd -r 0 /dev/null
+redirfd -w 1 /dev/console
+fdmove -c 2 1
+umask 022
+if { /usr/libexec/remount-root }
+if { s6-rmrf /run }
+if { s6-hiercopy /etc/s6/run /run }
+if { s6-mkfifo -m 600 /run/service/s6-svscan-log/fifo }
+# What s6 and services without a log of their own print goes to /run/uncaught-logs.
+redirfd -wnb 1 /run/service/s6-svscan-log/fifo
+fdmove -c 2 1
+background { /etc/s6/boot }
+s6-svscan /run/service

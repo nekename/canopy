@@ -104,7 +104,7 @@ all_libraries
 # libsystem_c has the public names of libplatform's string functions, which it lacks after the first round.
 unset CANOPY_LD
 rm -rf $dst
-mkdir -p $dst/{dev,sbin,usr/lib/system}
+mkdir -p $dst/{dev,usr/lib/system}
 output=$dst/usr/lib/system
 system_c
 cp $output/libsystem_c.dylib $libraries/
@@ -128,5 +128,3 @@ $clang -isysroot $sdk -nostdlib -e __dyld_start -Wl,-dylinker,-dylinker_install_
     $cmake/lib{platform_static,corecrypto_static,CrashReporterClient}.a $obj/libkernel_dyld.a \
     $obj/libsyscall/sym/syscalls.a $obj/libpthread/out/libpthread_dyld.a $obj/Libc/out/libc_dyld.a \
     $obj/libclosure/out/libblocks.a $llvm/lib{c++abi,c++,builtins}.a -o $dst/usr/lib/dyld
-
-$clang -isysroot $sdk -fblocks -Os $root/libsystem/launchd.c -o $dst/sbin/launchd

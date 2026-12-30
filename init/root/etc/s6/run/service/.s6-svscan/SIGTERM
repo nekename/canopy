@@ -1,0 +1,4 @@
+#!/usr/bin/execlineb -P
+# Only the kernel can signal process 1, and does so while it shuts down. s6-svscan runs this instead of exiting, which
+# would make the kernel panic.
+exit 0

@@ -1,6 +1,5 @@
-/* Stands in for an init system: checks that programs can use dyld and libSystem, then waits. */
+/* Checks that programs can use dyld and libSystem. */
 #include <dispatch/dispatch.h>
-#include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -17,11 +16,6 @@ run_thread(void *argument)
 int
 main(void)
 {
-	int console = open("/dev/console", O_RDWR);
-	for (int fd = 0; fd <= 2; fd++) {
-		dup2(console, fd);
-	}
-
 	pthread_t thread;
 	void *result = NULL;
 	bool threads = pthread_create(&thread, NULL, run_thread, &thread) == 0 &&
@@ -42,7 +36,5 @@ main(void)
 
 	printf("Canopy: process %d, %u images, threads %s, processes %s, dispatch queues %s\n", getpid(),
 			_dyld_image_count(), threads ? "work" : "fail", processes ? "work" : "fail", queues ? "work" : "fail");
-	for (;;) {
-		pause();
-	}
+	return !(threads && processes && queues);
 }

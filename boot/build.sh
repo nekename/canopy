@@ -32,6 +32,7 @@ mcopy -i $efi $obj/kernel.kc ::kernel
 $root/boot/makefs.sh
 rm -rf /build/root
 cp -a /build/libsystem /build/root
+cp -a /build/init/. /build/root/
 /build/makefs/makefs -t zfs -s 256m -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
 
 rm -f $image

@@ -1,0 +1,9 @@
+#!/usr/bin/execlineb -P
+# s6-svscan becomes this if it cannot go on. Shows why, and restarts the machine.
+redirfd -w 1 /dev/console
+fdmove -c 2 1
+foreground { s6-echo "s6-svscan failed. The last messages in /run/uncaught-logs:" }
+foreground { s6-sleep 1 }
+foreground { s6-tail -n 20 /run/uncaught-logs/current }
+foreground { s6-sleep 10 }
+/usr/libexec/reboot reboot

@@ -2,8 +2,6 @@
 
 dyld loads programs and their libraries. libSystem is the C library and everything else that every program links with. `libsystem/build.sh` builds both from Apple's sources into `/build/libsystem`, which becomes the root filesystem.
 
-Until there is an init system, `libsystem/launchd.c` takes its place. It checks that threads, processes and dispatch queues work, prints the result, and waits.
-
 ## How it is built
 
 - **Headers:** `headers.sh` assembles an SDK in `/build/obj/libsystem/sdk`. Most headers come from the projects themselves. For those that Apple does not publish there are stand-ins, from PureDarwin where it has them, otherwise from `libsystem/include`.
@@ -45,9 +43,9 @@ Until there is an init system, `libsystem/launchd.c` takes its place. It checks 
 
 - There is no Objective-C runtime. Blocks, dispatch objects and XPC objects are not Objective-C objects.
 - CommonCrypto has no public-key cryptography, big numbers or SHA-3.
-- There is no shared cache, so dyld loads each library from its own file.
+- There is no shared cache, so dyld loads each library from its own file, and the kernel logs two messages about it for every program that starts.
 - DTrace probes are disabled.
-- Nothing provides the services that some functions ask for: launchd, notifyd, syslogd, opendirectoryd, configd and mDNSResponder.
+- Nothing provides the services that some functions ask for: the bootstrap server (see [init.md](init.md)), notifyd, syslogd, opendirectoryd, configd and mDNSResponder.
 - libsystem_sandbox can compile profiles, but nothing enforces them.
 
-Only the checks in `launchd.c` have been run, in QEMU.
+Only the checks in `init/check-libsystem.c` and the init system have been run, in QEMU.
