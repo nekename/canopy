@@ -1,0 +1,19 @@
+[package]
+description = "Apple's mount and umount"
+version = "757"
+
+[source]
+path = "/build/src/diskdev_cmds"
+
+# mount only uses APFS's headers on iOS.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/sbin" include/APFS
+touch include/APFS/{APFS,APFSConstants}.h
+s="${COOKBOOK_SOURCE}"
+flags=(-w -Wno-error=int-conversion -Os -Iinclude -I"$s/disklib" -I"$s/edt_fstab" -I"$s/fsck.tproj" -I"$s/mount_flags_dir")
+${CC} "${flags[@]}" "$s"/{mount.tproj/mount,mount_flags_dir/mount_flags,disklib/vfslist}.c \
+    -x c "$s/disklib/fskit_support.m" -o "${COOKBOOK_STAGE}/sbin/mount"
+${CC} "${flags[@]}" "$s"/{umount.tproj/umount,edt_fstab/edt_fstab,disklib/vfslist}.c -o "${COOKBOOK_STAGE}/sbin/umount"
+"""

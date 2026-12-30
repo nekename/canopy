@@ -1,0 +1,40 @@
+[package]
+description = "The core of Apple's library for finding devices and talking to their drivers"
+version = "100231.120.3"
+
+[source]
+path = "/build/src/IOKitUser"
+
+# The families' parts of the library are left out. The kernel's build installs the headers that it shares with it.
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu"]
+script = """
+DYNAMIC_INIT
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/IOKit.framework"
+headers="$framework/Versions/A/Headers"
+kernel=/build/dst/System/Library/Frameworks/IOKit.framework/Versions/A
+mkdir -p "$headers/storage" include/IOKit
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/Headers "$framework/Headers"
+ln -s Versions/Current/IOKit "$framework/IOKit"
+cp -r $kernel/Headers/. "$headers/"
+cp "${COOKBOOK_SOURCE}"/{IOKitLib,IOCFSerialize,IOCFUnserialize,IOCFPlugIn,IODataQueueClient}.h "$headers/"
+cp /canopy/upstream/IOStorageFamily/*.h "$headers/storage/"
+rsync -a $kernel/PrivateHeaders/ "${COOKBOOK_SOURCE}"/*.h include/IOKit/
+
+MIGCC="${CC}" MIGCOM=/opt/toolchain/bin/migcom /opt/toolchain/bin/mig -arch x86_64 -isysroot "${SDKROOT}" -novouchers \
+    -DKOBJECT_SERVER -DIOKIT -D__LP64__ -I/canopy/upstream/xnu/osfmk -server /dev/null \
+    -header include/iokitmig64.h -user include/iokitmig64.c "${COOKBOOK_SOURCE}/iokitmig.defs"
+cd include
+${CC} -dynamiclib -w -Wno-error=int-conversion -Os -fblocks -DIOKIT=1 -DDISPATCH_MACH_SPI=1 -I. ${CPPFLAGS} -I"${SDKROOT}/usr/local/include" \
+    -isystem "${SDKROOT}/System/Library/Frameworks/System.framework/PrivateHeaders" \
+    "${COOKBOOK_SOURCE}"/{IOKitLib,IOCFSerialize,IOCFUnserialize.tab,IODataQueueClient,IOMIGMachPort,IOCFPlugIn,iokitmig}.c \
+    "${COOKBOOK_SOURCE}/IOTrap.s" ${LDFLAGS} -framework CoreFoundation \
+    -current_version 275 -compatibility_version 1 \
+    -install_name /System/Library/Frameworks/IOKit.framework/Versions/A/IOKit -o "$framework/Versions/A/IOKit"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["System/Library/Frameworks/**/Headers", "System/Library/Frameworks/**/Headers/**"]

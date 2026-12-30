@@ -1,0 +1,22 @@
+[package]
+description = "Apple's tools for FAT file systems"
+version = "788.100.31"
+dependencies = ["diskdev_cmds"]
+
+[source]
+path = "/build/src/msdosfs"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu", "iokit", "iokit.dev", "libutil", "libutil.dev"]
+script = """
+DYNAMIC_INIT
+sbin="${COOKBOOK_STAGE}/sbin"
+mkdir -p "$sbin"
+s="${COOKBOOK_SOURCE}"
+flags=(-w -Os ${CPPFLAGS} -I"${COOKBOOK_SYSROOT}/usr/include" -I"$s/lib_fsck_msdos" -I"$s/lib_newfs_msdos")
+libraries=(${LDFLAGS} -L"${COOKBOOK_SYSROOT}/usr/lib" -framework CoreFoundation -framework IOKit -lutil)
+${CC} "${flags[@]}" "$s/mount_msdos.tproj/mount_msdos.c" "${libraries[@]}" -o "$sbin/mount_msdos"
+${CC} "${flags[@]}" "$s/newfs_msdos.tproj/newfs_msdos.c" "$s"/lib_newfs_msdos/*.c "${libraries[@]}" -o "$sbin/newfs_msdos"
+${CC} "${flags[@]}" "$s/fsck_msdos.tproj/main.c" "$s"/lib_fsck_msdos/*.c "${libraries[@]}" -o "$sbin/fsck_msdos"
+"""

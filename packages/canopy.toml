@@ -11,6 +11,7 @@ init = {}
 libiconv = {}
 libsystem = {}
 locales = {}
+msdosfs = {}
 pkgutils = {}
 sed = {}
 tzdata = {}

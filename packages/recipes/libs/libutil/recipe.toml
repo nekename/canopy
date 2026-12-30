@@ -1,0 +1,27 @@
+[package]
+description = "Apple's functions for mount options, numbers and PID files"
+version = "73"
+
+[source]
+path = "/build/src/libutil"
+
+# tzlink, which asks a daemon to change the time zone, needs XPC.
+[build]
+template = "custom"
+dependencies = ["iokit", "iokit.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include,lib}
+cp "${COOKBOOK_SOURCE}"/{libutil,mntopts,wipefs}.h "${COOKBOOK_STAGE}/usr/include/"
+for file in expand_number getmntopts humanize_number pidfile realhostname reexec_to_match_kernel trimdomain; do
+    ${CC} -w -Os -I"${COOKBOOK_SOURCE}" -c "${COOKBOOK_SOURCE}/$file.c"
+done
+${CXX} -w -Os -std=c++17 ${CPPFLAGS} -c "${COOKBOOK_SOURCE}"/{wipefs,ExtentManager}.cpp
+grep -v '^_tzlink$' "${COOKBOOK_SOURCE}/libutil.exports" > exports
+${CXX} -dynamiclib *.o -Wl,-exported_symbols_list,exports -current_version 1 -compatibility_version 1 \
+    -install_name /usr/lib/libutil.dylib -o "${COOKBOOK_STAGE}/usr/lib/libutil.dylib"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]
