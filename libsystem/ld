@@ -1,0 +1,14 @@
+#!/bin/bash
+# The linker, for the first of two rounds. The libraries in libSystem depend on each other in circles, so the first
+# round links each of them without the others.
+args=(-not_for_dyld_shared_cache -undefined dynamic_lookup /build/obj/libsystem/empty.dylib)
+for arg; do
+    case $arg in
+        -lCrashReporterClient) args+=("$arg") ;;
+        -l* | -upward-l* | -weak-l* | -reexport-l*) ;;
+        # Aliases of what other libraries define
+        */xcodescripts/alias.list) args+=(/dev/null) ;;
+        *) args+=("$arg") ;;
+    esac
+done
+exec /opt/toolchain/bin/ld "${args[@]}"

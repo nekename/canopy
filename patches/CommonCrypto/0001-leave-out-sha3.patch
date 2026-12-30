@@ -1,0 +1,27 @@
+Leave out SHA-3
+
+The corecrypto that Canopy uses does not have it.
+---
+--- a/lib/ccGlobals.c
++++ b/lib/ccGlobals.c
+@@ -32,7 +32,6 @@
+ #include <corecrypto/ccripemd.h>
+ #include <corecrypto/ccsha1.h>
+ #include <corecrypto/ccsha2.h>
+-#include <corecrypto/ccsha3.h>
+ #include "basexx.h"
+ 
+ #if !_LIBCOMMONCRYPTO_HAS_ALLOC_ONCE
+@@ -61,12 +60,7 @@
+ #pragma clang diagnostic pop
+     globals->digest_info[kCCDigestSHA224] = ccsha224_di();
+     globals->digest_info[kCCDigestSHA256] = ccsha256_di();
+-    globals->digest_info[kCCDigestSHA384] = ccsha384_di();
+     globals->digest_info[kCCDigestSHA512] = ccsha512_di();
+-    globals->digest_info[kCCDigestSHA3_224] = ccsha3_224_di();
+-    globals->digest_info[kCCDigestSHA3_256] = ccsha3_256_di();
+-    globals->digest_info[kCCDigestSHA3_384] = ccsha3_384_di();
+-    globals->digest_info[kCCDigestSHA3_512] = ccsha3_512_di();
+ }
+ 
+ static void init_globals_basexx(void *g){

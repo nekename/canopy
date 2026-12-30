@@ -1,0 +1,78 @@
+Follow the current interfaces
+
+os_log_shim_enabled() takes an address since macOS 26. Also set up the static log objects when libSystem starts,
+and do not load CoreFoundation then.
+---
+--- a/init.c
++++ b/init.c
+@@ -42,18 +42,9 @@
+ CFIndex (*_CFDataGetLength)(CFDataRef) = NULL;
+ const uint8_t* (*_CFDataGetBytePtr)(CFDataRef) = NULL;
+ 
++extern void _libtrace_init_statics(void);
++
+ void _libtrace_init(void)
+ {
+-    if (!cf_handle)
+-        cf_handle = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+-                           RTLD_LAZY);
+-    if (cf_handle) { // did we open it?
+-        _CFStringCreateWithCString = dlsym(cf_handle, "CFStringCreateWithCString");
+-        _CFGetTypeID = dlsym(cf_handle, "CFGetTypeID");
+-        _CFDataGetTypeID = dlsym(cf_handle, "CFDataGetTypeID");
+-        _CFDataGetBytePtr = dlsym(cf_handle, "CFDataGetBytePtr");
+-    }
+-    printf("initialized libsystem_trace: cf_handle=%p, pfunc=%p\n", cf_handle, _CFStringCreateWithCString);
++    _libtrace_init_statics();
+ }
+-
+-
+--- a/log.c
++++ b/log.c
+@@ -127,16 +127,8 @@
+ }
+ 
+ bool
+-os_log_shim_enabled(os_log_t log, os_log_type_t type)
++os_log_shim_enabled(void *addr)
+ {
+-    switch (type) {
+-        case OS_LOG_TYPE_DEFAULT:
+-        case OS_LOG_TYPE_DEBUG:
+-        case OS_LOG_TYPE_INFO:
+-            return true;
+-        default:
+-            return false;
+-    }
+     return true;
+ }
+ 
+@@ -179,15 +171,13 @@
+ bool
+ os_log_info_enabled(os_log_t log)
+ {
+-    return os_log_shim_enabled(log, OS_LOG_TYPE_INFO)
+-        && os_log_type_enabled(log, OS_LOG_TYPE_INFO);
++    return os_log_type_enabled(log, OS_LOG_TYPE_INFO);
+ }
+ 
+ bool
+ os_log_debug_enabled(os_log_t log)
+ {
+-    return os_log_shim_enabled(log, OS_LOG_TYPE_DEBUG)
+-        && os_log_type_enabled(log, OS_LOG_TYPE_DEBUG);
++    return os_log_type_enabled(log, OS_LOG_TYPE_DEBUG);
+ }
+ 
+ static const char* _typeToStr(os_log_type_t type)
+--- a/log.h
++++ b/log.h
+@@ -148,7 +148,7 @@
+  */
+ __OSX_AVAILABLE_STARTING(__MAC_10_12, __IPHONE_10_0)
+ OS_EXPORT OS_NOTHROW
+-bool os_log_shim_enabled(os_log_t log, os_log_type_t type);
++bool os_log_shim_enabled(void *addr);
+ 
+ __END_DECLS
+ 

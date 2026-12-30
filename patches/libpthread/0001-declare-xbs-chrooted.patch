@@ -1,0 +1,14 @@
+Declare a variable of libsystem_kernel
+
+Its declaration is in a header that Apple does not publish.
+---
+--- a/src/pthread_mutex.c
++++ b/src/pthread_mutex.c
+@@ -53,6 +53,7 @@
+ #include "resolver.h"
+ #include "internal.h"
+ #include "kern/kern_trace.h"
++extern bool _os_xbs_chrooted;
+ 
+ #ifndef BUILDING_VARIANT /* [ */
+ 

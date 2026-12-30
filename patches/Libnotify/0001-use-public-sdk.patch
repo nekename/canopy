@@ -1,0 +1,13 @@
+Use the public SDK
+---
+--- a/xcodeconfig/base.xcconfig
++++ b/xcodeconfig/base.xcconfig
+@@ -1,7 +1,7 @@
+ #include "<DEVELOPER_DIR>/Makefiles/CoreOS/Xcode/BSD.xcconfig"
+ 
+ // Architectures
+-SDKROOT = macosx.internal
++SDKROOT = macosx
+ 
+ ALWAYS_SEARCH_USER_PATHS = NO
+ HEADER_SEARCH_PATHS = $(SDKROOT)/System/Library/Frameworks/System.framework/PrivateHeaders $(PROJECT_DIR)

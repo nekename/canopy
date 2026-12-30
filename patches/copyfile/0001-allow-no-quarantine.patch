@@ -1,0 +1,25 @@
+Allow building without libquarantine
+
+It is closed source.
+---
+--- a/copyfile.c
++++ b/copyfile.c
+@@ -55,7 +55,7 @@
+ #endif
+ 
+ #include <TargetConditionals.h>
+-#if !TARGET_OS_IPHONE
++#if !TARGET_OS_IPHONE && __has_include(<quarantine.h>)
+ #include <quarantine.h>
+ 
+ #define	XATTR_QUARANTINE_NAME qtn_xattr_name
+--- a/copyfile.xcodeproj/project.pbxproj
++++ b/copyfile.xcodeproj/project.pbxproj
+@@ -415,7 +415,6 @@
+ 					"-lsystem_malloc",
+ 					"-lsystem_c",
+ 					"-lsystem_blocks",
+-					"-lquarantine",
+ 					"-lsystem_asl",
+ 					"-lsystem_info",
+ 					"-lxpc",

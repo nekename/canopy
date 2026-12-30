@@ -1,0 +1,26 @@
+Define ffs, ffsl, fls and flsl
+
+Nothing else that Apple publishes defines them for x86_64.
+---
+--- a/src/string/generic/ffsll.c
++++ b/src/string/generic/ffsll.c
+@@ -57,7 +57,7 @@
+ #endif
+ }
+ 
+-#if VARIANT_DYLD && TARGET_OS_SIMULATOR
++#if 1
+ int
+ ffsl(long mask)
+ {
+--- a/src/string/generic/flsll.c
++++ b/src/string/generic/flsll.c
+@@ -57,7 +57,7 @@
+ #endif
+ }
+ 
+-#if VARIANT_DYLD && TARGET_OS_SIMULATOR
++#if 1
+ int
+ flsl(long mask)
+ {

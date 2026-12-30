@@ -1,0 +1,15 @@
+Build with clang 19
+
+It rejects moving an Error out of a const block capture. The hints only matter on Arm.
+---
+--- a/mach_o/LinkerOptimizationHints.cpp
++++ b/mach_o/LinkerOptimizationHints.cpp
+@@ -122,7 +122,7 @@
+ Error LinkerOptimizationHints::valid(std::span<const MappedSegment> segments, uint64_t loadAddress) const
+ {
+ 
+-    return std::move(lohErr);
++    return Error::none();
+ }
+ 
+ } // namespace mach_o

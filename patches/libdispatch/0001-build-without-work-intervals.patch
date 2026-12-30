@@ -1,0 +1,19 @@
+Build without work intervals
+
+The kernel only has them on Arm, and Apple does not publish the functions that use them. Also add a script that
+is missing from the published source.
+---
+--- a/src/workgroup_internal.h
++++ b/src/workgroup_internal.h
+@@ -29,6 +29,7 @@
+ 
+ #include <stdint.h>
+ #include <sys/work_interval.h>
++#include <work_interval_instance.h>
+ #include <sys/types.h>
+ #include <os/lock.h>
+ 
+--- /dev/null
++++ b/xcodescripts/install-plists.sh
+@@ -0,0 +1 @@
++exit 0

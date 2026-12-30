@@ -1,0 +1,132 @@
+#!/bin/bash
+# Builds dyld and libSystem into /build/libsystem. Runs in the container, after the kernel.
+set -euo pipefail
+
+root=/canopy
+obj=/build/obj/libsystem
+sdk=$obj/sdk
+dst=/build/libsystem
+cmake=$obj/cmake
+llvm=$obj/llvm/install/lib
+clang=/opt/toolchain/bin/clang
+export CANOPY_SDK=$sdk CANOPY_CFLAGS=-fdefine-target-os-macros
+
+mkdir -p $obj
+for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libraries/libsystem_trace configd copyfile \
+    dyld libclosure libdispatch libmalloc libplatform libpthread mDNSResponder removefile syslog xnu; do
+    $root/patches/apply.sh $project
+done
+$root/libsystem/headers.sh
+$root/libsystem/llvm.sh
+
+tools=/opt/toolchain/bin
+cmake -G Ninja -S $root/libsystem -B $cmake -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+    -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+    -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_DEPLOYMENT_TARGET=26.5 \
+    -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ -DCMAKE_ASM_COMPILER=$tools/clang \
+    -DCMAKE_AR=/usr/bin/llvm-ar -DCMAKE_RANLIB=/usr/bin/llvm-ranlib -DCMAKE_INSTALL_NAME_TOOL=$tools/install_name_tool
+ninja -C $cmake
+
+libraries=$sdk/usr/lib/system
+mkdir -p $libraries $sdk/usr/local/lib
+cp $cmake/libCrashReporterClient.a $sdk/usr/local/lib/
+
+# project <project> <target> [settings...] builds an Xcode target
+project() {
+    echo "Building $1 ($2)"
+    local log="$obj/$(basename "$1")-${2// /-}.log"
+    $root/libsystem/xcodebuild.sh "$1" "$2" build "${@:3}" > "$log" 2>&1 ||
+        { grep -E -A 10 'error:|Undefined symbols' "$log" || tail -n 30 "$log"; exit 1; }
+}
+
+# project_library <project> <target> <name> [settings...] does so for a library of libSystem
+project_library() {
+    local out=$obj/$(basename "$1")/out
+    rm -rf "$out/lib$3.dylib"
+    project "$1" "$2" "${@:4}"
+    cp "$out/lib$3.dylib" $output/
+}
+
+# library <name> [inputs and options...] links one from the objects that CMake built. The linker leaves out the
+# libraries that it does not use.
+library() {
+    echo "Linking $1"
+    local others=() objects
+    objects=$(find $cmake/CMakeFiles -path "*/$1_objects.dir/*.o")
+    [[ $objects || $* = *-force_load* ]] || { echo "No objects for $1"; exit 1; }
+    for other in commonCrypto compiler_rt corecrypto dispatch dyld macho system_{asl,blocks,c,configuration,darwin} \
+        system_{info,kernel,m,malloc,notify,platform,pthread,sandbox,trace} unwind xpc; do
+        [ $other = "$1" ] || others+=(-l$other)
+    done
+    $clang -dynamiclib -nostdlib -isysroot $sdk -install_name "/usr/lib/system/lib$1.dylib" -umbrella System \
+        -compatibility_version 1 -current_version 1 -L$libraries -L$sdk/usr/local/lib -lCrashReporterClient \
+        $objects "${@:2}" \
+        -Wl,-dead_strip_dylibs "${others[@]}" -o "$output/lib$1.dylib"
+}
+
+crash_reporter=CR_LDFLAGS=-lCrashReporterClient
+system_c() { project_library Libc libsystem_c.dylib system_c; }
+
+all_libraries() {
+    project_library xnu/libsyscall Libsyscall_dynamic system_kernel
+    project_library libpthread libsystem_pthread system_pthread $crash_reporter
+    project_library libmalloc libsystem_malloc system_malloc $crash_reporter LIBFEATUREFLAGS_LDFLAGS=
+    project_library Libc libsystem_darwin.dylib system_darwin
+    project_library Libc libsystem_collections system_collections
+    project_library libclosure Blocks-dynamic system_blocks \
+        GCC_PREPROCESSOR_DEFINITIONS="HAVE_OBJC=0 HAVE_UNWIND=1" OBJC_LDFLAGS=
+    project_library Libinfo Libinfo system_info LIBFEATUREFLAGS_LDFLAGS=
+    # xcbuild does not know the way in which this project refers to its settings.
+    project_library Libnotify libnotify system_notify -xcconfig xcodeconfig/libnotify.xcconfig
+    project_library syslog libsystem_asl system_asl
+    project_library copyfile copyfile copyfile
+    project_library removefile removefile removefile
+    library compiler_rt -Wl,-force_load,$llvm/libbuiltins.a
+    library unwind -Wl,-force_load,$llvm/libunwind.a
+    library system_m -Wl,-force_load,$cmake/openlibm/libopenlibm.a
+    library system_platform -Wl,-alias_list,/build/src/libplatform/xcodeconfig/libplatform.aliases
+    library dispatch -Wl,-alias_list,/build/src/libdispatch/xcodeconfig/libdispatch.aliases
+    library dyld -Wl,-no_inits,-data_const,-dead_strip,-fixup_chains -Wl,-unexported_symbol,'__ZNSt3*' \
+        -Wl,-load_hidden,$llvm/libc++abi.a -Wl,-load_hidden,$llvm/libc++.a
+    for name in commonCrypto corecrypto macho system_configuration system_dnssd system_sandbox system_trace xpc; do
+        library $name
+    done
+}
+
+# The first round links every library without the others, for the second one to link with.
+/opt/toolchain/bin/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib -x c /dev/null \
+    -o $obj/empty.dylib
+output=$libraries
+export CANOPY_LD=$root/libsystem/ld
+system_c
+all_libraries
+
+# libsystem_c has the public names of libplatform's string functions, which it lacks after the first round.
+unset CANOPY_LD
+rm -rf $dst
+mkdir -p $dst/{dev,sbin,usr/lib/system}
+output=$dst/usr/lib/system
+system_c
+cp $output/libsystem_c.dylib $libraries/
+all_libraries
+cp $output/*.dylib $libraries/
+
+project Libsystem System
+cp $obj/Libsystem/out/libSystem.B.dylib $dst/usr/lib/
+(cd /build/src/Libsystem && PLATFORM_NAME=macosx xcodescripts/create_dylib_symlinks.sh $dst build normal)
+cp -a $dst/usr/lib/lib* $sdk/usr/lib/
+
+# dyld, which has everything it uses inside. The variables in _libc_funcptr.o are also in Libc's part.
+project libpthread "libpthread dyld"
+project Libc libc_dyld
+project libclosure Blocks-staticlib GCC_PREPROCESSOR_DEFINITIONS="HAVE_OBJC=0 HAVE_UNWIND=1"
+cp $obj/libsyscall/out/libsystem_kernel.a $obj/libkernel_dyld.a
+llvm-ar d $obj/libkernel_dyld.a _libc_funcptr.o
+$clang -isysroot $sdk -nostdlib -e __dyld_start -Wl,-dylinker,-dylinker_install_name,/usr/lib/dyld \
+    -Wl,-exported_symbol,__dyld_start,-exported_symbol,_lldb_image_notifier,-exported_symbol,_dyld_all_image_infos \
+    -Wl,-no_inits,-fixup_chains,-data_const,-dead_strip $(find $cmake/CMakeFiles/dylinker_objects.dir -name '*.o') \
+    $cmake/lib{platform_static,corecrypto_static,CrashReporterClient}.a $obj/libkernel_dyld.a \
+    $obj/libsyscall/sym/syscalls.a $obj/libpthread/out/libpthread_dyld.a $obj/Libc/out/libc_dyld.a \
+    $obj/libclosure/out/libblocks.a $llvm/lib{c++abi,c++,builtins}.a -o $dst/usr/lib/dyld
+
+$clang -isysroot $sdk -fblocks -Os $root/libsystem/launchd.c -o $dst/sbin/launchd

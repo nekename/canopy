@@ -31,7 +31,7 @@ mcopy -i $efi $obj/kernel.kc ::kernel
 # OpenZFS imports the pool that grub.cfg names.
 $root/boot/makefs.sh
 rm -rf /build/root
-mkdir -p /build/root/dev
+cp -a /build/libsystem /build/root
 /build/makefs/makefs -t zfs -s 256m -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
 
 rm -f $image

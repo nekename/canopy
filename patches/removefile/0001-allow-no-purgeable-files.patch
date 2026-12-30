@@ -1,0 +1,18 @@
+Allow building without purgeable files
+
+They are a feature of APFS, whose header is not published in full.
+---
+--- a/removefile_tree_walker.c
++++ b/removefile_tree_walker.c
+@@ -45,7 +45,11 @@
+ 
+ #if __APPLE__ && !TARGET_OS_SIMULATOR
+ #include <apfs/apfs_fsctl.h>
++#ifndef APFSIOC_MARK_PURGEABLE
++#define APFSIOC_MARK_PURGEABLE 0
++#define APFS_CLEAR_PURGEABLE 0
+ #endif
++#endif
+ 
+ static bool iopolicy_materialization_on(void)
+ {
