@@ -16,6 +16,7 @@ kexts: kernel
 
 libsystem: kernel
 	$(RUN) canopy libsystem/build.sh
+	$(RUN) canopy libsystem/locales.sh
 
 corefoundation: libsystem
 	$(RUN) canopy corefoundation/build.sh
