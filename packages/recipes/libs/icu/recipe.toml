@@ -1,0 +1,47 @@
+[package]
+description = "Apple's version of the Unicode library"
+version = "78.1"
+
+[source]
+path = "/build/src/ICU"
+
+# The settings are those of Apple's makefile, which only runs on macOS. The build machine's copy builds the data.
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS TARGET
+src="${COOKBOOK_SOURCE}/icu/icu4c/source"
+settings=(-DU_SHOW_CPLUSPLUS_API=1 -DU_SHOW_INTERNAL_API=1 -DU_TIMEZONE=timezone '-DICU_DATA_DIR=\\"/usr/share/icu\\"'
+    '-DU_TIMEZONE_FILES_DIR=\\"/var/db/timezone/icutz\\"' '-DU_TIMEZONE_PACKAGE=\\"icutz44l\\"' -DUCONFIG_NO_MF2=1 -Os
+    -fno-exceptions -fvisibility=hidden -w)
+
+# configure <directory> <options and variables...>
+configure() {
+    mkdir -p $1/lib
+    [ -e $1/Makefile ] || (cd $1 && "$src/configure" --disable-renaming --disable-extras --disable-layout \
+        --disable-samples --disable-tests --with-data-packaging=archive CPPFLAGS=-DSTD_INSPIRED CFLAGS="${settings[*]}" \
+        CXXFLAGS="${settings[*]} -std=c++17 -fvisibility-inlines-hidden" "${@:2}")
+    cp "$src/common/Makefile.local" $1/common/
+    cp "$src/i18n/Makefile.local" $1/i18n/
+}
+configure host CC=clang CXX=clang++
+make -C host -j "${COOKBOOK_MAKE_JOBS}"
+configure target --host=x86_64-apple-darwin25 --with-cross-build="${COOKBOOK_BUILD}/host"
+for part in stubdata common i18n io; do
+    make -C target/$part -j "${COOKBOOK_MAKE_JOBS}"
+done
+
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include/unicode,lib,share/icu}
+${CXX} -dynamiclib -current_version 78.1 -compatibility_version 1 -install_name /usr/lib/libicucore.A.dylib \
+    -Wl,-dead_strip -Wl,-unexported_symbols_list,"$src/common/common_weakexterns.unexports" \
+    -Wl,-unexported_symbols_list,"$src/i18n/i18n_weakexterns.unexports" \
+    target/{stubdata,common,i18n,io}/*.o -o "${COOKBOOK_STAGE}/usr/lib/libicucore.A.dylib"
+ln -s libicucore.A.dylib "${COOKBOOK_STAGE}/usr/lib/libicucore.dylib"
+install -m 644 host/data/out/icudt78l.dat "${COOKBOOK_STAGE}/usr/share/icu/"
+cp "$src"/{common,i18n,io}/unicode/*.h "${COOKBOOK_STAGE}/usr/include/unicode/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

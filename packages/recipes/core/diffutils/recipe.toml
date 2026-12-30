@@ -1,0 +1,14 @@
+[package]
+description = "diff and cmp of uutils"
+
+[source]
+path = "/build/src/diffutils"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cargo
+ln -s diffutils "${COOKBOOK_STAGE}/usr/bin/diff"
+ln -s diffutils "${COOKBOOK_STAGE}/usr/bin/cmp"
+"""

@@ -1,0 +1,38 @@
+--- a/pkg-cli/src/main.rs
++++ b/pkg-cli/src/main.rs
+@@ -129,7 +129,7 @@ fn main() {
+     let mut args = Cli::parse();
+     let mut callback = IndicatifCallback::new();
+ 
+-    let (install_path, target) = if cfg!(target_os = "redox") {
++    let (install_path, target) = if cfg!(any(target_os = "redox", target_os = "macos")) {
+         (
+             if args.user {
+                 PathIndex::current_home_dir()
+--- a/pkg-lib/src/backend/pkgar_backend/mod.rs
++++ b/pkg-lib/src/backend/pkgar_backend/mod.rs
+@@ -63,8 +63,8 @@ impl PkgarBackend {
+             .map(|n| n.get())
+             .unwrap_or(1);
+ 
+-        let run_triggers =
+-            cfg!(target_os = "redox") && (*install_path.base_dir == *"/" || install_path.use_xdg);
++        let run_triggers = cfg!(any(target_os = "redox", target_os = "macos"))
++            && (*install_path.base_dir == *"/" || install_path.use_xdg);
+ 
+         Ok(PkgarBackend {
+             install_path,
+--- a/pkg-lib/src/repo_manager.rs
++++ b/pkg-lib/src/repo_manager.rs
+@@ -174,7 +174,11 @@ impl RepoManager {
+     }
+ 
+     /// Add a remote target. The domain url will be used as a host (unique identifier).
++    /// A `file://` url adds a local directory with the same layout.
+     pub fn add_remote(&mut self, url: &str, target: &str) -> Result<(), Error> {
++        if let Some(path) = url.strip_prefix("file://") {
++            return self.add_local(path, path, target, Path::new(path));
++        }
+         let host = Self::extract_host(url)
+             .ok_or_else(|| Error::RepoPathInvalid(url.into()))?
+             .to_string();

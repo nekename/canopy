@@ -1,0 +1,17 @@
+[package]
+description = "Basic utilities of uutils"
+
+[source]
+path = "/build/src/coreutils"
+
+# The makefile links the names of the utilities to the single program. Its source uses the patched copy of ctrlc.
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+/canopy/patches/apply.sh ctrlc
+ln -sfn /build/src/ctrlc "${COOKBOOK_RECIPE}/ctrlc"
+export CARGO_BUILD_TARGET="${TARGET}"
+CARGOFLAGS=--locked make -C "${COOKBOOK_SOURCE}" install PROFILE=release MULTICALL=y COMPLETIONS=n MANPAGES=n \
+    LN="ln -sf" PREFIX=/usr DESTDIR="${COOKBOOK_STAGE}" BUILDDIR="${CARGO_TARGET_DIR}/${TARGET}/release"
+"""

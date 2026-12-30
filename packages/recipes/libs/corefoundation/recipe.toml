@@ -1,0 +1,32 @@
+[package]
+description = "Swift's version of CoreFoundation"
+version = "6.4.4"
+
+[source]
+path = "/build/src/swift-corelibs-foundation"
+
+[build]
+template = "custom"
+dependencies = ["icu", "icu.dev"]
+script = """
+DYNAMIC_INIT
+source="${COOKBOOK_SOURCE}/Sources/CoreFoundation"
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/CoreFoundation.framework"
+mkdir -p include "$framework/Versions/A"
+cp -r "$source/include" "$framework/Versions/A/Headers"
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/Headers "$framework/Headers"
+# Swift's copy of ICU has its headers in another directory.
+ln -sfn "${COOKBOOK_SYSROOT}/usr/include/unicode" include/_foundation_unicode
+sed 's/$(EXECUTABLE_NAME)/CoreFoundation/; s/$(CURRENT_PROJECT_VERSION)/6.4.4/' "$source/Info.plist" > Info.plist
+CFLAGS="${CPPFLAGS} -F${COOKBOOK_STAGE}/System/Library/Frameworks" cmake -G Ninja -S "${COOKBOOK_RECIPE}" -B . \
+    -DCF="$source" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+    -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_SYSROOT="${SDKROOT}" \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET}"
+ninja
+rsync -a CoreFoundation.framework/ "$framework/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["System/Library/Frameworks/**/Headers", "System/Library/Frameworks/**/Headers/**"]

@@ -1,0 +1,117 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -961,7 +961,6 @@ dependencies = [
+ [[package]]
+ name = "redoxer"
+ version = "0.2.63"
+-source = "git+https://gitlab.redox-os.org/redox-os/redoxer.git#2d6e0d093522e42e1a560a05f34fcd16dce29a54"
+ dependencies = [
+  "anyhow",
+  "base16ct",
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -59,3 +59,6 @@ version = "0.30"
+ default-features = false
+ features = ["termion"]
+ optional = true
++
++[patch."https://gitlab.redox-os.org/redox-os/redoxer.git"]
++redoxer = { path = "../redoxer" }
+--- a/src/cook/cook_build.rs
++++ b/src/cook/cook_build.rs
+@@ -18,6 +18,24 @@ use std::{
+ 
+ use crate::{Error, Result, log_to_pty, wrap_io_err};
+ 
++/// Absolute paths of the libraries that a Mach-O file links with
++fn mach_o_libraries(path: &Path) -> Option<Vec<String>> {
++    use object::{Endianness, macho::MachHeader64, read::macho::MachHeader};
++    let data = std::fs::read(path).ok()?;
++    let header = MachHeader64::<Endianness>::parse(&*data, 0).ok()?;
++    let endian = header.endian().ok()?;
++    let mut commands = header.load_commands(endian, &*data, 0).ok()?;
++    let mut libraries = Vec::new();
++    while let Ok(Some(command)) = commands.next() {
++        if let Ok(Some(dylib)) = command.dylib()
++            && let Ok(name) = command.string(endian, dylib.dylib.name)
++        {
++            libraries.push(String::from_utf8_lossy(name).into_owned());
++        }
++    }
++    Some(libraries)
++}
++
+ fn auto_deps_from_dynamic_linking(
+     stage_dirs: &[PathBuf],
+     dep_pkgars: &BTreeSet<(PackageName, PathBuf)>,
+@@ -36,6 +54,9 @@ fn auto_deps_from_dynamic_linking(
+         walk.push_back((stage_dir, stage_dir.join("usr/games")));
+         walk.push_back((stage_dir, stage_dir.join("usr/lib")));
+         walk.push_back((stage_dir, stage_dir.join("usr/libexec")));
++        walk.push_back((stage_dir, stage_dir.join("sbin")));
++        walk.push_back((stage_dir, stage_dir.join("usr/sbin")));
++        walk.push_back((stage_dir, stage_dir.join("System/Library/Frameworks")));
+     }
+ 
+     // Recursively (DFS) walk each directory to ensure nested libs and bins are checked.
+@@ -73,6 +94,10 @@ fn auto_deps_from_dynamic_linking(
+ 
+     let mut needed = BTreeSet::new();
+     for (rel_path, path) in paths {
++        if let Some(libraries) = mach_o_libraries(&path) {
++            needed.extend(libraries);
++            continue;
++        }
+         let Ok(file) = std::fs::File::open(&path) else {
+             continue;
+         };
+@@ -131,6 +156,11 @@ fn auto_deps_from_dynamic_linking(
+                 let Ok(entry_path) = pkgar::ext::EntryExt::check_path(&entry) else {
+                     continue;
+                 };
++                let absolute = format!("/{}", entry_path.display());
++                if needed.contains(&absolute) {
++                    deps.insert(dep.with_prefix(pkg::PackagePrefix::Any));
++                    missing.remove(&absolute);
++                }
+                 for prefix in &["lib", "usr/lib"] {
+                     let Ok(child_path) = entry_path.strip_prefix(prefix) else {
+                         continue;
+--- a/src/cook/fetch.rs
++++ b/src/cook/fetch.rs
+@@ -184,11 +184,11 @@ pub fn fetch(recipe: &CookRecipe, check_source: bool, logger: &PtyOut) -> Result
+                     path.display(),
+                     source_dir.display()
+                 );
+-                copy_dir_all(path, &source_dir).map_err(wrap_io_err!(
+-                    path,
+-                    source_dir,
+-                    "Copying source"
+-                ))?;
++                // Unlike copy_dir_all, keeps links and removes old files
++                let mut command = Command::new("rsync");
++                command.arg("-a").arg("--delete");
++                command.arg(path.join("")).arg(&source_dir);
++                run_command(command, logger)?;
+             }
+             FetchResult::new(
+                 source_dir,
+--- a/src/cook/script.rs
++++ b/src/cook/script.rs
+@@ -37,6 +37,16 @@ function DYNAMIC_INIT {
+     # TODO: check paths for spaces
+     export LDFLAGS="${USER_LDFLAGS}-Wl,-rpath-link,${COOKBOOK_SYSROOT}/lib -L${COOKBOOK_SYSROOT}/lib -Wl,--export-dynamic"
+     rustflags="-C target-feature=-crt-static -L native=${COOKBOOK_SYSROOT}/lib -C link-arg=-Wl,-rpath-link,${COOKBOOK_SYSROOT}/lib"
++    if [[ "${TARGET}" = *-apple-darwin ]]; then
++        # Apple's linker has neither of these options, and finds frameworks separately
++        local frameworks="${COOKBOOK_SYSROOT}/System/Library/Frameworks"
++        [ ! -d "${frameworks}" ] || USER_LDFLAGS+="-F${frameworks} "
++        [ ! -d "${frameworks}" ] || export CPPFLAGS+=" -iframework ${frameworks}"
++        export LDFLAGS="${USER_LDFLAGS}-L${COOKBOOK_SYSROOT}/lib"
++        rustflags="-L native=${COOKBOOK_SYSROOT}/lib"
++        # Only ELF files are stripped after the build, so leave it to Cargo
++        unset CARGO_PROFILE_RELEASE_STRIP
++    fi
+     export "${REDOXER_RUSTFLAGS_KEY}=${!REDOXER_RUSTFLAGS_KEY} ${rustflags}"
+     export COOKBOOK_DYNAMIC=1
+ 

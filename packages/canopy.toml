@@ -1,0 +1,66 @@
+# What the image contains besides the kernel, for Redox's installer. Dependencies are added automatically.
+[packages]
+base = {}
+bash = {}
+coreutils = {}
+corefoundation = {}
+diffutils = {}
+findutils = {}
+grep = {}
+init = {}
+libiconv = {}
+libsystem = {}
+locales = {}
+pkgutils = {}
+sed = {}
+tzdata = {}
+
+# Packages only contain files and links, so the directories that start out empty are here.
+[[files]]
+path = "/dev"
+data = ""
+directory = true
+
+[[files]]
+path = "/run"
+data = ""
+directory = true
+
+[[files]]
+path = "/tmp"
+data = ""
+directory = true
+mode = 0o1777
+
+[[files]]
+path = "/var/empty"
+data = ""
+directory = true
+
+[[files]]
+path = "/var/log"
+data = ""
+directory = true
+
+[[files]]
+path = "/var/root"
+data = ""
+directory = true
+mode = 0o700
+
+[[files]]
+path = "/var/tmp"
+data = ""
+directory = true
+mode = 0o1777
+
+# The repositories to install packages from, one URL per line in any number of files
+[[files]]
+path = "/etc/pkg.d"
+data = ""
+directory = true
+
+# pkg refuses to remove these.
+[[files]]
+path = "/etc/pkg/packages.toml"
+data = 'protected = ["base", "bash", "coreutils", "init", "libsystem", "pkgutils"]'

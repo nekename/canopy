@@ -1,0 +1,12 @@
+[package]
+description = "Library of skarnet.org's projects"
+version = "2.16.0.0"
+
+[source]
+path = "/build/src/skalibs"
+
+[build]
+template = "custom"
+script = """
+source "${COOKBOOK_RECIPE}/../skarnet.sh"
+"""

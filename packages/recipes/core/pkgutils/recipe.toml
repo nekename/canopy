@@ -1,0 +1,10 @@
+[package]
+description = "Redox's package manager"
+version = "0.3.4"
+
+[source]
+path = "/build/src/pkgutils"
+
+[build]
+template = "cargo"
+cargopath = "pkg-cli"

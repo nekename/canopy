@@ -1,0 +1,24 @@
+[package]
+description = "Services and scripts that start and stop the system"
+version = "0.1.0"
+dependencies = ["bash", "execline", "s6", "s6-portable-utils", "s6-rc", "sysctl"]
+
+[source]
+path = "/canopy/init"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "libiconv", "libiconv.dev"]
+dev-dependencies = ["host:s6-rc"]
+script = """
+DYNAMIC_INIT
+libexec="${COOKBOOK_STAGE}/usr/libexec"
+mkdir -p "$libexec"
+cp -a "${COOKBOOK_SOURCE}/root/." "${COOKBOOK_STAGE}/"
+for program in check-libsystem reboot remount-root; do
+    ${CC} -fblocks -Os "${COOKBOOK_SOURCE}/$program.c" -o "$libexec/$program"
+done
+${CC} -Os ${CPPFLAGS} "${COOKBOOK_SOURCE}/check-corefoundation.c" ${LDFLAGS} -framework CoreFoundation -liconv \
+    -o "$libexec/check-corefoundation"
+s6-rc-compile "${COOKBOOK_STAGE}/etc/s6/compiled" "${COOKBOOK_SOURCE}/services"
+"""

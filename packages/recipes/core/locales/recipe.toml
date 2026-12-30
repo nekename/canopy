@@ -1,0 +1,13 @@
+[package]
+description = "FreeBSD's locales, from version 34 of Unicode's CLDR"
+version = "34.0"
+
+# Built by libsystem/locales.sh
+[source]
+path = "/build/locales"
+
+[build]
+template = "custom"
+script = """
+cp -a "${COOKBOOK_SOURCE}/." "${COOKBOOK_STAGE}/"
+"""

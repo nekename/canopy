@@ -1,6 +1,6 @@
 # Init system
 
-[s6](https://skarnet.org/software/s6/) starts and supervises everything that runs on Canopy. `init/build.sh` builds it, compiles the services and puts both in `/build/init`, which becomes part of the root filesystem.
+[s6](https://skarnet.org/software/s6/) starts and supervises everything that runs on Canopy. The recipes in `packages/recipes/init` build it and compile the services (see [packages.md](packages.md)).
 
 - **Process 1:** The kernel always starts `/sbin/launchd`. Here it is a short script that makes the root filesystem writable, sets the hostname, prepares `/run` and becomes `s6-svscan`, which restarts services that exit.
 - **Services:** s6-rc starts the services in `init/services`, in the order of their dependencies. The `default` bundle lists what starts at boot. The database is compiled during the build, by a copy of s6-rc for the build machine.

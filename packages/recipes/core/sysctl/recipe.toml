@@ -1,0 +1,13 @@
+[package]
+description = "Apple's tool for the kernel's settings"
+version = "1042.120.1"
+
+[source]
+path = "/build/src/system_cmds"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/sbin"
+${CC} -w -Os "${COOKBOOK_SOURCE}/sysctl/sysctl.c" -o "${COOKBOOK_STAGE}/usr/sbin/sysctl"
+"""

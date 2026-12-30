@@ -33,7 +33,10 @@ COPY container/build-toolchain.sh container/shims/host-cc /src/
 RUN /src/build-toolchain.sh && rm -rf /src
 
 COPY container/shims/clang container/shims/host-cc /opt/toolchain/bin/
-RUN ln -s clang /opt/toolchain/bin/clang++ && ln -s clang /opt/toolchain/bin/cc
+RUN ln -s clang /opt/toolchain/bin/clang++ && ln -s clang /opt/toolchain/bin/cc \
+    && ln -s /opt/toolchain/bin/clang /usr/local/bin/x86_64-apple-darwin-clang \
+    && ln -s /opt/toolchain/bin/clang /usr/local/bin/x86_64-apple-darwin-clang++ \
+    && ln -s /usr/bin/pkg-config /usr/local/bin/x86_64-apple-darwin-pkg-config
 
 # What xcbuild expects of an Xcode installation
 COPY container/xcode /opt/xcode

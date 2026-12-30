@@ -1,0 +1,13 @@
+[package]
+description = "Apple's C library and dynamic linker, and LLVM's C++ library"
+version = "1356"
+
+# libsystem/build.sh builds it before the packages, which all need it.
+[source]
+path = "/build/libsystem"
+
+[build]
+template = "custom"
+script = """
+cp -a "${COOKBOOK_SOURCE}/." "${COOKBOOK_STAGE}/"
+"""

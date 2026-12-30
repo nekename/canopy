@@ -1,0 +1,39 @@
+[package]
+description = "Library for text interfaces, and the database of terminals"
+version = "6.6"
+
+[source]
+path = "/build/src/ncurses"
+
+# The build machine's tic compiles the terminal database.
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+COOKBOOK_CONFIGURE_FLAGS+=(
+    --host=x86_64-apple-darwin25
+    --with-shared
+    --without-normal
+    --without-debug
+    --without-ada
+    --without-cxx
+    --without-cxx-binding
+    --without-manpages
+    --without-tests
+    --enable-widec
+    --enable-mixed-case
+    --with-build-cc=gcc
+    --with-build-cflags=
+    --with-build-cppflags=
+    --with-build-ldflags=
+    --with-tic-path=/usr/bin/tic
+    --with-infocmp-path=/usr/bin/infocmp
+    --with-default-terminfo-dir=/usr/share/terminfo
+    --disable-stripping
+)
+cookbook_configure
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/bin/ncursesw6-config"]

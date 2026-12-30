@@ -1,0 +1,14 @@
+[package]
+description = "Accounts and settings of the shell"
+version = "0.1.0"
+
+[source]
+path = "/canopy/packages/base"
+
+[build]
+template = "custom"
+script = """
+cp -a "${COOKBOOK_SOURCE}/." "${COOKBOOK_STAGE}/"
+chmod 600 "${COOKBOOK_STAGE}/etc/master.passwd"
+ln -s usr/bin "${COOKBOOK_STAGE}/bin"
+"""

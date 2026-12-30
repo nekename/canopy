@@ -1,0 +1,22 @@
+[package]
+description = "The GNU shell, also as sh"
+version = "5.3.20"
+
+[source]
+path = "/build/src/bash"
+
+[build]
+template = "custom"
+dependencies = ["ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+"${COOKBOOK_CONFIGURE}" "${COOKBOOK_CONFIGURE_FLAGS[@]}" --host=x86_64-apple-darwin25 --disable-nls \
+    --without-bash-malloc --with-curses CC_FOR_BUILD=gcc CFLAGS_FOR_BUILD= CPPFLAGS_FOR_BUILD= LDFLAGS_FOR_BUILD= \
+    bash_cv_termcap_lib=libncursesw \
+    bash_cv_job_control_missing=present bash_cv_sys_named_pipes=present bash_cv_getcwd_malloc=yes bash_cv_dev_fd=standard \
+    bash_cv_dev_stdin=present bash_cv_func_sigsetjmp=present bash_cv_func_strcoll_broken=no bash_cv_wcwidth_broken=no \
+    bash_cv_must_reinstall_sighandlers=no bash_cv_wexitstatus_offset=8 bash_cv_printf_a_format=yes TERMCAP_LIB=-lncursesw
+make -j "${COOKBOOK_MAKE_JOBS}"
+install -D bash "${COOKBOOK_STAGE}/usr/bin/bash"
+ln -s bash "${COOKBOOK_STAGE}/usr/bin/sh"
+"""

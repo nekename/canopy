@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(CoreFoundation C)
 
-set(CF /build/src/swift-corelibs-foundation/Sources/CoreFoundation)
+# The recipe passes the directory of the source as CF.
 file(GLOB SOURCES ${CF}/*.c)
 add_library(CoreFoundation SHARED ${SOURCES}
     /canopy/upstream/PureDarwin/src/Frameworks/CoreFoundation/AppServices.subproj/CFNotificationCenter_PureDarwin.c)

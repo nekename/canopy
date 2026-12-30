@@ -1,6 +1,7 @@
 #!/bin/bash
-# Darwin cross compiler, also invoked as clang++ and cc. The environment can replace the linker and add options.
+# Darwin cross compiler, also invoked as clang++ and cc, or with the name of the target in front. The environment can replace the linker and add options.
 tool=$(basename "$0")
+tool=${tool#x86_64-apple-darwin-}
 [ "$tool" = cc ] && tool=clang
 args=()
 # Only Apple's clang knows -fno-typed-memory-operations.

@@ -1,0 +1,37 @@
+[package]
+description = "Apple's library for converting between character sets"
+version = "115.120.2"
+
+[source]
+path = "/build/src/libiconv"
+
+# libiconv includes the first target, charset.
+[build]
+template = "custom"
+script = """
+unset CFLAGS CPPFLAGS LDFLAGS TARGET
+usr="${COOKBOOK_STAGE}/usr"
+mkdir -p "$usr"/{bin,include,lib/i18n,share}
+cp "${COOKBOOK_SOURCE}"/citrus/iconv.h "${COOKBOOK_SOURCE}"/libcharset/{libcharset,localcharset}.h "$usr/include/"
+export CANOPY_CFLAGS+=" -I$usr/include -L$usr/lib"
+out=/build/obj/libsystem/libiconv/out
+rm -rf $out
+for target in charset libiconv iconv iconv_none iconv_std mapper_{646,none,parallel,serial,std,zone} BIG5 DECHanyu \
+    DECKanji EUC EUCTW GBK2K HZ ISO2022 JOHAB MSKanji UES UTF1632 UTF7 UTF8 UTF8MAC VIQR ZW; do
+    /canopy/libsystem/xcodebuild.sh libiconv $target build
+    if [ $target = charset ]; then
+        mv $out/libcharset.1.dylib "$usr/lib/"
+        ln -s libcharset.1.dylib "$usr/lib/libcharset.dylib"
+    fi
+done
+mv $out/libiconv.2.dylib "$usr/lib/"
+rm $out/libcharset.1.dylib
+ln -s libiconv.2.dylib "$usr/lib/libiconv.dylib"
+cp $out/*.dylib "$usr/lib/i18n/"
+cp $out/iconv "$usr/bin/"
+rsync -a --exclude=README "${COOKBOOK_SOURCE}/i18n" "$usr/share/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

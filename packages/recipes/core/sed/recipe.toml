@@ -1,0 +1,9 @@
+[package]
+description = "sed of uutils"
+
+[source]
+path = "/build/src/sed"
+
+[build]
+template = "cargo"
+cargoflags = ["--bin sed"]

@@ -1,15 +1,16 @@
 # Shell and basic utilities
 
-`userland/build.sh` builds the shell and the basic utilities into `/build/userland`, which becomes part of the root filesystem.
+The shell and the basic utilities are [packages](packages.md), with their recipes in `packages/recipes/core`.
 
 | Part | Source |
 | --- | --- |
 | Shell, also as `/bin/sh` | [Bash](https://www.gnu.org/software/bash/) |
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
-| `sysctl` | Apple's system_cmds, built by `init/build.sh` as the system needs it to start |
+| `sysctl` | Apple's system_cmds |
+| `pkg` | Redox's pkgutils (see [packages.md](packages.md)) |
 
-`/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `userland/root` has the accounts and the shell's settings.
+`/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the accounts and the shell's settings.
 
 Bash is licensed under the GPLv3, so images that include it have to be distributed with its source. Nothing else links with it.
 

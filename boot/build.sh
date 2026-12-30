@@ -30,9 +30,12 @@ mcopy -i $efi $obj/kernel.kc ::kernel
 
 # OpenZFS imports the pool that grub.cfg names.
 $root/boot/makefs.sh
+# Redox's installer creates the root filesystem from the packages, and adds a copy of its configuration.
 rm -rf /build/root
-cp -a /build/libsystem /build/root
-for part in locales corefoundation init userland; do cp -a /build/$part/. /build/root/; done
+mkdir /build/root
+TARGET=x86_64-apple-darwin /build/obj/cookbook/release/redox_installer --config=$root/packages/canopy.toml \
+    --cookbook=/build/cookbook /build/root > $obj/installer.log || { tail -n 30 $obj/installer.log; exit 1; }
+rm /build/root/filesystem.toml
 /build/makefs/makefs -t zfs -s 1g -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
 
 rm -f $image

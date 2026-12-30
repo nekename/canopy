@@ -1,0 +1,9 @@
+[package]
+description = "find and xargs of uutils"
+
+[source]
+path = "/build/src/findutils"
+
+[build]
+template = "cargo"
+cargoflags = ["--bin find", "--bin xargs"]

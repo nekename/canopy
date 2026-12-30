@@ -1,0 +1,18 @@
+[package]
+description = "Service manager for s6"
+version = "0.8.0.2"
+dependencies = ["execline", "s6"]
+
+[source]
+path = "/build/src/s6-rc"
+
+[build]
+template = "custom"
+dependencies = ["skalibs", "execline.dev", "s6.dev"]
+script = """
+source "${COOKBOOK_RECIPE}/../skarnet.sh"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/**"]

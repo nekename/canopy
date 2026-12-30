@@ -1,0 +1,17 @@
+[package]
+description = "Small utilities for the scripts of s6"
+version = "2.3.1.2"
+
+[source]
+path = "/build/src/s6-portable-utils"
+
+[build]
+template = "custom"
+dependencies = ["skalibs"]
+script = """
+source "${COOKBOOK_RECIPE}/../skarnet.sh"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

@@ -1,0 +1,17 @@
+[package]
+description = "Scripting language that does not need a shell"
+version = "2.10.0.0"
+
+[source]
+path = "/build/src/execline"
+
+[build]
+template = "custom"
+dependencies = ["skalibs"]
+script = """
+source "${COOKBOOK_RECIPE}/../skarnet.sh"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/**"]

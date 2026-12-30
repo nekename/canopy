@@ -1,0 +1,9 @@
+[package]
+description = "grep of uutils"
+
+[source]
+path = "/build/src/grep"
+
+[build]
+template = "cargo"
+cargoflags = ["--bin grep"]

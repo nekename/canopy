@@ -1,0 +1,20 @@
+[package]
+description = "Time zones"
+version = "2026f"
+
+[source]
+path = "/build/src/tz"
+
+# macOS has them in this directory.
+[build]
+template = "custom"
+script = """
+zones=var/db/timezone/zoneinfo
+mkdir -p "${COOKBOOK_STAGE}"/{etc,usr/share,$zones}
+cd "${COOKBOOK_SOURCE}"
+zic -b fat -d "${COOKBOOK_STAGE}/$zones" africa antarctica asia australasia europe northamerica southamerica etcetera \
+    factory backward
+cp iso3166.tab zone.tab zone1970.tab "${COOKBOOK_STAGE}/$zones/"
+ln -s /$zones "${COOKBOOK_STAGE}/usr/share/zoneinfo"
+ln -s /$zones/UTC "${COOKBOOK_STAGE}/etc/localtime"
+"""

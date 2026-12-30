@@ -1,0 +1,18 @@
+[package]
+description = "Service supervisor"
+version = "2.15.1.1"
+dependencies = ["execline"]
+
+[source]
+path = "/build/src/s6"
+
+[build]
+template = "custom"
+dependencies = ["skalibs", "execline.dev"]
+script = """
+source "${COOKBOOK_RECIPE}/../skarnet.sh"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/**"]
