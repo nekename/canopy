@@ -50,4 +50,4 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - Nothing provides the services that some functions ask for: the bootstrap server (see [init.md](init.md)), notifyd, syslogd, opendirectoryd, configd and mDNSResponder.
 - libsystem_sandbox can compile profiles, but nothing enforces them.
 
-Only the checks in `init/check-libsystem.c` and the init system have been run, in QEMU.
+The checks in `init/check-libsystem.c`, the init system and [CoreFoundation](corefoundation.md) run on it in QEMU.

@@ -41,4 +41,6 @@ cp -a $root/init/root/. $dst/
 for program in check-libsystem reboot remount-root; do
     /opt/toolchain/bin/clang -fblocks -Os $root/init/$program.c -o $dst/usr/libexec/$program
 done
+/opt/toolchain/bin/clang -Os $root/init/check-corefoundation.c -framework CoreFoundation -liconv \
+    -o $dst/usr/libexec/check-corefoundation
 $obj/host/root/usr/bin/s6-rc-compile $dst/etc/s6/compiled $root/init/services

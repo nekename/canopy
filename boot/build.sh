@@ -32,15 +32,15 @@ mcopy -i $efi $obj/kernel.kc ::kernel
 $root/boot/makefs.sh
 rm -rf /build/root
 cp -a /build/libsystem /build/root
-cp -a /build/init/. /build/root/
-/build/makefs/makefs -t zfs -s 256m -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
+for part in corefoundation init; do cp -a /build/$part/. /build/root/; done
+/build/makefs/makefs -t zfs -s 1g -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
 
 rm -f $image
-truncate -s 322M $image
+truncate -s 1090M $image
 sfdisk -q $image <<EOF
 label: gpt
 start=1MiB, size=64MiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=EFI
-size=256MiB, type=6A898CC3-1DD2-11B2-99A6-080020736631, name=ZFS
+size=1GiB, type=6A898CC3-1DD2-11B2-99A6-080020736631, name=ZFS
 EOF
 dd if=$efi of=$image bs=1M seek=1 conv=notrunc,sparse status=none
 dd if=$obj/root.img of=$image bs=1M seek=65 conv=notrunc,sparse status=none

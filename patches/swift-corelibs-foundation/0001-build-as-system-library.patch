@@ -1,0 +1,70 @@
+Build CoreFoundation as a system library
+
+Use its own runtime rather than that of Swift, which lays out objects differently.
+---
+--- a/Sources/CoreFoundation/CFPlatform.c	2026-12-30 12:15:26
++++ b/Sources/CoreFoundation/CFPlatform.c	2026-12-30 12:31:06
+@@ -1680,6 +1680,10 @@
+ 
+ #endif
+ 
++Boolean _CFGetCurrentDirectory(char *path, int maxlen) {
++    return getcwd(path, maxlen) != NULL;
++}
++
+ #if DEPLOYMENT_RUNTIME_SWIFT
+ #include <fcntl.h>
+ 
+--- a/Sources/CoreFoundation/include/CFAvailability.h	2026-12-30 12:15:26
++++ b/Sources/CoreFoundation/include/CFAvailability.h	2026-12-30 12:15:47
+@@ -8,7 +8,7 @@
+ */
+ 
+ #ifndef DEPLOYMENT_RUNTIME_SWIFT
+-#define DEPLOYMENT_RUNTIME_SWIFT 1
++#define DEPLOYMENT_RUNTIME_SWIFT 0
+ #endif
+ 
+ #if !defined(__COREFOUNDATION_CFAVAILABILITY__)
+--- a/Sources/CoreFoundation/include/CoreFoundation.h	2026-12-30 12:15:26
++++ b/Sources/CoreFoundation/include/CoreFoundation.h	2026-12-30 12:31:06
+@@ -72,7 +72,9 @@
+ #include "CFBundle.h"
+ #include "CFConstantKeys.h"
+ 
++#if DEPLOYMENT_RUNTIME_SWIFT
+ #include "ForSwiftFoundationOnly.h"
++#endif
+ 
+ #if TARGET_OS_OSX || TARGET_OS_IPHONE || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_WASI || TARGET_OS_BSD
+ #  if !TARGET_OS_WASI
+--- a/Sources/CoreFoundation/internalInclude/CoreFoundation_Prefix.h	2026-12-30 12:15:26
++++ b/Sources/CoreFoundation/internalInclude/CoreFoundation_Prefix.h	2026-12-30 12:30:14
+@@ -8,7 +8,7 @@
+ */
+ 
+ #ifndef DEPLOYMENT_RUNTIME_SWIFT
+-#define DEPLOYMENT_RUNTIME_SWIFT 1
++#define DEPLOYMENT_RUNTIME_SWIFT 0
+ #endif
+ 
+ #ifndef __COREFOUNDATION_PREFIX_H__
+@@ -107,6 +107,18 @@
+ #if TARGET_OS_MAC
+ #include <libkern/OSAtomic.h>
+ #include <pthread.h>
++#endif
++
++#if TARGET_OS_MAC && !DEPLOYMENT_RUNTIME_SWIFT
++#include <sys/param.h>
++// ForSwiftFoundationOnly.h has these for Swift.
++typedef pthread_t _CFThreadRef;
++typedef pthread_key_t _CFThreadSpecificKey;
++#define _CFThreadSetName(thread, name) pthread_setname_np(name)
++#define __kCFAllocatorTypeID_CONST _kCFRuntimeIDCFAllocator
++#ifndef OS_LOG_SUBSYSTEM_RUNTIME_ISSUES
++#define OS_LOG_SUBSYSTEM_RUNTIME_ISSUES "com.apple.runtime-issues"
++#endif
+ #endif
+ 
+ #if TARGET_OS_WIN32
