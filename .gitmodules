@@ -83,7 +83,84 @@
 	path = upstream/gnulib
 	url = https://git.savannah.gnu.org/git/gnulib.git
 	shallow = true
+[submodule "upstream/dyld"]
+	path = upstream/dyld
+	url = https://github.com/apple-oss-distributions/dyld
+	shallow = true
+[submodule "upstream/Libsystem"]
+	path = upstream/Libsystem
+	url = https://github.com/apple-oss-distributions/Libsystem
+	shallow = true
+[submodule "upstream/Libc"]
+	path = upstream/Libc
+	url = https://github.com/apple-oss-distributions/Libc
+	shallow = true
+[submodule "upstream/libmalloc"]
+	path = upstream/libmalloc
+	url = https://github.com/apple-oss-distributions/libmalloc
+	shallow = true
+[submodule "upstream/libplatform"]
+	path = upstream/libplatform
+	url = https://github.com/apple-oss-distributions/libplatform
+	shallow = true
+[submodule "upstream/Libinfo"]
+	path = upstream/Libinfo
+	url = https://github.com/apple-oss-distributions/Libinfo
+	shallow = true
+[submodule "upstream/Libnotify"]
+	path = upstream/Libnotify
+	url = https://github.com/apple-oss-distributions/Libnotify
+	shallow = true
+[submodule "upstream/syslog"]
+	path = upstream/syslog
+	url = https://github.com/apple-oss-distributions/syslog
+	shallow = true
+[submodule "upstream/libclosure"]
+	path = upstream/libclosure
+	url = https://github.com/apple-oss-distributions/libclosure
+	shallow = true
+[submodule "upstream/CommonCrypto"]
+	path = upstream/CommonCrypto
+	url = https://github.com/apple-oss-distributions/CommonCrypto
+	shallow = true
+[submodule "upstream/copyfile"]
+	path = upstream/copyfile
+	url = https://github.com/apple-oss-distributions/copyfile
+	shallow = true
+[submodule "upstream/removefile"]
+	path = upstream/removefile
+	url = https://github.com/apple-oss-distributions/removefile
+	shallow = true
+[submodule "upstream/architecture"]
+	path = upstream/architecture
+	url = https://github.com/apple-oss-distributions/architecture
+	shallow = true
+[submodule "upstream/libresolv"]
+	path = upstream/libresolv
+	url = https://github.com/apple-oss-distributions/libresolv
+	shallow = true
+[submodule "upstream/mDNSResponder"]
+	path = upstream/mDNSResponder
+	url = https://github.com/apple-oss-distributions/mDNSResponder
+	shallow = true
+[submodule "upstream/configd"]
+	path = upstream/configd
+	url = https://github.com/apple-oss-distributions/configd
+	shallow = true
+[submodule "upstream/Librpcsvc"]
+	path = upstream/Librpcsvc
+	url = https://github.com/apple-oss-distributions/Librpcsvc
+	shallow = true
 [submodule "upstream/xcbuild"]
 	path = upstream/xcbuild
 	url = https://github.com/facebookarchive/xcbuild
+	shallow = true
+[submodule "upstream/openlibm"]
+	path = upstream/openlibm
+	url = https://github.com/JuliaMath/openlibm
+	shallow = true
+[submodule "upstream/llvm"]
+	path = upstream/llvm
+	url = https://github.com/llvm/llvm-project
+	update = none
 	shallow = true
