@@ -240,3 +240,19 @@
 	path = upstream/system_cmds
 	url = https://github.com/apple-oss-distributions/system_cmds.git
 	shallow = true
+[submodule "upstream/redox"]
+	path = upstream/redox
+	url = https://gitlab.redox-os.org/redox-os/redox.git
+	shallow = true
+[submodule "upstream/redoxer"]
+	path = upstream/redoxer
+	url = https://gitlab.redox-os.org/redox-os/redoxer.git
+	shallow = true
+[submodule "upstream/pkgutils"]
+	path = upstream/pkgutils
+	url = https://gitlab.redox-os.org/redox-os/pkgutils.git
+	shallow = true
+[submodule "upstream/redox-installer"]
+	path = upstream/redox-installer
+	url = https://gitlab.redox-os.org/redox-os/installer.git
+	shallow = true
