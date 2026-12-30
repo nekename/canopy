@@ -32,7 +32,7 @@ mcopy -i $efi $obj/kernel.kc ::kernel
 $root/boot/makefs.sh
 rm -rf /build/root
 cp -a /build/libsystem /build/root
-for part in locales corefoundation init; do cp -a /build/$part/. /build/root/; done
+for part in locales corefoundation init userland; do cp -a /build/$part/. /build/root/; done
 /build/makefs/makefs -t zfs -s 1g -o poolname=canopy -o rootpath=/ -o bootfs=canopy $obj/root.img /build/root
 
 rm -f $image
