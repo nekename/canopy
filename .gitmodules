@@ -83,3 +83,7 @@
 	path = upstream/gnulib
 	url = https://git.savannah.gnu.org/git/gnulib.git
 	shallow = true
+[submodule "upstream/xcbuild"]
+	path = upstream/xcbuild
+	url = https://github.com/facebookarchive/xcbuild
+	shallow = true
