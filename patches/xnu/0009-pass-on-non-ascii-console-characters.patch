@@ -1,0 +1,35 @@
+Pass on non-ASCII characters on the console
+
+Input was passed on as a signed value, so the terminal took the upper bits of anything beyond ASCII for
+an error and sent SIGINT. Output was cut to 7 bits.
+---
+--- a/bsd/dev/i386/km.c
++++ b/bsd/dev/i386/km.c
+@@ -341,7 +341,6 @@
+ kmoutput(struct tty *tp)
+ {
+ 	unsigned char   buf[80];        /* buffer; limits output per call */
+-	unsigned char   *cp;
+ 	int             cc = -1;
+ 
+ 
+@@ -358,11 +357,6 @@
+ 		cc = min(cc, sizeof(buf));
+ 		/* copy the output queue contents to the buffer */
+ 		(void) q_to_b(&tp->t_outq, buf, cc);
+-		for (cp = buf; cp < &buf[cc]; cp++) {
+-			/* output the buffer one charatcer at a time */
+-			*cp = *cp & 0x7f;
+-		}
+-
+ 		if (cc > 1) {
+ 			console_write((char *)buf, cc);
+ 		} else {
+@@ -404,6 +398,6 @@
+ 	struct tty *tp = km_tty[0];     /* XXX */
+ 
+ 	tty_lock(tp);
+-	(*linesw[tp->t_line].l_rint)(ch, tp);
++	(*linesw[tp->t_line].l_rint)((unsigned char)ch, tp);
+ 	tty_unlock(tp);
+ }
