@@ -18,6 +18,9 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | PDFreeBSDKPI | [FreeBSD's kernel interfaces](freebsd.md) for its drivers | [Haiku](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network), ported by PureDarwin |
 | FreeBSDStorage | [Storage controllers](freebsd.md): NVMe, SATA, SCSI, SAS, RAID, SD, USB and virtio, with their CD drives | [FreeBSD](https://github.com/freebsd/freebsd-src), with a small patch |
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
+| msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |
+
+macOS loads msdosfs through a daemon when it is first needed. On Canopy, `kexts/msdosfs/CMakeLists.txt` adds an entry to its property list that makes the kernel start it at boot.
 
 They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 

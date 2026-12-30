@@ -52,6 +52,7 @@ add_subdirectory(IONetworkingFamily)
 add_subdirectory(FreeBSDKPI)
 add_subdirectory(FreeBSDStorage)
 add_subdirectory(openzfs)
+add_subdirectory(msdosfs)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
 foreach(kext PDFreeBSDKPI.kext FreeBSDStorage.kext)
