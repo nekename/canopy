@@ -1,0 +1,4 @@
+#!/bin/bash
+# BSD ln's -h (replace a link to a directory instead of following it) is GNU ln's -n.
+[[ $1 != -[!-]* ]] || set -- "${1//h/n}" "${@:2}"
+exec /usr/bin/ln "$@"

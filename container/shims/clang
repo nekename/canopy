@@ -1,3 +1,10 @@
 #!/bin/bash
-# Darwin cross compiler, also invoked as clang++.
-exec "/usr/bin/$(basename "$0")" --target=x86_64-apple-macos26.5 -fuse-ld=/opt/toolchain/bin/ld "$@"
+# Darwin cross compiler, also invoked as clang++ and cc. The environment can replace the linker and add options.
+tool=$(basename "$0")
+[ "$tool" = cc ] && tool=clang
+args=()
+# Only Apple's clang knows -fno-typed-memory-operations.
+for arg; do [ "$arg" = -fno-typed-memory-operations ] || args+=("$arg"); done
+exec "/usr/bin/$tool" --target=x86_64-apple-macos26.5 \
+    --start-no-unused-arguments -fuse-ld="${CANOPY_LD:-/opt/toolchain/bin/ld}" --end-no-unused-arguments \
+    ${CANOPY_CFLAGS:-} "${args[@]}"

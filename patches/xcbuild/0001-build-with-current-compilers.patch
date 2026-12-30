@@ -1,0 +1,41 @@
+Build with current compilers
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -62,7 +62,7 @@
+ if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC" OR "${CMAKE_CXX_SIMULATE_ID}" STREQUAL "MSVC")
+   add_compile_options(/D_CRT_SECURE_NO_WARNINGS) # TODO: /Wall /WX
+ elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
+-  add_compile_options(-Wall -Werror)
++  add_compile_options(-Wall )
+   if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
+     add_compile_options(-Wno-multichar -Wno-sign-compare)
+   endif ()
+--- a/Libraries/libutil/Headers/libutil/Permissions.h
++++ b/Libraries/libutil/Headers/libutil/Permissions.h
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ /**
+  Copyright (c) 2015-present, Facebook, Inc.
+  All rights reserved.
+--- a/Libraries/pbxbuild/Headers/pbxbuild/Tool/AuxiliaryFile.h
++++ b/Libraries/pbxbuild/Headers/pbxbuild/Tool/AuxiliaryFile.h
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ /**
+  Copyright (c) 2015-present, Facebook, Inc.
+  All rights reserved.
+--- a/Libraries/pbxbuild/Headers/pbxbuild/Tool/Invocation.h
++++ b/Libraries/pbxbuild/Headers/pbxbuild/Tool/Invocation.h
+@@ -1,3 +1,4 @@
++#include <cstdint>
+ /**
+  Copyright (c) 2015-present, Facebook, Inc.
+  All rights reserved.
+--- a/Libraries/xcassets/Headers/xcassets/Slot/SystemVersion.h
++++ b/Libraries/xcassets/Headers/xcassets/Slot/SystemVersion.h
+@@ -1,3 +1,4 @@
++#include <sys/sysmacros.h>
+ /**
+  Copyright (c) 2015-present, Facebook, Inc.
+  All rights reserved.

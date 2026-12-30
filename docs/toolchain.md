@@ -5,9 +5,10 @@ XNU's makefiles expect macOS and Xcode. The container (`container/Containerfile`
 - **Compiler:** Debian's clang, targeting `x86_64-apple-macos26.5`, with the linker and Mach-O tools from cctools-port.
 - **Apple build tools:** `migcom` is built from Apple's bootstrap_cmds. `iig` is closed source, so PureDarwin's iig-tools stands in for it.
 - **Kernel collections:** PureDarwin's kc-tools links the kernel and its extensions into the single file that XNU boots from.
+- **Xcode projects:** Facebook's xcbuild stands in for `xcodebuild`. `container/xcode` describes the platform, architectures and product types that it expects from Xcode, as well as the rules for MIG and DTrace.
 - **Shims:** `container/shims` holds small replacements for `xcrun`, `plutil`, `sw_vers` and similar, installed at their macOS paths so that the makefiles need no patches.
 
-There is no macOS SDK. `kernel/build.sh` assembles a small one from AvailabilityVersions and the headers in `kernel/include`.
+There is no macOS SDK. `kernel/build.sh` assembles a small one for the kernel from AvailabilityVersions and the headers in `kernel/include`, and `libsystem/headers.sh` one for everything else.
 
 The Apple sources are all pinned to the macOS 26.5 release (tag `macos-265` in Apple's [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS)). Update them together.
 
@@ -20,3 +21,12 @@ The Apple sources are all pinned to the macOS 26.5 release (tag `macos-265` in A
 | 0003 | Pass pointers to a file's own enums and structs by value, as IOPCIFamily and IOStorageFamily need |
 
 The first two come from [darwin_embedded](https://github.com/merckhung/darwin_embedded).
+
+## xcbuild patches
+
+xcbuild is no longer maintained and knows the projects of 2017.
+
+| Patch | Purpose |
+| --- | --- |
+| 0001 | Build with current compilers |
+| 0002 | Add what Apple's current projects need; the patch lists its changes |

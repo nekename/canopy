@@ -1,0 +1,1 @@
+{ CanonicalName = "macosx26.5"; DisplayName = "macOS 26.5"; Version = "26.5"; MaximumDeploymentTarget = "26.5"; Toolchains = ("com.apple.dt.toolchain.XcodeDefault"); isBaseSDK = YES; DefaultProperties = { MACOSX_DEPLOYMENT_TARGET = "26.5"; PLATFORM_NAME = macosx; }; }

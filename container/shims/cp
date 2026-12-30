@@ -1,0 +1,5 @@
+#!/bin/bash
+# BSD cp's -X (leave out extended attributes) is GNU cp's default.
+args=()
+for arg; do [ "$arg" = -X ] || args+=("$arg"); done
+exec /usr/bin/cp "${args[@]}"

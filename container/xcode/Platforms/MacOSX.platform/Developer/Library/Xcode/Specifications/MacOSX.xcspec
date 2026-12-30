@@ -1,0 +1,69 @@
+// The architectures and product types that xcbuild expects Xcode to provide.
+(
+    { Type = Architecture; Identifier = Standard; Name = Standard; RealArchitectures = (x86_64); ArchitectureSetting = ARCHS_STANDARD; },
+    { Type = Architecture; Identifier = Universal; Name = Universal; RealArchitectures = (x86_64); ArchitectureSetting = "ARCHS_STANDARD_32_64_BIT"; },
+    { Type = Architecture; Identifier = Standard64bit; Name = "64-bit"; RealArchitectures = (x86_64); ArchitectureSetting = "ARCHS_STANDARD_64_BIT"; },
+    { Type = Architecture; Identifier = x86_64; Name = "64-bit Intel"; },
+    {
+        Type = PackageType; Identifier = "com.apple.package-type.mach-o"; Name = "Mach-O";
+        DefaultBuildSettings = {
+            EXECUTABLE_NAME = "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)";
+            EXECUTABLE_PATH = "$(EXECUTABLE_NAME)";
+        };
+        ProductReference = { FileType = "compiled.mach-o.executable"; Name = "$(EXECUTABLE_NAME)"; };
+    },
+    {
+        Type = PackageType; Identifier = "com.apple.package-type.mach-o-dylib"; Name = "Dynamic Library";
+        BasedOn = "com.apple.package-type.mach-o";
+        ProductReference = { FileType = "compiled.mach-o.dylib"; Name = "$(EXECUTABLE_NAME)"; };
+    },
+    {
+        Type = PackageType; Identifier = "com.apple.package-type.static-library"; Name = "Static Library";
+        BasedOn = "com.apple.package-type.mach-o";
+        ProductReference = { FileType = "archive.ar"; Name = "$(EXECUTABLE_NAME)"; IsLaunchable = NO; };
+    },
+    {
+        Type = ProductType; Identifier = "com.apple.product-type.tool"; Name = "Command-line Tool";
+        PackageTypes = ("com.apple.package-type.mach-o");
+    },
+    {
+        Type = ProductType; Identifier = "com.apple.product-type.library.dynamic"; Name = "Dynamic Library";
+        DefaultBuildProperties = {
+            FULL_PRODUCT_NAME = "$(EXECUTABLE_NAME)"; MACH_O_TYPE = "mh_dylib";
+            EXECUTABLE_SUFFIX = ".$(EXECUTABLE_EXTENSION)"; EXECUTABLE_EXTENSION = dylib;
+            DYLIB_COMPATIBILITY_VERSION = 1; DYLIB_CURRENT_VERSION = 1;
+            DYLIB_INSTALL_NAME_BASE = "$(INSTALL_PATH)";
+            LD_DYLIB_INSTALL_NAME = "$(DYLIB_INSTALL_NAME_BASE)/$(EXECUTABLE_PATH)";
+            FRAMEWORK_FLAG_PREFIX = "-framework"; LIBRARY_FLAG_PREFIX = "-l"; LIBRARY_FLAG_NOSPACE = YES;
+            GCC_INLINES_ARE_PRIVATE_EXTERN = YES;
+        };
+        PackageTypes = ("com.apple.package-type.mach-o-dylib");
+    },
+    {
+        Type = ProductType; Identifier = "com.apple.product-type.library.static"; Name = "Static Library";
+        DefaultBuildProperties = {
+            FULL_PRODUCT_NAME = "$(EXECUTABLE_NAME)"; MACH_O_TYPE = staticlib; EXECUTABLE_PREFIX = lib;
+            EXECUTABLE_SUFFIX = ".$(EXECUTABLE_EXTENSION)"; EXECUTABLE_EXTENSION = a;
+            FRAMEWORK_FLAG_PREFIX = "-framework"; LIBRARY_FLAG_PREFIX = "-l"; LIBRARY_FLAG_NOSPACE = YES;
+        };
+        PackageTypes = ("com.apple.package-type.static-library");
+    },
+    {
+        Type = Compiler; Identifier = "com.apple.compilers.dtrace"; Name = DTrace;
+        CommandLine = "dtrace -h -s [input] -o [output]";
+        RuleName = "Dtrace [input]";
+        InputFileTypes = ("sourcecode.dtrace");
+        Outputs = ("$(DERIVED_FILE_DIR)/$(InputFileBase).h");
+        SynthesizeBuildRule = YES; IsArchitectureNeutral = YES;
+    },
+    {
+        Type = Compiler; Identifier = "com.apple.compilers.mig"; Name = MIG;
+        CommandLine = "mig -arch x86_64 -isysroot $(SDKROOT) -header $(DERIVED_FILE_DIR)/$(InputFileBase).h -user $(DERIVED_FILE_DIR)/$(InputFileBase)User.c -server $(DERIVED_FILE_DIR)/$(InputFileBase)Server.c -sheader $(DERIVED_FILE_DIR)/$(InputFileBase)Server.h [options] [input]";
+        RuleName = "Mig [input]";
+        InputFileTypes = ("sourcecode.mig");
+        Options = ({ Name = "OTHER_MIGFLAGS"; Type = StringList; DefaultValue = ""; CommandLineFlag = ""; });
+        Outputs = ("$(DERIVED_FILE_DIR)/$(InputFileBase)User.c", "$(DERIVED_FILE_DIR)/$(InputFileBase).h",
+            "$(DERIVED_FILE_DIR)/$(InputFileBase)Server.c", "$(DERIVED_FILE_DIR)/$(InputFileBase)Server.h");
+        SynthesizeBuildRule = YES; IsArchitectureNeutral = YES;
+    },
+)

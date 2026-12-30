@@ -1,0 +1,530 @@
+Build Apple's current projects
+
+- Add the installhdrs action.
+- Support INCLUDED_ and EXCLUDED_SOURCE_FILE_NAMES, SYSTEM_HEADER_SEARCH_PATHS and the default= operator.
+- Let repeated assignments of a setting refer to the previous one.
+- Compile the sources that build rules generate, and wait for the headers.
+- Expand settings in the compiler flags of single files, and run build rules from script files.
+- Take .c for C rather than C++, and pass the names and versions of dynamic libraries to the linker.
+- Generate the Ninja file every time, and let the build continue after errors.
+- Allow projects that refer to themselves and targets with nothing to link.
+---
+--- a/Libraries/libutil/Sources/Filesystem.cpp
++++ b/Libraries/libutil/Sources/Filesystem.cpp
+@@ -65,16 +65,10 @@
+     }
+ 
+     /*
+-     * Remove any existing directory to overwrite, in the same way that copying
+-     * a file overwrites an existing file at the same path, but not a directory.
++     * Merge into an existing directory, as Libsyscall copies its generated headers
++     * over directories that have other headers in them.
+      */
+-    if (this->type(to) == Type::Directory) {
+-        if (!this->removeDirectory(to, recursive)) {
+-            return false;
+-        }
+-    }
+-
+-    if (!this->createDirectory(to, false)) {
++    if (this->type(to) != Type::Directory && !this->createDirectory(to, false)) {
+         return false;
+     }
+ 
+--- a/Libraries/pbxbuild/Sources/FileTypeResolver.cpp
++++ b/Libraries/pbxbuild/Sources/FileTypeResolver.cpp
+@@ -70,7 +70,8 @@
+ 
+             for (std::string const &extension : *fileType->extensions()) {
+                 // TODO(grp): Is this correct? Needed for handling ".S" as ".s", but might be over-broad.
+-                if (libutil::strcasecmp(extension.c_str(), fileExtension.c_str()) == 0) {
++                // However, ".C" is C++ while ".c" is C.
++                if (extension == fileExtension || (extension != "C" && libutil::strcasecmp(extension.c_str(), fileExtension.c_str()) == 0)) {
+                     matched = true;
+                 }
+             }
+--- a/Libraries/pbxbuild/Sources/Phase/CopyFilesResolver.cpp
++++ b/Libraries/pbxbuild/Sources/Phase/CopyFilesResolver.cpp
+@@ -38,7 +38,7 @@
+ 
+     switch (destination) {
+         case pbxproj::PBX::CopyFilesBuildPhase::kDestinationAbsolute:
+-            return pbxsetting::Value::Empty();
++            return pbxsetting::Value::Variable("DSTROOT");
+         case pbxproj::PBX::CopyFilesBuildPhase::kDestinationWrapper:
+             return products + pbxsetting::Value::Variable("CONTENTS_FOLDER_PATH");
+         case pbxproj::PBX::CopyFilesBuildPhase::kDestinationExecutables:
+--- a/Libraries/pbxbuild/Sources/Phase/PhaseInvocations.cpp
++++ b/Libraries/pbxbuild/Sources/Phase/PhaseInvocations.cpp
+@@ -59,15 +59,25 @@
+ 
+     /* Filter build phases to ones appropriate for this target. */
+     bool deploymentPostprocessing = pbxsetting::Type::ParseBoolean(environment.resolve("DEPLOYMENT_POSTPROCESSING"));
++    bool onlyHeaders = environment.resolve("ACTION") == "installhdrs";
++    bool headerScripts = pbxsetting::Type::ParseBoolean(environment.resolve("INSTALLHDRS_SCRIPT_PHASE"));
++    bool headerCopies = pbxsetting::Type::ParseBoolean(environment.resolve("INSTALLHDRS_COPY_PHASE"));
+     std::vector<pbxproj::PBX::BuildPhase::shared_ptr> buildPhases;
+     for (pbxproj::PBX::BuildPhase::shared_ptr const &buildPhase : target->buildPhases()) {
+         // TODO(grp): Check buildActionMask against buildContext.action.
+ 
+-        if (buildPhase->runOnlyForDeploymentPostprocessing() && !deploymentPostprocessing) {
++        if (buildPhase->runOnlyForDeploymentPostprocessing() && !deploymentPostprocessing && !onlyHeaders) {
+             /* Requires deployment postprocessing, but not doing that. */
+             continue;
+         }
+ 
++        if (onlyHeaders &&
++            buildPhase->type() != pbxproj::PBX::BuildPhase::Type::Headers &&
++            !(headerScripts && buildPhase->type() == pbxproj::PBX::BuildPhase::Type::ShellScript) &&
++            !(headerCopies && buildPhase->type() == pbxproj::PBX::BuildPhase::Type::CopyFiles)) {
++            continue;
++        }
++
+         buildPhases.push_back(buildPhase);
+     }
+ 
+@@ -203,6 +213,10 @@
+      */
+     switch (target->type()) {
+         case pbxproj::PBX::Target::Type::Native: {
++            if (onlyHeaders) {
++                break;
++            }
++
+             /*
+              * Various product types have special (post-)processing. For example, bundles have
+              * have info plist processing and applications additionally have a validation step.
+--- a/Libraries/pbxbuild/Sources/Phase/SourcesResolver.cpp
++++ b/Libraries/pbxbuild/Sources/Phase/SourcesResolver.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <pbxbuild/Phase/SourcesResolver.h>
++#include <pbxbuild/FileTypeResolver.h>
+ #include <pbxbuild/Phase/Environment.h>
+ #include <pbxbuild/Phase/Context.h>
+ #include <pbxbuild/Phase/ModuleMapResolver.h>
+@@ -22,10 +23,15 @@
+ #include <pbxbuild/Tool/SearchPaths.h>
+ #include <libutil/Filesystem.h>
+ #include <libutil/FSUtil.h>
++#include <pbxsetting/Type.h>
+ 
++#include <algorithm>
++#include <fnmatch.h>
++
+ namespace Phase = pbxbuild::Phase;
+ namespace Target = pbxbuild::Target;
+ namespace Tool = pbxbuild::Tool;
++using pbxbuild::FileTypeResolver;
+ using libutil::Filesystem;
+ using libutil::FSUtil;
+ 
+@@ -102,6 +108,63 @@
+     return true;
+ }
+ 
++/*
++ * Patterns match as many trailing path components as they have themselves.
++ */
++static bool
++MatchesFileName(std::string const &path, std::vector<std::string> const &patterns)
++{
++    for (std::string const &pattern : patterns) {
++        std::string::size_type position = std::string::npos;
++        if (!FSUtil::IsAbsolutePath(pattern)) {
++            for (auto slashes = std::count(pattern.begin(), pattern.end(), '/'); slashes >= 0 && position != 0; --slashes) {
++                position = path.rfind('/', position == std::string::npos ? position : position - 1);
++                if (position == std::string::npos) {
++                    break;
++                }
++            }
++        }
++
++        std::string name = (position == std::string::npos ? path : path.substr(position + 1));
++        if (::fnmatch(pattern.c_str(), name.c_str(), FNM_PATHNAME) == 0) {
++            return true;
++        }
++    }
++
++    return false;
++}
++
++static std::vector<Tool::Input>
++FilterFileNames(pbxsetting::Environment const &environment, std::vector<Tool::Input> const &files)
++{
++    std::vector<std::string> excluded = pbxsetting::Type::ParseList(environment.resolve("EXCLUDED_SOURCE_FILE_NAMES"));
++    std::vector<std::string> included = pbxsetting::Type::ParseList(environment.resolve("INCLUDED_SOURCE_FILE_NAMES"));
++
++    std::vector<Tool::Input> result;
++    for (Tool::Input const &file : files) {
++        if (!MatchesFileName(file.path(), excluded) || MatchesFileName(file.path(), included)) {
++            result.push_back(file);
++        }
++    }
++    return result;
++}
++
++/*
++ * MIG generates a client and a server. The attributes say which of them are wanted: by default, just the client.
++ */
++static bool
++IsWantedSide(Tool::Input const &input, std::string const &output)
++{
++    if (input.fileType() == nullptr || input.fileType()->identifier() != "sourcecode.mig") {
++        return true;
++    }
++
++    std::vector<std::string> attributes = input.attributes().value_or(std::vector<std::string>());
++    bool server = std::find(attributes.begin(), attributes.end(), "Server") != attributes.end();
++    bool client = std::find(attributes.begin(), attributes.end(), "Client") != attributes.end();
++    return ::fnmatch("*Server.c", output.c_str(), 0) == 0 ? server : (client || !server);
++}
++
+ bool Phase::SourcesResolver::
+ resolve(Phase::Environment const &phaseEnvironment, Phase::Context *phaseContext)
+ {
+@@ -147,22 +210,47 @@
+     /*
+      * Resolve non-architecture-specific files. These are resolved just once.
+      */
+-    std::vector<std::vector<Tool::Input>> neutralGroups = Phase::Context::Group(neutralFiles);
++    std::vector<std::vector<Tool::Input>> neutralGroups = Phase::Context::Group(FilterFileNames(targetEnvironment.environment(), neutralFiles));
+     std::string neutralOutputDirectory = targetEnvironment.environment().resolve("OBJECT_FILE_DIR");
+-    if (!phaseContext->resolveBuildFiles(phaseEnvironment, targetEnvironment.environment(), _buildPhase, neutralGroups, neutralOutputDirectory)) {
+-        return false;
++    std::vector<std::string> generatedFiles;
++    for (std::vector<Tool::Input> const &group : neutralGroups) {
++        size_t previous = phaseContext->toolContext().invocations().size();
++        if (!phaseContext->resolveBuildFiles(phaseEnvironment, targetEnvironment.environment(), _buildPhase, { group }, neutralOutputDirectory)) {
++            return false;
++        }
++
++        /*
++         * Compile the sources that these generate.
++         */
++        auto const &invocations = phaseContext->toolContext().invocations();
++        for (size_t i = previous; i < invocations.size(); ++i) {
++            for (std::string const &output : invocations[i].outputs()) {
++                generatedFiles.push_back(output);
++                if (FSUtil::GetFileExtension(output) == "h") {
++                    continue;
++                }
++
++                pbxspec::PBX::FileType::shared_ptr fileType = FileTypeResolver::Resolve(Filesystem::GetDefaultUNSAFE(), buildEnvironment.specManager(), { pbxspec::Manager::AnyDomain() }, output);
++                Target::BuildRules::BuildRule::shared_ptr buildRule = targetEnvironment.buildRules().resolve(fileType, output);
++                if (buildRule != nullptr && buildRule->tool() != nullptr && !buildRule->tool()->isArchitectureNeutral() && IsWantedSide(group.front(), output)) {
++                    architectureFiles.push_back(Tool::Input(output, fileType, buildRule, ext::nullopt, ext::nullopt, ext::nullopt, ext::nullopt, group.front().compilerFlags()));
++                }
++            }
++        }
+     }
++    size_t firstCompilation = phaseContext->toolContext().invocations().size();
+ 
+     /*
+      * Resolve architecture-specific files.
+      */
+-    std::vector<std::vector<Tool::Input>> architectureGroups = Phase::Context::Group(architectureFiles);
+     for (std::string const &variant : targetEnvironment.variants()) {
+         for (std::string const &arch : targetEnvironment.architectures()) {
+             pbxsetting::Environment currentEnvironment = pbxsetting::Environment(targetEnvironment.environment());
+             currentEnvironment.insertFront(Phase::Environment::VariantLevel(variant), false);
+             currentEnvironment.insertFront(Phase::Environment::ArchitectureLevel(arch), false);
+ 
++            std::vector<std::vector<Tool::Input>> architectureGroups = Phase::Context::Group(FilterFileNames(currentEnvironment, architectureFiles));
++
+             std::string outputDirectory = currentEnvironment.expand(pbxsetting::Value::Parse("$(OBJECT_FILE_DIR_$(variant))/$(arch)"));
+ 
+             if (!phaseContext->resolveBuildFiles(phaseEnvironment, currentEnvironment, _buildPhase, architectureGroups, outputDirectory)) {
+@@ -172,6 +260,15 @@
+     }
+ 
+     /*
++     * Any of the sources may include generated headers.
++     */
++    auto &invocations = phaseContext->toolContext().invocations();
++    for (size_t i = firstCompilation; i < invocations.size(); ++i) {
++        std::vector<std::string> &dependencies = invocations[i].inputDependencies();
++        dependencies.insert(dependencies.end(), generatedFiles.begin(), generatedFiles.end());
++    }
++
++    /*
+      * For any built Swift modules, copy their outputs as needed.
+      */
+     if (!CopySwiftModules(phaseEnvironment, phaseContext)) {
+--- a/Libraries/pbxbuild/Sources/Tool/ClangResolver.cpp
++++ b/Libraries/pbxbuild/Sources/Tool/ClangResolver.cpp
+@@ -219,7 +219,11 @@
+     std::string output = resolvedOutputDirectory + "/" + outputBaseName + "." + outputExtension;
+ 
+     ext::optional<std::string> const &dialect = (input.fileType() != nullptr ? input.fileType()->GCCDialectName() : ext::nullopt);
+-    std::vector<std::string> inputArguments = input.compilerFlags().value_or(std::vector<std::string>());
++    std::vector<std::string> inputArguments;
++    for (std::string const &argument : input.compilerFlags().value_or(std::vector<std::string>())) {
++        std::vector<std::string> expanded = pbxsetting::Type::ParseList(environment.expand(pbxsetting::Value::Parse(argument)));
++        inputArguments.insert(inputArguments.end(), expanded.begin(), expanded.end());
++    }
+ 
+     pbxspec::PBX::Tool::shared_ptr tool = std::static_pointer_cast <pbxspec::PBX::Tool> (_compiler);
+     Tool::Environment toolEnvironment = Tool::Environment::Create(tool, environment, toolContext->workingDirectory(), { input }, { output });
+--- a/Libraries/pbxbuild/Sources/Tool/CompilerCommon.cpp
++++ b/Libraries/pbxbuild/Sources/Tool/CompilerCommon.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <pbxbuild/Tool/CompilerCommon.h>
++#include <pbxsetting/Type.h>
+ #include <pbxbuild/Tool/SearchPaths.h>
+ #include <pbxbuild/Tool/HeadermapInfo.h>
+ #include <pbxsetting/Environment.h>
+@@ -46,5 +47,8 @@
+         environment.resolve("DERIVED_FILE_DIR") + "/" + environment.resolve("arch"),
+         environment.resolve("DERIVED_FILE_DIR"),
+     });
++
++    std::vector<std::string> systemPaths = pbxsetting::Type::ParseList(environment.resolve("SYSTEM_HEADER_SEARCH_PATHS"));
++    AppendCompoundFlags(args, "-isystem", false, Tool::SearchPaths::ExpandRecursive(systemPaths, environment, environment.resolve("SRCROOT")));
+ }
+ 
+--- a/Libraries/pbxbuild/Sources/Tool/LinkerResolver.cpp
++++ b/Libraries/pbxbuild/Sources/Tool/LinkerResolver.cpp
+@@ -37,6 +37,11 @@
+     std::vector<std::string> const &additionalArguments,
+     std::string const &executable)
+ {
++    /* Xcode has nothing to link when every source file was excluded. */
++    if (inputFiles.empty() && inputLibraries.empty()) {
++        return;
++    }
++
+     std::vector<std::string> special;
+     std::vector<Tool::AuxiliaryFile> auxiliaries;
+ 
+@@ -83,9 +88,10 @@
+             special.push_back(base);
+         } else {
+             if (base.find("lib") == 0) {
+-                base = base.substr(3);
++                special.push_back("-l" + base.substr(3));
++            } else {
++                special.push_back(library.path());
+             }
+-            special.push_back("-l" + base);
+         }
+     }
+ 
+--- a/Libraries/pbxbuild/Sources/Tool/OptionsResult.cpp
++++ b/Libraries/pbxbuild/Sources/Tool/OptionsResult.cpp
+@@ -37,6 +37,7 @@
+ 
+     // TODO(grp): Evaluate condition expression language correctly.
+     std::string expression = environment.expand(pbxsetting::Value::Parse(condition));
++    expression.erase(std::remove(expression.begin(), expression.end(), '\''), expression.end());
+ 
+     std::string::size_type eq = expression.find(" == ");
+     if (eq != std::string::npos) {
+--- a/Libraries/pbxbuild/Sources/Tool/ScriptResolver.cpp
++++ b/Libraries/pbxbuild/Sources/Tool/ScriptResolver.cpp
+@@ -109,7 +109,7 @@
+     });
+ 
+     std::string scriptFilePath = phaseEnvironment.expand(scriptPath);
+-    std::string contents = (!buildPhase->shellPath().empty() ? "#!" + buildPhase->shellPath() + "\n" : "") + buildPhase->shellScript();
++    std::string contents = (!buildPhase->shellPath().empty() ? "#!/usr/bin/env -S " + buildPhase->shellPath() + "\n" : "") + buildPhase->shellScript();
+     auto scriptFile = Tool::AuxiliaryFile::Data(scriptFilePath, std::vector<uint8_t>(contents.begin(), contents.end()), true);
+ 
+     pbxsetting::Environment scriptEnvironment = pbxsetting::Environment(environment);
+@@ -180,9 +180,14 @@
+     ruleEnvironment.insertFront(ScriptInputOutputLevel({ inputAbsolutePath }, outputFiles, false), false);
+     std::unordered_map<std::string, std::string> environmentVariables = ruleEnvironment.computeValues(pbxsetting::Condition::Empty());
+ 
++    std::string scriptFilePath = ruleEnvironment.expand(pbxsetting::Value::Parse("$(TEMP_FILES_DIR)/Rule-$(INPUT_FILE_NAME)-$(variant)-$(arch).sh"));
++    std::string const &contents = buildRule->script();
++    auto scriptFile = Tool::AuxiliaryFile::Data(scriptFilePath, std::vector<uint8_t>(contents.begin(), contents.end()), true);
++    toolContext->auxiliaryFiles().push_back(scriptFile);
++
+     Tool::Invocation invocation;
+     invocation.executable() = Tool::Invocation::Executable::External("/bin/sh");
+-    invocation.arguments() = { "-c", buildRule->script() };
++    invocation.arguments() = { "-c", Escape::Shell(scriptFilePath) };
+     invocation.environment() = environmentVariables;
+     invocation.workingDirectory() = toolContext->workingDirectory();
+     invocation.inputs() = { inputAbsolutePath };
+--- a/Libraries/pbxbuild/Sources/WorkspaceContext.cpp
++++ b/Libraries/pbxbuild/Sources/WorkspaceContext.cpp
+@@ -212,6 +212,10 @@
+         for (pbxproj::PBX::Project::ProjectReference const &projectReference : project->projectReferences()) {
+             pbxproj::PBX::FileReference::shared_ptr const &projectFileReference = projectReference.projectReference();
+             std::string projectPath = environment.expand(projectFileReference->resolve());
++            if (projectPath == project->projectFile()) {
++                /* CommonCrypto refers to itself. */
++                continue;
++            }
+ 
+             /*
+              * Load the project.
+--- a/Libraries/pbxsetting/Sources/Environment.cpp
++++ b/Libraries/pbxsetting/Sources/Environment.cpp
+@@ -107,6 +107,8 @@
+         return FSUtil::GetBaseName(value);
+     } else if (operation == "suffix") {
+         return "." + FSUtil::GetFileExtension(value);
++    } else if (operation.compare(0, 8, "default=") == 0) {
++        return value.empty() ? operation.substr(8) : value;
+     } else {
+         fprintf(stderr, "warning: unknown build setting operation '%s'\n", operation.c_str());
+         return value;
+--- a/Libraries/pbxsetting/Sources/Level.cpp
++++ b/Libraries/pbxsetting/Sources/Level.cpp
+@@ -27,12 +27,38 @@
+ std::pair<bool, Value> Level::
+ get(std::string const &setting, Condition const &condition) const
+ {
+-    for (auto it = _settings->rbegin(); it != _settings->rend(); ++it) {
+-        if (it->match(setting, condition)) {
+-            return std::make_pair(true, it->value());
++    /*
++     * The last assignment wins, but can refer to the ones before it as $(inherited)
++     * or by its own name.
++     */
++    Value const inherited = Value::String("inherited");
++    Value const self = Value::String(setting);
++    std::vector<Value::Entry> entries;
++    bool found = false;
++    for (Setting const &candidate : *_settings) {
++        if (!candidate.match(setting, condition)) {
++            continue;
+         }
++
++        std::vector<Value::Entry> updated;
++        for (Value::Entry const &entry : candidate.value().entries()) {
++            bool inherits = entry.type() == Value::Entry::Type::Value && (*entry.value() == inherited || *entry.value() == self);
++            if (inherits && found) {
++                updated.insert(updated.end(), entries.begin(), entries.end());
++            } else if (inherits) {
++                updated.push_back(Value::Entry(std::make_shared<Value>(inherited)));
++            } else {
++                updated.push_back(entry);
++            }
++        }
++        entries = updated;
++        found = true;
+     }
+ 
++    if (found) {
++        return std::make_pair(true, Value(entries));
++    }
++
+     return std::make_pair(false, Value::Empty());
+ }
+ 
+--- a/Libraries/xcdriver/Sources/Action.cpp
++++ b/Libraries/xcdriver/Sources/Action.cpp
+@@ -92,6 +92,7 @@
+             action != "test-without-building" &&
+             action != "install-src" &&
+             action != "install" &&
++            action != "installhdrs" &&
+             action != "clean") {
+             fprintf(stderr, "error: unknown build action '%s'\n", action.c_str());
+             return false;
+--- a/Libraries/xcdriver/Sources/BuildAction.cpp
++++ b/Libraries/xcdriver/Sources/BuildAction.cpp
+@@ -113,7 +113,7 @@
+     }
+ 
+     for (std::string const &action : options.actions()) {
+-        if (action != "build") {
++        if (action != "build" && action != "installhdrs") {
+             fprintf(stderr, "warning: non-build action %s not implemented\n", action.c_str());
+         }
+     }
+--- a/Libraries/xcexecution/Sources/NinjaExecutor.cpp
++++ b/Libraries/xcexecution/Sources/NinjaExecutor.cpp
+@@ -251,7 +251,6 @@
+         exec += " " + Escape::Shell(arg);
+     }
+     std::vector<ninja::Value> inputPathValues;
+-    inputPathValues.push_back(ninja::Value::String(configurationHashPath));
+     for (std::string const &inputPath : inputPaths) {
+         inputPathValues.push_back(ninja::Value::String(inputPath));
+     }
+@@ -397,7 +396,7 @@
+     /*
+      * If the Ninja file needs to be generated, generate it.
+      */
+-    if (ShouldGenerateNinja(filesystem, _generate, buildParameters, ninjaPath, configurationHashPath)) {
++    if (ShouldGenerateNinja(filesystem, true, buildParameters, ninjaPath, configurationHashPath)) {
+         fprintf(stderr, "Generating Ninja files...\n");
+ 
+         /*
+@@ -461,7 +460,7 @@
+         /*
+          * Use the Ninja file just generated.
+          */
+-        std::vector<std::string> arguments = { "-f", ninjaPath };
++        std::vector<std::string> arguments = { "-k", "0", "-f", ninjaPath };
+ 
+         /*
+          * Find the path to the Ninja executable to use.
+@@ -562,6 +561,7 @@
+      * Go over each target and write out Ninja targets for the start and end of each.
+      * Don't bother topologically sorting the targets now, since Ninja will do that for us.
+      */
++    std::unordered_set<std::string> phonyInputs;
+     for (pbxproj::PBX::Target::shared_ptr const &target : targetGraph.nodes()) {
+ 
+         /*
+@@ -654,7 +654,7 @@
+          */
+         for (pbxbuild::Tool::Invocation const &invocation : phaseInvocations.invocations()) {
+             for (std::string const &phonyInput : invocation.phonyInputs()) {
+-                if (invocationOutputs.find(phonyInput) == invocationOutputs.end()) {
++                if (invocationOutputs.find(phonyInput) == invocationOutputs.end() && phonyInputs.insert(phonyInput).second) {
+                     writer.build({ ninja::Value::String(phonyInput) }, "phony", { });
+                 }
+             }
+@@ -668,7 +668,8 @@
+             maxInvocationPriority = std::max(maxInvocationPriority, invocation.priority());
+         }
+         std::string targetFinish = TargetNinjaFinish(target);
+-        writer.build({ ninja::Value::String(targetFinish) }, "phony", { ninja::Value::String(TargetPhaseNinjaFinish(target, maxInvocationPriority)) });
++        std::string lastStep = invocationOutputs.empty() ? targetWriteAuxiliaryFiles : TargetPhaseNinjaFinish(target, maxInvocationPriority);
++        writer.build({ ninja::Value::String(targetFinish) }, "phony", { ninja::Value::String(lastStep) });
+     }
+ 
+     /*
+--- a/Libraries/xcexecution/Sources/Parameters.cpp
++++ b/Libraries/xcexecution/Sources/Parameters.cpp
+@@ -176,7 +176,7 @@
+ {
+     std::vector<std::string> actions = (!_actions.empty() ? _actions : std::vector<std::string>({ "build" }));
+     std::string action = actions.front(); // TODO(grp): Support multiple actions and skipUnavailableOptions.
+-    if (action != "build") {
++    if (action != "build" && action != "installhdrs") {
+         fprintf(stderr, "error: action '%s' is not implemented\n", action.c_str());
+         return ext::nullopt;
+     }
+--- a/Specifications/Linker/com.apple.pbx.linkers.ld.xcspec
++++ b/Specifications/Linker/com.apple.pbx.linkers.ld.xcspec
+@@ -160,6 +160,20 @@
+             DefaultValue = "";
+             Condition = "$(MACH_O_TYPE) == 'mh_dylib'";
+             CommandLineFlag = "-install_name";
++        },
++        {
++            Name = "DYLIB_COMPATIBILITY_VERSION";
++            Type = String;
++            DefaultValue = "";
++            Condition = "$(MACH_O_TYPE) == 'mh_dylib'";
++            CommandLineFlag = "-compatibility_version";
++        },
++        {
++            Name = "DYLIB_CURRENT_VERSION";
++            Type = String;
++            DefaultValue = "";
++            Condition = "$(MACH_O_TYPE) == 'mh_dylib'";
++            CommandLineFlag = "-current_version";
+         },
+         {
+             Name = "LD_RUNPATH_SEARCH_PATHS";

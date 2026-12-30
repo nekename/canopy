@@ -1,0 +1,12 @@
+#!/usr/bin/python3
+"""`dtrace -h -s probes.d -o header.h`, with every probe disabled."""
+import re
+import sys
+
+args = sys.argv[1:]
+source = open(args[args.index("-s") + 1]).read()
+provider = re.search(r"provider\s+(\w+)", source)[1].upper()
+with open(args[args.index("-o") + 1], "w") as header:
+    for name in re.findall(r"probe\s+(\w+)", source):
+        macro = f"{provider}_{name.replace('__', '_').upper()}"
+        header.write(f"#define {macro}(...)\n#define {macro}_ENABLED() 0\n")

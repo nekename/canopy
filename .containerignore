@@ -1,9 +1,11 @@
 *
 !container
 !patches/iig-tools
+!patches/xcbuild
 !upstream/apple-libdispatch
 !upstream/bootstrap_cmds
 !upstream/cctools-port
 !upstream/iig-tools
 !upstream/kc-tools
+!upstream/xcbuild
 **/.git

@@ -5,8 +5,10 @@ set -euo pipefail
 prefix=/opt/toolchain
 export CC=clang CXX=clang++
 
-for patch in /src/patches/iig-tools/*.patch; do
-    patch -d /src/iig-tools -p1 < "$patch"
+for project in iig-tools xcbuild; do
+    for patch in /src/patches/$project/*.patch; do
+        patch -d /src/$project -p1 < "$patch"
+    done
 done
 
 for project in apple-libdispatch iig-tools kc-tools; do
@@ -32,3 +34,15 @@ flex -o lexxer.yy.c lexxer.l
     error.c global.c header.c mig.c routine.c server.c statement.c string.c type.c user.c \
     utils.c y.tab.c lexxer.yy.c -o $prefix/bin/migcom
 install -m 755 mig.sh $prefix/bin/mig
+
+# xcbuild, which builds Apple's Xcode projects. The image adds the rest of its developer directory.
+CC=gcc CXX=g++ cmake -G Ninja -S /src/xcbuild -B /tmp/xcbuild -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.10 -DCMAKE_CXX_FLAGS="-include cstdint -include cstdlib"
+DESTDIR=/tmp/xcbuild-install ninja -C /tmp/xcbuild install
+xcode=/opt/xcode
+mkdir -p $xcode/Library $xcode/Toolchains/XcodeDefault.xctoolchain/usr \
+    $xcode/Platforms/MacOSX.platform/Developer/SDKs
+cp -r /tmp/xcbuild-install/usr/local/usr $xcode/
+cp -r /tmp/xcbuild-install/usr/local/Library/Xcode $xcode/Library/
+ln -s $prefix/bin $xcode/Toolchains/XcodeDefault.xctoolchain/usr/bin
+ln -s /build/obj/libsystem/sdk $xcode/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
