@@ -1,0 +1,20 @@
+Allow 28 PCI devices for all drivers together instead of 8, by giving each fewer interrupt numbers. Drivers find one
+processor, for which they need two or three.
+---
+--- a/pd/pd_pci.c
++++ b/pd/pd_pci.c
+@@ -10,11 +10,11 @@
+ #include "pd_fbsd_os.h"
+ #include "pd_haiku_kernel.h"
+ 
+-#define PD_PCI_SLOTS		8
+-// each device owns sixteen haiku vectors, the first is its legacy line and
++#define PD_PCI_SLOTS		28
++// each device owns eight haiku vectors, the first is its legacy line and
+ // the rest are msi vectors, so vector numbers fit haiku's uchar line field
+ #define PD_VECTOR_BASE		32
+-#define PD_VECTORS_PER_DEV	16
++#define PD_VECTORS_PER_DEV	8
+ 
+ struct pd_pci_dev {
+ 	void		*dev;
