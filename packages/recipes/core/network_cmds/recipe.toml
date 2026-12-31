@@ -1,0 +1,25 @@
+[package]
+description = "Apple's tools for network interfaces and routes"
+version = "741.100.2"
+
+[source]
+path = "/build/src/network_cmds"
+
+# The tools are built without IPsec, as its library is not there. netstat needs none. The two models are for
+# simulating networks, and newer than the kernel, which refuses them.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}"/{sbin,usr/sbin}
+s="${COOKBOOK_SOURCE}"
+flags=(-w -Wno-error=int-conversion -Os -include sys/types.h -DPRIVATE=1 -DINET6 -DUSE_RFC2292BIS=1 -D__APPLE_USE_RFC_3542=1
+    -DIF_NETEM_MODEL_IOD=2 -DIF_NETEM_MODEL_FPD=3 -I"$s/network_cmds_lib" -idirafter "${SDKROOT}/usr/local/include"
+    -isystem "${SDKROOT}/System/Library/Frameworks/System.framework/PrivateHeaders")
+build() { # <directory> <tool> <options...>
+    ${CC} "${flags[@]}" "${@:3}" "$s/$2.tproj"/*.c "$s"/network_cmds_lib/{gmt2local,network_cmds_lib}.c \
+        -o "${COOKBOOK_STAGE}/$1/$2"
+}
+for tool in ifconfig ping ping6 route; do build sbin $tool; done
+for tool in arp ndp; do build usr/sbin $tool; done
+build usr/sbin netstat -DIPSEC=1
+"""

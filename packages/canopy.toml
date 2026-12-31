@@ -17,6 +17,7 @@ libiconv = {}
 libsystem = {}
 locales = {}
 msdosfs = {}
+network_cmds = {}
 pkgutils = {}
 sed = {}
 tzdata = {}
