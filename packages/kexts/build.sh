@@ -40,3 +40,5 @@ for kext in amfi AppleAPIC AppleI386PCI corecrypto IOACPIFamily IOPCIFamily PDAC
     rm -rf /build/kernel/System/Library/Extensions/$kext.kext
     mv /build/kexts/System/Library/Extensions/$kext.kext /build/kernel/System/Library/Extensions/
 done
+# The extensions keep the times at which they were linked, so this is what tells the cookbook to package them again.
+touch /build/kernel
