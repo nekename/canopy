@@ -1,0 +1,14 @@
+[package]
+description = "Driver for the display as the firmware set it up, for graphics cards without their own"
+version = "0.1"
+dependencies = ["kernel", "kext-drm"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/FirmwareDisplay.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/FirmwareDisplay.kext"
+"""

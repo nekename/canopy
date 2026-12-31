@@ -60,6 +60,6 @@ add_subdirectory(msdosfs)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
 foreach(kext PDFreeBSDKPI.kext PDLinuxKPI.kext PDDRM.kext PDDRMi915.kext PDDRMamdgpu.kext PDDRMradeon.kext
-    PDDRMnouveau.kext VirtIOGPU.kext FreeBSDNetwork.kext FreeBSDStorage.kext)
+    PDDRMnouveau.kext FirmwareDisplay.kext VirtIOGPU.kext FreeBSDNetwork.kext FreeBSDStorage.kext)
     target_include_directories(${kext} BEFORE PRIVATE /build/sdk/usr/include)
 endforeach()

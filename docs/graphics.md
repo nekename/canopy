@@ -14,18 +14,19 @@ The drivers are Linux's, from release 6.14, on LinuxKPI, FreeBSD's implementatio
 | PDDRMradeon | AMD and ATI, from the Radeon 7000 to GCN 1 | drm-kmod |
 | PDDRMnouveau | NVIDIA | [Linux](https://github.com/torvalds/linux) |
 | VirtIOGPU | Virtual machines with virtio | Linux |
+| FirmwareDisplay | Cards that no other driver supports. Keeps the mode that the firmware set, without acceleration | Canopy |
 
 `upstream/drm-kmod`, `upstream/linux` and `upstream/umr` only record which commits to use. `packages/kexts/drm.sh` fetches the parts that are needed, removes files that are under the GPL or have no clear licence, applies PureDarwin's patches, and generates the lists of registers.
 
-All drivers are offered each card, and the tables in Linux's drivers decide. amdgpu comes before radeon. When a driver starts, it sets the best mode of each display, and `Graphics/PDDRMFramebuffer.cpp` moves the kernel's console to the first one. The console returns when a graphical program ends.
+All drivers are offered each card, and the tables in Linux's drivers decide. Those for the hardware come first, amdgpu before radeon, and FirmwareDisplay last. When a driver starts, it sets the best mode of each display, and `Graphics/PDDRMFramebuffer.cpp` moves the kernel's console to the first one. The console returns when a graphical program ends.
 
-`Graphics/virtio` connects Linux's virtio driver to FreeBSD's virtio bus. Linux's own virtio and helpers for buffers in ordinary memory are under the GPL, so `Graphics/virtio/linux` and `Graphics/shmem` replace what the driver uses of them.
+`Graphics/virtio` connects Linux's virtio driver to FreeBSD's virtio bus. Linux's own virtio and helpers for buffers in ordinary memory are under the GPL, so `Graphics/virtio/linux` and `Graphics/shmem` replace what the driver uses of them. FirmwareDisplay shares the latter.
 
 ## Boot arguments
 
 | Argument | Effect |
 | --- | --- |
-| `pdnouveau=2` | Also use nouveau with RTX cards (Turing and newer), one of which crashed for PureDarwin. |
+| `pdnouveau=2` | Also use nouveau with RTX cards (Turing and newer), one of which crashed for PureDarwin. They use FirmwareDisplay otherwise |
 | `pdnouveau=0`, `pdamdgpu=0`, `pdradeon=0` | Leave the driver out |
 | `pdfb_mode=19201080` | Use this mode for the console |
 | `fbsdkpi_debug=1`, `drm_debug=<mask>` | Log more |
@@ -43,9 +44,9 @@ The drivers are under the MIT licence, apart from LinuxKPI and FreeBSD's parts, 
 
 ## Limitations
 
-- Only VirtIOGPU has been tested with a display. Radeon finds QEMU's emulated Radeon 7000, loads its firmware and reads the monitor's data, then stops because the emulation has no command processor. i915, amdgpu and nouveau have only been built.
-- Intel graphics before Sandy Bridge lack the code to manage their memory, and those after Arrow Lake and the Arc B series need Linux's newer xe driver, which FreeBSD has not ported.
+- Only VirtIOGPU and FirmwareDisplay have been tested with a display. Radeon finds QEMU's emulated Radeon 7000, loads its firmware and reads the monitor's data, then stops because the emulation has no command processor. i915, amdgpu and nouveau have only been built.
+- Intel graphics before Sandy Bridge lack the code to manage their memory, and those after Arrow Lake and the Arc B series need Linux's newer xe driver, which FreeBSD has not ported. They use FirmwareDisplay.
 - Displays that are connected through DSI, as in some tablets, do not work.
 - VirtIOGPU cannot let programs map the host's memory, which Vulkan needs, and limits the commands that a program sends at once to about 1 MB.
-- With VirtIOGPU, a panic is not visible on the display, as the console has to be copied there.
+- With VirtIOGPU and FirmwareDisplay, a panic is not visible on the display, as the console has to be copied there.
 - `serial=3` in the boot arguments sends the console to the serial port only.
