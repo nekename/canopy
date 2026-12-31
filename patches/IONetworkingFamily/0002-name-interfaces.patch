@@ -1,0 +1,23 @@
+Name interfaces and connect them to the network stack as soon as they appear. On macOS, configd asks for this.
+---
+--- a/IONetworkStack.cpp
++++ b/IONetworkStack.cpp
+@@ -457,6 +457,9 @@
+             // Initialize private interface state
+             NIF_VAR(netif) = kInterfaceStatePublished;
+             ok = true;
++
++            // Have it named on the thread below.
++            thread_call_enter(_asyncThread);
+         }
+         else
+         {
+@@ -512,6 +515,8 @@
+     IONetworkInterface * a_netif;
+     uint32_t             varBits;
+ 
++    registerAllNetworkInterfaces();
++
+     while (1)
+     {
+         d_netif = a_netif = 0;

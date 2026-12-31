@@ -4,7 +4,7 @@ GRUB loads the kernel collection from the EFI system partition with its `xnu_ker
 
 The kernel's boot arguments follow its name in `grub.cfg`. Variables there that start with `XNU.DeviceTree.` add to the device tree that GRUB gives the kernel; `%` escapes a byte. Canopy sets the UUID that the kernel waits for before mounting the root filesystem, the size of the NVRAM, and the UUID of the machine.
 
-The menu also has the previous kernel, if an [update](packages.md#kernel) has kept one. It starts by itself if the current one cannot be loaded, but not if that one fails later. `canopy_kernel` and `canopy_esp` in the boot arguments tell the running system which kernel this is and the UUID of the partition it came from.
+The menu also has the previous kernel, if an [update](packages.md#kernel) has kept one. It starts by itself if the current one cannot be loaded, but not if that one fails later. `if_attach_nx=0` turns off Skywalk, XNU's newer network layer, which nothing uses and with which received packets are not counted. `canopy_kernel` and `canopy_esp` in the boot arguments tell the running system which kernel this is and the UUID of the partition it came from.
 
 GRUB's support for XNU dates from before kernel collections. `patches/grub/0001-boot-current-xnu.patch` brings it up to date; the patch lists its changes.
 

@@ -1,0 +1,52 @@
+Give received frames that span several buffers a copy of their own, as several queues shared one, and count packets sent.
+---
+--- a/xnu/PDFBSDEthernet.cpp
++++ b/xnu/PDFBSDEthernet.cpp
+@@ -156,6 +156,8 @@
+ 		IOLog(PDFBSD_STR(PDFBSD_CLASS) ": attachInterface failed\n");
+ 		return false;
+ 	}
++	IONetworkData *stats = fInterface->getParameter(kIONetworkStatsKey);
++	fStats = stats != NULL ? (IONetworkStats *)stats->getBuffer() : NULL;
+ 	registerService();
+ 
+ 	// fbsdkpi_detach_test=<seconds> terminates the controller once to test
+@@ -324,6 +326,8 @@
+ 	IOLockLock(sTxLock);
+ 	mbuf_copydata(m, 0, len, fTxBuffer);
+ 	int error = pd_fbsd_transmit(fIfp, fTxBuffer, len);
++	if (fStats != NULL)
++		(error == 0 ? fStats->outputPackets : fStats->outputErrors)++;
+ 	IOLockUnlock(sTxLock);
+ 	freePacket(m);
+ 	return error == 0 ? kIOReturnOutputSuccess : kIOReturnOutputDropped;
+@@ -404,8 +408,13 @@
+ void
+ PDFBSD_CLASS::inputChain(void *chain)
+ {
+-	int len = pd_fbsd_mbuf_copydata(chain, fRxBuffer, sizeof(fRxBuffer));
+-	inputFrame(fRxBuffer, len);
++	// a card's receive queues run at the same time, so each frame needs a buffer of its own
++	const size_t size = 16384;
++	void *buffer = IOMalloc(size);
++	if (buffer == NULL)
++		return;
++	inputFrame(buffer, pd_fbsd_mbuf_copydata(chain, buffer, size));
++	IOFree(buffer, size);
+ }
+ 
+ // link changes arrive inside the driver's own locks, so the media query that
+--- a/xnu/PDFBSDEthernet.h
++++ b/xnu/PDFBSDEthernet.h
+@@ -79,10 +79,10 @@
+ 	IOEthernetInterface	*fInterface;
+ 	void				*fIfp;
+ 	bool				fEnabled;
++	IONetworkStats		*fStats;
+ 	thread_call_t		fLinkCall;
+ 	thread_call_t		fDetachCall;
+ 	uint8_t				fTxBuffer[16384];
+-	uint8_t				fRxBuffer[16384];
+ #ifdef PDFBSD_WLAN
+ 	// filled when SCAN_RESULT asks for index 0, later indexes read from it
+ 	struct pd_wlan_bss	fScanCache[64];

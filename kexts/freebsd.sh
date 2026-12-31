@@ -16,7 +16,8 @@ git init -q $src
 git -C $src remote add origin "$url"
 git -C $src sparse-checkout set sys/cam \
     sys/dev/{aac,aacraid,ahci,ciss,hid,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,usb,virtio,vmware/pvscsi} \
-    sys/geom sys/kern sys/libkern sys/sys sys/tools
+    sys/dev/{ae,age,alc,ale,aq,bce,bfe,bge,dc,e1000,et,fxp,igc,ixgbe,ixl,jme,le,mii,msk,nfe,nge,re,rge,rl,sge,sis,sk,ste,stge,vge,virtio,vmware/vmxnet3,vr,xl} \
+    sys/geom sys/kern sys/libkern sys/net sys/sys sys/tools
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
 for patch in $root/patches/freebsd/sys/*.patch; do
@@ -30,6 +31,7 @@ for interface in $src/sys/dev/{mmc/{mmcbr_if,mmcbus_if},mvs/mvs_if,sdhci/sdhci_i
     sed -i -E 's/^\t0, \{ &(.*)_desc,/\tID_\1, { \&\1_desc,/' "${interface%.m}.c"
     sed -nE 's/^extern struct kobjop_desc (.*)_desc;/ID_\1,/p' "${interface%.m}.h" >> $src/method_ids.h
 done
-# The names and numbers of USB devices
+# The names and numbers of network transceivers and USB devices
+(cd $src/sys/dev/mii && awk -f $src/sys/tools/miidevs2h.awk miidevs)
 (cd $src/sys/dev/usb && awk -f $src/sys/tools/usbdevs2h.awk usbdevs -h && awk -f $src/sys/tools/usbdevs2h.awk usbdevs -d)
 echo "$version" > $src/version

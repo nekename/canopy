@@ -1,4 +1,4 @@
-// The parts of FreeBSD's kernel, other than disks, that storage drivers need and the compatibility layer
+// The parts of FreeBSD's kernel, other than disks, that storage drivers and virtio need and the compatibility layer
 // leaves out.
 #include <sys/param.h>
 #include <sys/kthread.h>
@@ -242,12 +242,6 @@ const void *zero_region = zeros;
 // Drivers give this as the address of data that has none.
 static char unmapped[1];
 char *unmapped_buf = unmapped;
-
-void
-getnanotime(struct timespec *ts)
-{
-	storage_time(&ts->tv_sec, &ts->tv_nsec);
-}
 
 // Drivers write out what their controllers have cached.
 void

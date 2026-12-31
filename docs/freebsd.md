@@ -4,6 +4,8 @@ FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only r
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
+## Storage
+
 `kexts/FreeBSDStorage` adds what storage drivers need beyond that:
 
 - `compat/` fills in definitions that the layer lacks, and corrects its error numbers, which are Haiku's. FreeBSD's own headers are searched last.
@@ -18,9 +20,36 @@ SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which fi
 
 USB comes with FreeBSD's whole USB stack, but only with its driver for disks. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
 
+## Network
+
+`kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDStorage, whose disks use it too.
+
+| Drivers | Hardware | State |
+| --- | --- | --- |
+| em, igb | Intel, up to 1 Gb/s | Work with QEMU's e1000 (82540EM), e1000e (82574L) and igb (82576) |
+| fxp | Intel, 100 Mb/s | Works with QEMU's i82557b. Its i82559c and i82801 lack features of the hardware that the driver uses |
+| re | Realtek, up to 2.5 Gb/s | Works with QEMU's rtl8139 |
+| vmx, vtnet, le | VMware, virtio and AMD PCnet, as in virtual machines | Work |
+| dc | DEC Tulip and similar | Sends but does not receive with QEMU's tulip, for unknown reasons |
+| igc, ix, ixl, igbv | Intel, 2.5 Gb/s, 10 Gb/s, up to 40 Gb/s, and virtual functions | Only built |
+| rge | Realtek, 2.5 to 10 Gb/s | Only built |
+| atlantic | Aquantia and Marvell, up to 10 Gb/s | Only built |
+| bge, bce, bfe | Broadcom | Only built |
+| msk, sk | Marvell Yukon and SysKonnect | Only built |
+| ae, age, alc, ale | Atheros and Attansic | Only built |
+| et, jme, nfe, nge, rl, sge, sis, ste, stge, vge, vr, xl | Agere, JMicron, NVIDIA, National Semiconductor, Realtek, SiS, Sundance, VIA, 3Com | Only built |
+
+Tested in QEMU with four CPUs, by sending and receiving 128 MB each over four TCP connections at once, and with three cards in one machine.
+
+- Every packet is copied in each direction, and the kernel does checksums and segmentation itself.
+- Packets are limited to 1500 bytes, without jumbo frames.
+- Only one port of a card with two msk or sk ports is available.
+- Virtual functions cannot be created.
+- FreeBSD's drivers for server cards that need its Linux layer or firmware files, such as bnxt, ice and mlx5, are left out, and so are USB adapters.
+
 ## What has been tested
 
-All in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. The drivers for ahci, nvme, virtio, pvscsi, mpt, sym, xhci, ehci and uhci were tested with four CPUs, the others with one. For CD drives this includes ejecting and inserting discs, and for USB disks plugging them in and unplugging them, also while in use. CD drives, SD cards, ohci, mfi and plugging in USB disks have not been tested again since the drivers were updated from FreeBSD 14.3.
+Storage was tested in QEMU, by writing a pattern, reading it back and comparing it with the image on the host. The drivers for ahci, nvme, virtio, pvscsi, mpt, sym, xhci, ehci and uhci were tested with four CPUs, the others with one. For CD drives this includes ejecting and inserting discs, and for USB disks plugging them in and unplugging them, also while in use. CD drives, SD cards, ohci, mfi and plugging in USB disks have not been tested again since the drivers were updated from FreeBSD 14.3.
 
 | Drivers | State |
 | --- | --- |

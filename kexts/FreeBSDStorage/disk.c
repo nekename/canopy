@@ -411,3 +411,9 @@ bus_dmamap_load_bio(bus_dma_tag_t tag, bus_dmamap_t map, struct bio *bio,
 
 	return (bus_dmamap_load_mem(tag, map, &mem, callback, arg, flags));
 }
+
+void
+getnanotime(struct timespec *ts)
+{
+	storage_time(&ts->tv_sec, &ts->tv_nsec);
+}

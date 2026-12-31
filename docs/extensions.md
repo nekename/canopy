@@ -16,6 +16,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | IOStorageFamily | Disks and partitions | Apple |
 | IONetworkingFamily | Network interfaces, which PDFreeBSDKPI links against | Apple |
 | PDFreeBSDKPI | [FreeBSD's kernel interfaces](freebsd.md) for its drivers | [Haiku](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network), ported by PureDarwin |
+| FreeBSDNetwork | [Wired network cards](freebsd.md#network), including virtual ones | FreeBSD, unmodified |
 | FreeBSDStorage | [Storage controllers](freebsd.md): NVMe, SATA, SCSI, SAS, RAID, SD, USB and virtio, with their CD drives | [FreeBSD](https://github.com/freebsd/freebsd-src), with a small patch |
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 | msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |
@@ -31,5 +32,5 @@ They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.
 | AppleAPIC | Connection to the CPU's interrupt controller, which Apple's closed platform driver makes on macOS, and locking around register access (both from PureDarwin) |
 | IOPCIFamily | Three return statements that stock clang rejects, and the sizes of device memory that firmware has already placed (from PureDarwin) |
 | AppleI386PCI | A port to 64 bits and the current IOPCIFamily, including message-signalled interrupts, which IOPCIFamily leaves to Apple's closed ACPI driver, and a lock shared with PDACPIPlatform (from PureDarwin) |
-| IONetworkingFamily | Error numbers for packets that could not be sent (from PureDarwin) |
-| PDFreeBSDKPI | The size of device registers, which it reported as zero, drivers that provide a bus, such as a disk controller with ports, interrupts that have both a filter and a handler or share a line, copies of DMA tags, the order in which drivers are preferred, 28 instead of 8 PCI devices, private data for drivers while they are probed, and message-signalled interrupts of the kind that the driver asks for |
+| IONetworkingFamily | Error numbers for packets that could not be sent (from PureDarwin), and names for interfaces (`en0`, `en1`), which configd gives them on macOS. They are numbered in the order in which their drivers start, so with several cards the numbers can change |
+| PDFreeBSDKPI | The size of device registers, which it reported as zero, drivers that provide a bus, such as a disk controller with ports, interrupts that have both a filter and a handler or share a line, copies of DMA tags, the order in which drivers are preferred, 28 instead of 8 PCI devices, private data for drivers while they are probed, message-signalled interrupts of the kind that the driver asks for, and in the Ethernet class, separate buffers for receive queues and a count of packets sent |

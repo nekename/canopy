@@ -50,11 +50,12 @@ add_subdirectory(AppleI386PCI)
 add_subdirectory(IOStorageFamily)
 add_subdirectory(IONetworkingFamily)
 add_subdirectory(FreeBSDKPI)
+add_subdirectory(FreeBSDNetwork)
 add_subdirectory(FreeBSDStorage)
 add_subdirectory(openzfs)
 add_subdirectory(msdosfs)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
-foreach(kext PDFreeBSDKPI.kext FreeBSDStorage.kext)
+foreach(kext PDFreeBSDKPI.kext FreeBSDNetwork.kext FreeBSDStorage.kext)
     target_include_directories(${kext} BEFORE PRIVATE /build/sdk/usr/include)
 endforeach()

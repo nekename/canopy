@@ -11,7 +11,6 @@ typedef unsigned long __uint64_t;
 typedef int __int32_t;
 typedef long __int64_t;
 typedef __PTRDIFF_TYPE__ __ptrdiff_t;
-typedef long long sbintime_t;
 #define __result_use_check __attribute__((__warn_unused_result__))
 #define __diagused __attribute__((__unused__))
 
@@ -88,23 +87,7 @@ unsigned long storage_physical_pages(void);
 #define malloc_domainset(size, type, domain, flags) malloc(size, type, flags)
 #define mallocarray(n, size, type, flags) malloc((size_t)(n) * (size), type, flags)
 
-#define SBT_1S ((sbintime_t)1 << 32)
-#define SBT_1MS (SBT_1S / 1000)
-#define SBT_1US (SBT_1S / 1000000)
-#define SBT_MAX 0x7fffffffffffffffLL
-#define C_PREL(x) 0
-#define sbttoticks(sbt) ((int)max(1, ((sbt) * hz) >> 32))
-static inline sbintime_t
-getsbinuptime(void)
-{
-	bigtime_t now = system_time();
-
-	return ((now / 1000000) << 32) + ((now % 1000000) << 32) / 1000000;
-}
-#define sbinuptime() getsbinuptime()
-#define pause_sbt(wmesg, sbt, pr, flags) pause(wmesg, sbttoticks(sbt))
-#define callout_reset_sbt_on(c, sbt, pr, fn, arg, cpu, flags) callout_reset(c, sbttoticks(sbt), fn, arg)
-#define callout_schedule_sbt(c, sbt, pr, flags) callout_schedule(c, sbttoticks(sbt))
+#include "../../include/freebsd-time.h"
 
 // Tunables are boot arguments.
 int pdos_bootarg_int(const char *name, int def);
@@ -161,7 +144,6 @@ int bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem
 #define ctob(x) ((unsigned long)(x) << PAGE_SHIFT)
 #define microtime(tv) getmicrouptime(tv)
 typedef void callout_func_t(void *);
-#define callout_reset_sbt(c, sbt, pr, fn, arg, flags) callout_reset(c, sbttoticks(sbt), fn, arg)
 #define callout_deactivate(c)
 static inline void
 binuptime(struct bintime *bt)
