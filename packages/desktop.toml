@@ -1,0 +1,10 @@
+# What the desktop image contains beyond canopy.toml.
+include = ["canopy.toml"]
+
+[packages]
+kext-amdgpu = {}
+kext-firmware-display = {}
+kext-i915 = {}
+kext-nouveau = {}
+kext-radeon = {}
+kext-virtio-gpu = {}

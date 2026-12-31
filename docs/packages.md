@@ -5,7 +5,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 | Tool | Part |
 | --- | --- |
 | [cookbook](https://gitlab.redox-os.org/redox-os/redox) (`repo`), with [redoxer](https://gitlab.redox-os.org/redox-os/redoxer) | Builds recipes into signed packages (`.pkgar`) and a repository |
-| [installer](https://gitlab.redox-os.org/redox-os/installer) | Creates the root filesystem from the packages that `packages/canopy.toml` lists |
+| [installer](https://gitlab.redox-os.org/redox-os/installer) | Creates the root filesystem from the packages that `packages/canopy.toml` lists, or `packages/desktop.toml` for the [desktop image](graphics.md) |
 | [pkgutils](https://gitlab.redox-os.org/redox-os/pkgutils) (`pkg`) | Installs, updates and removes packages on Canopy |
 
 `packages/build.sh` builds the tools and then the packages. `make packages` builds all that have changed, `make packages PACKAGES="bash sed"` only some, along with what they need. A package that has changed is built from scratch. The cookbook works in `/build/cookbook`, where `build/logs` has the output of each recipe, and the repository is copied to `out/repo`.

@@ -1,5 +1,7 @@
 # Graphics
 
+Canopy has two images. `make image` builds `out/boot.img`, a system for servers, from the packages in `packages/canopy.toml`. `make image IMAGE=desktop` builds `out/desktop.img`, which adds those in `packages/desktop.toml`. `make run IMAGE=desktop` starts it with 4 GB of memory and four processors, with its display at `vnc://localhost:5900`. The desktop's console is on the display, and the server's is on the serial port.
+
 ## Drivers
 
 The drivers are Linux's, from release 6.14, on LinuxKPI, FreeBSD's implementation of Linux's kernel interfaces. PureDarwin ported both to XNU, on top of [PDFreeBSDKPI](freebsd.md).
@@ -31,6 +33,7 @@ Most cards need firmware from [linux-firmware](https://gitlab.com/kernel-firmwar
 | `pdnouveau=2` | Also use nouveau with RTX cards (Turing and newer), one of which crashed for PureDarwin. They use FirmwareDisplay otherwise |
 | `pdnouveau=0`, `pdamdgpu=0`, `pdradeon=0` | Leave the driver out |
 | `pdfb_mode=19201080` | Use this mode for the console |
+| `serial=3` | Send the console to the serial port only |
 | `fbsdkpi_debug=1`, `drm_debug=<mask>` | Log more |
 
 ## Patches
@@ -51,4 +54,3 @@ The drivers are under the MIT licence, apart from LinuxKPI and FreeBSD's parts, 
 - Displays that are connected through DSI, as in some tablets, do not work.
 - VirtIOGPU cannot let programs map the host's memory, which Vulkan needs, and limits the commands that a program sends at once to about 1 MB.
 - With VirtIOGPU and FirmwareDisplay, a panic is not visible on the display, as the console has to be copied there.
-- `serial=3` in the boot arguments sends the console to the serial port only.
