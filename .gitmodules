@@ -320,3 +320,59 @@
 	url = https://gitlab.com/kernel-firmware/linux-firmware.git
 	update = none
 	shallow = true
+[submodule "upstream/wayland"]
+	path = upstream/wayland
+	url = https://gitlab.freedesktop.org/wayland/wayland
+	shallow = true
+[submodule "upstream/wayland-protocols"]
+	path = upstream/wayland-protocols
+	url = https://gitlab.freedesktop.org/wayland/wayland-protocols
+	shallow = true
+[submodule "upstream/epoll-shim"]
+	path = upstream/epoll-shim
+	url = https://github.com/jiixyj/epoll-shim
+	shallow = true
+[submodule "upstream/libudev-devd"]
+	path = upstream/libudev-devd
+	url = https://github.com/wulf7/libudev-devd
+	shallow = true
+[submodule "upstream/libffi"]
+	path = upstream/libffi
+	url = https://github.com/libffi/libffi
+	shallow = true
+[submodule "upstream/libevdev"]
+	path = upstream/libevdev
+	url = https://gitlab.freedesktop.org/libevdev/libevdev
+	shallow = true
+[submodule "upstream/libinput"]
+	path = upstream/libinput
+	url = https://gitlab.freedesktop.org/libinput/libinput
+	shallow = true
+[submodule "upstream/libxkbcommon"]
+	path = upstream/libxkbcommon
+	url = https://github.com/xkbcommon/libxkbcommon
+	shallow = true
+[submodule "upstream/xkeyboard-config"]
+	path = upstream/xkeyboard-config
+	url = https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config
+	shallow = true
+[submodule "upstream/seatd"]
+	path = upstream/seatd
+	url = https://git.sr.ht/~kennylevinsen/seatd
+	shallow = true
+[submodule "upstream/dbus"]
+	path = upstream/dbus
+	url = https://gitlab.freedesktop.org/dbus/dbus
+	shallow = true
+[submodule "upstream/pixman"]
+	path = upstream/pixman
+	url = https://gitlab.freedesktop.org/pixman/pixman
+	shallow = true
+[submodule "upstream/libexpat"]
+	path = upstream/libexpat
+	url = https://github.com/libexpat/libexpat
+	shallow = true
+[submodule "upstream/libdisplay-info"]
+	path = upstream/libdisplay-info
+	url = https://gitlab.freedesktop.org/emersion/libdisplay-info
+	shallow = true
