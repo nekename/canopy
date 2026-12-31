@@ -1,0 +1,208 @@
+Build for Darwin, which has no virtual terminals, no flags for new sockets and a separate option for the process at the
+other end of one
+---
+--- a/common/connection.c
++++ b/common/connection.c
+@@ -207,6 +207,13 @@
+ 	if (decode_cmsg(&connection->fds_in, &msg) != 0) {
+ 		return -1;
+ 	}
++#ifdef __APPLE__
++	for (uint32_t i = connection->fds_in.tail; i != connection->fds_in.head; i += sizeof(int)) {
++		int fd;
++		memcpy(&fd, &connection->fds_in.data[i % CONNECTION_BUFFER_SIZE], sizeof fd);
++		fcntl(fd, F_SETFD, FD_CLOEXEC);
++	}
++#endif
+ 	connection->in.head += len;
+ 
+ 	return connection_buffer_size(&connection->in);
+--- /dev/null
++++ b/common/darwin.h
+@@ -0,0 +1,42 @@
++#ifndef _SEATD_DARWIN_H
++#define _SEATD_DARWIN_H
++
++// Darwin has no flags that make sockets close on exec or nonblocking
++#include <fcntl.h>
++#include <sys/socket.h>
++
++#define SOCK_CLOEXEC	 0x10000000
++#define SOCK_NONBLOCK	 0x20000000
++#define MSG_CMSG_CLOEXEC 0
++
++// Only the tests use this one
++#define SIGRTMIN SIGUSR1
++
++static inline int darwin_socket_flags(int fd, int type) {
++	if (fd != -1 && (type & SOCK_CLOEXEC)) {
++		fcntl(fd, F_SETFD, FD_CLOEXEC);
++	}
++	if (fd != -1 && (type & SOCK_NONBLOCK)) {
++		fcntl(fd, F_SETFL, O_NONBLOCK);
++	}
++	return fd;
++}
++
++static inline int darwin_socket(int domain, int type, int protocol) {
++	return darwin_socket_flags(
++		socket(domain, type & ~(SOCK_CLOEXEC | SOCK_NONBLOCK), protocol), type);
++}
++
++static inline int darwin_socketpair(int domain, int type, int protocol, int fds[2]) {
++	if (socketpair(domain, type & ~(SOCK_CLOEXEC | SOCK_NONBLOCK), protocol, fds) == -1) {
++		return -1;
++	}
++	darwin_socket_flags(fds[0], type);
++	darwin_socket_flags(fds[1], type);
++	return 0;
++}
++
++#define socket	   darwin_socket
++#define socketpair darwin_socketpair
++
++#endif
+--- a/common/drm.c
++++ b/common/drm.c
+@@ -21,7 +21,7 @@
+ 	return ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);
+ }
+ 
+-#if defined(__linux__) || defined(__NetBSD__)
++#if defined(__linux__) || defined(__NetBSD__) || defined(__APPLE__)
+ int path_is_drm(const char *path) {
+ 	if (STR_HAS_PREFIX("/dev/dri/", path))
+ 		return 1;
+--- a/common/evdev.c
++++ b/common/evdev.c
+@@ -9,13 +9,15 @@
+ #include <sys/sysmacros.h>
+ #elif defined(__FreeBSD__)
+ #include <dev/evdev/input.h>
++#elif defined(__APPLE__)
++#include <linux/input.h>
+ #endif
+ 
+ #include "evdev.h"
+ 
+ #define STRLEN(s) ((sizeof(s) / sizeof(s[0])) - 1)
+ 
+-#if defined(__linux__) || defined(__FreeBSD__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
+ int path_is_evdev(const char *path) {
+ 	static const char prefix[] = "/dev/input/event";
+ 	static const size_t prefixlen = STRLEN(prefix);
+--- /dev/null
++++ b/common/terminal-darwin.c
+@@ -0,0 +1,54 @@
++// Darwin has no virtual terminals, so seats cannot be bound to them.
++#include <errno.h>
++#include <stdbool.h>
++
++#include "terminal.h"
++
++static int unsupported(void) {
++	errno = ENOTSUP;
++	return -1;
++}
++
++int terminal_open(int vt) {
++	(void)vt;
++	return unsupported();
++}
++
++int terminal_current_vt(int fd) {
++	(void)fd;
++	return unsupported();
++}
++
++int terminal_set_process_switching(int fd, bool enable) {
++	(void)fd;
++	(void)enable;
++	return unsupported();
++}
++
++int terminal_switch_vt(int fd, int vt) {
++	(void)fd;
++	(void)vt;
++	return unsupported();
++}
++
++int terminal_ack_release(int fd) {
++	(void)fd;
++	return unsupported();
++}
++
++int terminal_ack_acquire(int fd) {
++	(void)fd;
++	return unsupported();
++}
++
++int terminal_set_keyboard(int fd, bool enable) {
++	(void)fd;
++	(void)enable;
++	return unsupported();
++}
++
++int terminal_set_graphics(int fd, bool enable) {
++	(void)fd;
++	(void)enable;
++	return unsupported();
++}
+--- a/meson.build
++++ b/meson.build
+@@ -38,6 +38,13 @@
+ 	language: 'c',
+ )
+ 
++if target_machine.system() == 'darwin'
++	add_project_arguments(
++		'-D_DARWIN_C_SOURCE', '-include', meson.current_source_dir() / 'common/darwin.h',
++		language: 'c',
++	)
++endif
++
+ add_project_arguments(cc.get_supported_arguments(
+ 	[
+ 		'-Wundef',
+@@ -110,7 +117,7 @@
+ server_files = [
+ 	'common/log.c',
+ 	'common/linked_list.c',
+-	'common/terminal.c',
++	target_machine.system() == 'darwin' ? 'common/terminal-darwin.c' : 'common/terminal.c',
+ 	'common/connection.c',
+ 	'common/evdev.c',
+ 	'common/hidraw.c',
+--- a/seatd/client.c
++++ b/seatd/client.c
+@@ -9,7 +9,7 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+-#if defined(__FreeBSD__)
++#if defined(__FreeBSD__) || defined(__APPLE__)
+ #include <sys/ucred.h>
+ #include <sys/un.h>
+ #endif
+@@ -55,7 +55,7 @@
+ 	*uid = cred.unp_euid;
+ 	*gid = cred.unp_egid;
+ 	return 0;
+-#elif defined(__FreeBSD__)
++#elif defined(__FreeBSD__) || defined(__APPLE__)
+ 	struct xucred cred;
+ 	socklen_t len = sizeof cred;
+ 	if (getsockopt(fd, 0, LOCAL_PEERCRED, &cred, &len) == -1) {
+@@ -63,6 +63,11 @@
+ 	}
+ #if __FreeBSD_version >= 1300030 || (__FreeBSD_version >= 1202506 && __FreeBSD_version < 1300000)
+ 	*pid = cred.cr_pid;
++#elif defined(__APPLE__)
++	len = sizeof *pid;
++	if (getsockopt(fd, 0, LOCAL_PEERPID, pid, &len) == -1) {
++		return -1;
++	}
+ #else
+ 	*pid = -1;
+ #endif

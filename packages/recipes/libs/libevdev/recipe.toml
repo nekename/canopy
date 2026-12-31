@@ -1,0 +1,18 @@
+[package]
+description = "Library to read input devices"
+version = "1.14.0"
+
+[source]
+path = "/build/src/libevdev"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=disabled -Dtools=disabled -Ddocumentation=disabled
+cp -rL "${COOKBOOK_SOURCE}/include/linux/freebsd" "${COOKBOOK_STAGE}/usr/include/linux"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

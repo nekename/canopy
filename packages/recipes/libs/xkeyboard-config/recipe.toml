@@ -1,0 +1,16 @@
+[package]
+description = "Layouts of keyboards"
+version = "2.49"
+
+[source]
+path = "/build/src/xkeyboard-config"
+
+[build]
+template = "custom"
+script = """
+cookbook_meson -Dnls=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/share/pkgconfig/**"]

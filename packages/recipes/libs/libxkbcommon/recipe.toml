@@ -1,0 +1,18 @@
+[package]
+description = "Library that turns keys into text according to the layout of the keyboard"
+version = "1.13.3"
+dependencies = ["xkeyboard-config"]
+
+[source]
+path = "/build/src/libxkbcommon"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -Denable-x11=false -Denable-xkbregistry=false -Denable-wayland=false -Dxkb-config-root=/usr/share/X11/xkb
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

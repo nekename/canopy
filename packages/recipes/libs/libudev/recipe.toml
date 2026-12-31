@@ -1,0 +1,18 @@
+[package]
+description = "Library to find input devices and graphics cards"
+version = "0.7.0"
+
+[source]
+path = "/build/src/libudev-devd"
+
+[build]
+template = "custom"
+dependencies = ["libevdev.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dwerror=false -Dc_std=gnu11
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

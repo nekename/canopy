@@ -1,0 +1,19 @@
+Define struct itimerspec, which Darwin's <time.h> lacks. The library itself has its own definition.
+---
+--- a/include/sys/timerfd.h
++++ b/include/sys/timerfd.h
+@@ -14,7 +14,14 @@
+ #define TFD_TIMER_ABSTIME 1
+ #define TFD_TIMER_CANCEL_ON_SET (1 << 1)
+ 
++#if defined(__APPLE__) && !defined(EPOLL_SHIM_DISABLE_WRAPPER_MACROS)
++struct itimerspec {
++	struct timespec it_interval;
++	struct timespec it_value;
++};
++#else
+ struct itimerspec;
++#endif
+ 
+ int timerfd_create(int, int);
+ int timerfd_settime(int, int, struct itimerspec const *, struct itimerspec *);

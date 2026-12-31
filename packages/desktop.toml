@@ -2,9 +2,16 @@
 include = ["canopy.toml"]
 
 [packages]
+dbus = {}
 kext-amdgpu = {}
 kext-firmware-display = {}
 kext-i915 = {}
 kext-nouveau = {}
 kext-radeon = {}
 kext-virtio-gpu = {}
+libdisplay-info = {}
+libinput = {}
+libxkbcommon = {}
+pixman = {}
+seatd = {}
+wayland = {}

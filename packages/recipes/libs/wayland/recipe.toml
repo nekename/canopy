@@ -1,0 +1,19 @@
+[package]
+description = "Protocol between display servers and programs"
+version = "1.26.0"
+
+[source]
+path = "/build/src/wayland"
+
+[build]
+template = "custom"
+dependencies = ["epoll-shim", "epoll-shim.dev", "libffi", "libffi.dev"]
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dscanner=false -Dtests=false -Ddocumentation=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/share/wayland/**"]

@@ -1,0 +1,17 @@
+[package]
+description = "Library that draws and combines images"
+version = "0.46.4"
+
+[source]
+path = "/build/src/pixman"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=disabled -Ddemos=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

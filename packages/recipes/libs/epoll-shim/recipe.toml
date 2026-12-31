@@ -1,0 +1,18 @@
+[package]
+description = "Linux's epoll, timerfd and signalfd, for programs that need them"
+version = "0.0.20240608"
+
+[source]
+path = "/build/src/epoll-shim"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DBUILD_TESTING=OFF -DENABLE_COMPILER_WARNINGS=OFF -DCMAKE_INSTALL_PKGCONFIGDIR:STRING=lib/pkgconfig \\
+    -DALLOWS_ONESHOT_TIMERS_WITH_TIMEOUT_ZERO=1
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**"]

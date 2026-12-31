@@ -1,0 +1,51 @@
+Use FreeBSD's definitions of input events on Darwin, whose input drivers come from FreeBSD
+---
+--- a/include/linux/freebsd/input.h
++++ b/include/linux/freebsd/input.h
+@@ -24,6 +24,13 @@
+  * application's request to use 64 bit time_t.
+  */
+ 
++#ifdef __APPLE__
++#include <stdint.h>
++#include <sys/ioctl.h>
++#include <sys/time.h>
++#define _IOWINT(group, number) _IOC(IOC_VOID, group, number, sizeof(int))
++#endif
++
+ struct input_event {
+ #if 1 /* (__BITS_PER_LONG != 32 || !defined(__USE_TIME_BITS64)) && !defined(__KERNEL__) */
+ 	struct timeval time;
+--- a/include/linux/input.h
++++ b/include/linux/input.h
+@@ -1,5 +1,5 @@
+ #ifdef __linux__
+ #include "linux/input.h"
+-#elif __FreeBSD__
++#elif defined(__FreeBSD__) || defined(__APPLE__)
+ #include "freebsd/input.h"
+ #endif
+--- a/include/linux/uinput.h
++++ b/include/linux/uinput.h
+@@ -1,5 +1,5 @@
+ #ifdef __linux__
+ #include "linux/uinput.h"
+-#elif __FreeBSD__
++#elif defined(__FreeBSD__) || defined(__APPLE__)
+ #include "freebsd/uinput.h"
+ #endif
+--- a/meson.build
++++ b/meson.build
+@@ -40,8 +40,10 @@
+ dep_lm = cc.find_library('m')
+ dep_rt = cc.find_library('rt')
+ 
+-input_h = dir_root / 'include' / 'linux' / host_machine.system() / 'input.h'
+-input_event_codes_h = dir_root / 'include' / 'linux' / host_machine.system() / 'input-event-codes.h'
++# Darwin's input devices come from FreeBSD's drivers
++input_system = host_machine.system() == 'darwin' ? 'freebsd' : host_machine.system()
++input_h = dir_root / 'include' / 'linux' / input_system / 'input.h'
++input_event_codes_h = dir_root / 'include' / 'linux' / input_system / 'input-event-codes.h'
+ 
+ # event-names.h
+ make_event_names = find_program('libevdev/make-event-names.py')

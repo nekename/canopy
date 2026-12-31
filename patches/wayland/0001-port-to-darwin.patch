@@ -1,0 +1,83 @@
+Build for Darwin, which has no flags to close file descriptors in new programs and no ppoll, and reports the process at the
+other end of a socket separately
+---
+--- a/meson.build
++++ b/meson.build
+@@ -20,7 +20,7 @@
+ config_h.set_quoted('PACKAGE_VERSION', meson.project_version())
+ 
+ cc_args = []
+-if host_machine.system() not in ['freebsd', 'openbsd']
++if host_machine.system() not in ['freebsd', 'openbsd', 'darwin']
+ 	cc_args += ['-D_POSIX_C_SOURCE=200809L']
+ endif
+ add_project_arguments(cc_args, language: 'c')
+@@ -56,7 +56,8 @@
+ 	config_h.set('HAVE_' + f.underscorify().to_upper(), cc.has_function(f))
+ endforeach
+ config_h.set10('HAVE_XUCRED_CR_PID', cc.has_member('struct xucred', 'cr_pid', prefix : '#include <sys/ucred.h>'))
+-have_broken_msg_cmsg_cloexec = false
++# Darwin has no MSG_CMSG_CLOEXEC
++have_broken_msg_cmsg_cloexec = host_machine.system() == 'darwin'
+ if host_machine.system() == 'freebsd'
+ 	have_broken_msg_cmsg_cloexec = not cc.compiles('''
+ #include <sys/param.h> /* To get __FreeBSD_version. */
+@@ -74,7 +75,7 @@
+ config_h.set10('HAVE_BROKEN_MSG_CMSG_CLOEXEC', have_broken_msg_cmsg_cloexec)
+ 
+ if get_option('libraries')
+-	if host_machine.system() in ['freebsd', 'openbsd']
++	if host_machine.system() in ['freebsd', 'openbsd', 'darwin']
+ 		# When building for FreeBSD, epoll(7) is provided by a userspace
+ 		# wrapper around kqueue(2).
+ 		epoll_dep = dependency('epoll-shim')
+--- a/src/wayland-client.c
++++ b/src/wayland-client.c
+@@ -2056,7 +2056,13 @@
+ 			timespec_sub_saturate(&result, &deadline, &now);
+ 			remaining_timeout = &result;
+ 		}
++#ifdef __APPLE__
++		ret = poll(pfd, 1, remaining_timeout ?
++			   (int) (remaining_timeout->tv_sec * 1000 +
++				  (remaining_timeout->tv_nsec + 999999) / 1000000) : -1);
++#else
+ 		ret = ppoll(pfd, 1, remaining_timeout, NULL);
++#endif
+ 	} while (ret == -1 && errno == EINTR);
+ 
+ 	return ret;
+--- a/src/wayland-os.c
++++ b/src/wayland-os.c
+@@ -75,17 +75,19 @@
+ {
+ 	int fd;
+ 
++#ifdef SOCK_CLOEXEC
+ 	fd = wl_socket(domain, type | SOCK_CLOEXEC, protocol);
+ 	if (fd >= 0)
+ 		return fd;
+ 	if (errno != EINVAL)
+ 		return -1;
++#endif
+ 
+ 	fd = wl_socket(domain, type, protocol);
+ 	return set_cloexec_or_close(fd);
+ }
+ 
+-#if defined(__FreeBSD__)
++#if defined(__FreeBSD__) || defined(__APPLE__)
+ int
+ wl_os_socket_peercred(int sockfd, uid_t *uid, gid_t *gid, pid_t *pid)
+ {
+@@ -101,6 +103,10 @@
+ #if HAVE_XUCRED_CR_PID
+ 	/* Since https://cgit.freebsd.org/src/commit/?id=c5afec6e895a */
+ 	*pid = ucred.cr_pid;
++#elif defined(LOCAL_PEERPID)
++	len = sizeof(*pid);
++	if (getsockopt(sockfd, SOL_LOCAL, LOCAL_PEERPID, pid, &len) < 0)
++		return -1;
+ #else
+ 	*pid = 0;
+ #endif

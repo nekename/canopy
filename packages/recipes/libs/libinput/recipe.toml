@@ -1,0 +1,19 @@
+[package]
+description = "Library that turns the events of input devices into those of a desktop"
+version = "1.33.1"
+
+[source]
+path = "/build/src/libinput"
+
+[build]
+template = "custom"
+dependencies = ["epoll-shim", "epoll-shim.dev", "libevdev", "libevdev.dev", "libudev", "libudev.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=false -Ddebug-gui=false -Dlibwacom=false -Dmtdev=false -Dlua-plugins=disabled \\
+    -Depoll-dir="${COOKBOOK_SYSROOT}/usr"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

@@ -1,0 +1,17 @@
+[package]
+description = "Library that reads what displays say about themselves"
+version = "0.3.0"
+
+[source]
+path = "/build/src/libdisplay-info"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

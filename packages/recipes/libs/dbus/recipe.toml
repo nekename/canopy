@@ -1,0 +1,33 @@
+[package]
+description = "Bus through which programs of a desktop talk to each other"
+version = "1.16.6"
+
+[source]
+path = "/build/src/dbus"
+
+[build]
+template = "custom"
+dependencies = ["expat", "expat.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dmodular_tests=disabled -Dkqueue=enabled -Dlaunchd=disabled -Dx11_autolaunch=disabled -Ddoxygen_docs=disabled \\
+    -Dxml_docs=disabled -Dqt_help=disabled -Dsystem_socket=/run/dbus/system_bus_socket -Dsystem_pid_file=/run/dbus/pid \\
+    -Dsession_socket_dir=/tmp -Ddbus_user=_dbus
+chmod 4755 "${COOKBOOK_STAGE}/usr/libexec/dbus-daemon-launch-helper"
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/dbus "$services/default/contents.d"
+touch "$services/default/contents.d/dbus"
+echo longrun > "$services/dbus/type"
+cat > "$services/dbus/run" <<'X'
+#!/usr/bin/execlineb -P
+# The bus that all users share.
+fdmove -c 2 1
+if { mkdir -p /run/dbus /var/lib/dbus }
+if { dbus-uuidgen --ensure }
+/usr/bin/dbus-daemon --system --nofork --nopidfile
+X
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/dbus-1.0/include/**"]

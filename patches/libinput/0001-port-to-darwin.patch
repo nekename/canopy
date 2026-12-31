@@ -1,0 +1,58 @@
+Build for Darwin, whose input drivers come from FreeBSD
+---
+--- a/include/linux/freebsd/input.h
++++ b/include/linux/freebsd/input.h
+@@ -24,6 +24,13 @@
+  * application's request to use 64 bit time_t.
+  */
+ 
++#ifdef __APPLE__
++#include <stdint.h>
++#include <sys/ioctl.h>
++#include <sys/time.h>
++#define _IOWINT(group, number) _IOC(IOC_VOID, group, number, sizeof(int))
++#endif
++
+ struct input_event {
+ #if 1 /* (__BITS_PER_LONG != 32 || !defined(__USE_TIME_BITS64)) && !defined(__KERNEL) */
+ 	struct timeval time;
+--- a/include/linux/input.h
++++ b/include/linux/input.h
+@@ -1,5 +1,5 @@
+ #ifdef __linux__
+ #include "linux/input.h"
+-#elif defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
++#elif defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__APPLE__)
+ #include "freebsd/input.h"
+ #endif
+--- a/src/libinput.c
++++ b/src/libinput.c
+@@ -1893,8 +1893,17 @@
+ {
+ 	int fds[2] = { -1, -1 };
+ 
++#ifdef __APPLE__
++	if (pipe(fds) == -1)
++		return -errno;
++	for (int i = 0; i < 2; i++) {
++		fcntl(fds[i], F_SETFL, O_NONBLOCK);
++		fcntl(fds[i], F_SETFD, FD_CLOEXEC);
++	}
++#else
+ 	if (pipe2(fds, O_NONBLOCK | O_CLOEXEC) == -1)
+ 		return -errno;
++#endif
+ 
+ 	libinput->tickle.read_fd = fds[0];
+ 	libinput->tickle.write_fd = fds[1];
+--- a/src/quirks.c
++++ b/src/quirks.c
+@@ -526,6 +526,8 @@
+ 	return init_dmi_linux();
+ #elif defined(__FreeBSD__)
+ 	return init_dmi_freebsd();
++#elif defined(__APPLE__)
++	return safe_strdup("dmi:*");
+ #else
+ 	return NULL;
+ #endif

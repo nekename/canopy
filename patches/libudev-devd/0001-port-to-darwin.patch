@@ -1,0 +1,136 @@
+Build for Darwin and read devd's messages from the kernel (see patches/fbsdkpi/0018-report-changes-of-devices.patch), as
+there is no devd
+---
+--- a/meson.build
++++ b/meson.build
+@@ -65,7 +65,8 @@
+ 	config_h.set('HAVE_SYS_TREE_H', '1')
+ endif
+ 
+-if cc.has_function('devname_r')
++# Darwin's does not know devices of which each open file has its own
++if host_machine.system() != 'darwin' and cc.has_function('devname_r')
+ 	config_h.set('HAVE_DEVNAME_R', '1')
+ endif
+ 
+--- a/udev-monitor.c
++++ b/udev-monitor.c
+@@ -29,6 +29,11 @@
+ #include <sys/queue.h>
+ #include <sys/socket.h>
+ #include <sys/un.h>
++#ifdef __APPLE__
++#include <sys/ioctl.h>
++#include <sys/kern_event.h>
++#include <stddef.h>
++#endif
+ 
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -41,6 +46,11 @@
+ #include <unistd.h>
+ 
+ #define	DEVD_SOCK_PATH		"/var/run/devd.seqpacket.pipe"
++#ifdef __APPLE__
++#define	DEVD_RECV_FLAGS		0
++#else
++#define	DEVD_RECV_FLAGS		MSG_WAITALL
++#endif
+ #define	DEVD_RECONNECT_INTERVAL	1000	/* reconnect after 1 second */
+ 
+ STAILQ_HEAD(udev_monitor_queue_head, udev_monitor_queue_entry);
+@@ -145,6 +155,32 @@
+ 	return (action);
+ }
+ 
++#ifdef __APPLE__
++/* The kernel sends devd's messages as events of its own */
++static int
++devctl_open(void)
++{
++	struct kev_vendor_code vendor = { .vendor_string = "org.freebsd.devctl" };
++	struct kev_request filter = {
++		.kev_class = KEV_ANY_CLASS,
++		.kev_subclass = KEV_ANY_SUBCLASS,
++	};
++	int fd;
++
++	fd = socket(PF_SYSTEM, SOCK_RAW, SYSPROTO_EVENT);
++	if (fd < 0)
++		return (-1);
++	fcntl(fd, F_SETFD, FD_CLOEXEC);
++	if (ioctl(fd, SIOCGKEVVENDOR, &vendor) == 0) {
++		filter.vendor_code = vendor.vendor_code;
++		if (ioctl(fd, SIOCSKEVFILT, &filter) == 0)
++			return (fd);
++	}
++	close(fd);
++	return (-1);
++}
++#endif
++
+ static void *
+ udev_monitor_thread(void *args)
+ {
+@@ -168,12 +204,17 @@
+ 	fds[1].events = POLLIN;
+ 
+ 	for (;;) {
++#ifdef __APPLE__
++		if (devd_fd < 0)
++			devd_fd = devctl_open();
++#else
+ 		if (devd_fd < 0 &&
+ 		    (devd_fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0)) >= 0 &&
+ 		    connect(devd_fd, (struct sockaddr *) &sa, sizeof(sa)) < 0) {
+ 			close(devd_fd);
+ 			devd_fd = -1;
+ 		}
++#endif
+ 
+ 		if (devd_fd < 0) {
+ 			nfds = 1;
+@@ -199,12 +240,18 @@
+ 			continue;
+ 
+ 		if (fds[1].revents & POLLIN) {
+-			if ((len = recv(devd_fd, ev, sizeof(ev), MSG_WAITALL))
++			if ((len = recv(devd_fd, ev, sizeof(ev), DEVD_RECV_FLAGS))
+ 			    <= 0) {
+ 				close(devd_fd);
+ 				devd_fd = -1;
+ 				continue;
+ 			}
++#ifdef __APPLE__
++			if (len <= KEV_MSG_HEADER_SIZE)
++				continue;
++			len -= KEV_MSG_HEADER_SIZE;
++			memmove(ev, ev + KEV_MSG_HEADER_SIZE, len);
++#endif
+ 			/* Replace terminating LF with 0 to make C-string */
+ 			ev[len - 1] = '\0';
+ 			action = parse_devd_message(ev, syspath, sizeof(syspath));
+@@ -327,6 +374,10 @@
+ 	TRC("(%p) refcount=%d", um, um->refcount);
+ 	if (--um->refcount == 0) {
+ 		close(um->fds[0]);
++#ifdef __APPLE__
++		/* poll does not report that the other end of a pipe closed */
++		pthread_cancel(um->thread);
++#endif
+ 		pthread_join(um->thread, NULL);
+ 		close(um->fds[1]);
+ 		udev_filter_free(&um->filters);
+--- a/udev-net.c
++++ b/udev-net.c
+@@ -25,6 +25,10 @@
+ 
+ #include "udev-global.h"
+ 
++#ifndef LLINDEX
++#define	LLINDEX(sdl)	((sdl)->sdl_index)
++#endif
++
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <net/ethernet.h>

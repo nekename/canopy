@@ -1,0 +1,29 @@
+[package]
+description = "Service that gives display servers the devices of a seat"
+version = "0.9.3"
+
+[source]
+path = "/build/src/seatd"
+
+[build]
+template = "custom"
+dependencies = ["libevdev", "libevdev.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dwerror=false -Dlibseat-logind=disabled -Dman-pages=disabled -Ddefaultpath=/run/seatd.sock
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/seatd "$services/default/contents.d"
+touch "$services/default/contents.d/seatd"
+echo longrun > "$services/seatd/type"
+cat > "$services/seatd/run" <<'X'
+#!/usr/bin/execlineb -P
+# Lets members of _seat open graphics cards and input devices, one display server at a time.
+fdmove -c 2 1
+export SEATD_VTBOUND 0
+/usr/bin/seatd -g _seat
+X
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

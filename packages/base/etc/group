@@ -9,3 +9,5 @@ operator:*:5:root
 staff:*:20:root
 admin:*:80:root,canopy
 _dhcpcd:*:300:
+_dbus:*:301:
+_seat:*:302:canopy

@@ -1,0 +1,18 @@
+[package]
+description = "Library to call functions whose types are only known at run time"
+version = "3.8.3"
+
+[source]
+path = "/build/src/libffi"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+(cd "${COOKBOOK_SOURCE}" && ./autogen.sh)
+cookbook_configure LD=/opt/toolchain/bin/ld --disable-docs --disable-symvers --disable-multi-os-directory
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

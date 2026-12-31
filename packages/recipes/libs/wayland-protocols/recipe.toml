@@ -1,0 +1,15 @@
+[package]
+description = "Extensions of the Wayland protocol"
+version = "1.50"
+
+[source]
+path = "/build/src/wayland-protocols"
+
+[build]
+template = "custom"
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=false
+"""
+

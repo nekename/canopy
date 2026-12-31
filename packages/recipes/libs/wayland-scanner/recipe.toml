@@ -1,0 +1,15 @@
+[package]
+description = "Compiler for Wayland protocols, for the build machine"
+version = "1.26.0"
+
+[source]
+path = "/build/src/wayland"
+
+[build]
+template = "custom"
+script = """
+unset LDFLAGS
+meson setup "${COOKBOOK_SOURCE}" . --prefix=/usr --libdir=lib --buildtype=release -Dpkgconfig.relocatable=true \\
+    -Dlibraries=false -Dtests=false -Ddocumentation=false -Ddtd_validation=false
+DESTDIR="${COOKBOOK_STAGE}" ninja install
+"""
