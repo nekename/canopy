@@ -280,3 +280,7 @@
 	path = upstream/network_cmds
 	url = https://github.com/apple-oss-distributions/network_cmds
 	shallow = true
+[submodule "upstream/dhcpcd"]
+	path = upstream/dhcpcd
+	url = https://github.com/NetworkConfiguration/dhcpcd
+	shallow = true
