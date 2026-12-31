@@ -1,0 +1,414 @@
+Build for Darwin with PureDarwin's /dev/dri, where Mesa is used as on Linux
+
+Mesa's own support for Darwin is for macOS, which has neither these devices nor their drivers, and draws through Metal. After PureDarwin's changes.
+---
+--- a/include/EGL/eglplatform.h
++++ b/include/EGL/eglplatform.h
+@@ -119,7 +119,7 @@
+ typedef Pixmap   EGLNativePixmapType;
+ typedef Window   EGLNativeWindowType;
+ 
+-#elif defined(__unix__)
++#elif defined(__unix__) || defined(__APPLE__)
+ 
+ typedef void             *EGLNativeDisplayType;
+ typedef khronos_uintptr_t EGLNativePixmapType;
+--- a/meson.build
++++ b/meson.build
+@@ -20,7 +20,6 @@
+ project_version = meson.project_version()
+ 
+ if host_machine.system() == 'darwin'
+-  add_languages('objc', native : false)
+   libname_prefix = 'lib'
+   libname_suffix = 'dylib'
+ elif host_machine.system() == 'windows'
+@@ -157,7 +156,7 @@
+ 
+ with_any_opengl = with_opengl or with_gles1 or with_gles2
+ 
+-system_has_kms_drm = ['openbsd', 'netbsd', 'freebsd', 'gnu/kfreebsd', 'dragonfly', 'linux', 'sunos', 'android', 'managarm'].contains(host_machine.system())
++system_has_kms_drm = ['openbsd', 'netbsd', 'freebsd', 'gnu/kfreebsd', 'dragonfly', 'linux', 'sunos', 'android', 'managarm', 'darwin'].contains(host_machine.system())
+ 
+ gallium_drivers = get_option('gallium-drivers')
+ if gallium_drivers.contains('auto')
+@@ -429,7 +428,7 @@
+ with_spirv_to_dxil = get_option('spirv-to-dxil')
+ 
+ if host_machine.system() == 'darwin'
+-  with_dri_platform = 'apple'
++  with_dri_platform = 'drm'
+   pre_args += '-DBUILDING_MESA'
+ elif ['windows', 'cygwin'].contains(host_machine.system())
+   with_dri_platform = 'windows'
+@@ -1858,7 +1857,7 @@
+ 
+ if cc.has_function('dl_iterate_phdr')
+   pre_args += '-DHAVE_DL_ITERATE_PHDR'
+-elif with_intel_hasvk
++elif with_intel_hasvk and host_machine.system() != 'darwin'
+   error('Intel "Anvil" Vulkan driver requires the dl_iterate_phdr function')
+ endif
+ 
+@@ -1978,7 +1977,7 @@
+ 
+ llvm_modules = ['bitwriter', 'engine', 'mcdisassembler', 'core', 'executionengine', 'scalaropts', 'transformutils', 'instcombine']
+ llvm_optional_modules = ['coroutines']
+-if with_amd_vk or with_gallium_radeonsi
++if (with_amd_vk or with_gallium_radeonsi) and amd_with_llvm
+   llvm_modules += ['amdgpu', 'bitreader', 'ipo']
+ endif
+ if with_clc
+@@ -2486,9 +2485,6 @@
+ 
+ add_project_arguments(pre_args, language : ['c', 'cpp'])
+ add_project_arguments(c_cpp_args, language : ['c', 'cpp'])
+-if host_machine.system() == 'darwin'
+-  add_project_arguments(pre_args, language : ['objc'])
+-endif
+ 
+ add_project_arguments(c_args,   language : ['c'])
+ add_project_arguments(cpp_args, language : ['cpp'])
+--- a/src/egl/main/eglglobals.c
++++ b/src/egl/main/eglglobals.c
+@@ -131,7 +131,8 @@
+ #ifdef HAVE_MINCORE
+    unsigned char valid = 0;
+ 
+-   if (p == NULL)
++   /* Darwin's mincore() succeeds for the page at 0 */
++   if (addr < page_size)
+       return EGL_FALSE;
+ 
+    /* align addr to page_size */
+--- a/src/gallium/auxiliary/util/u_screen.c
++++ b/src/gallium/auxiliary/util/u_screen.c
+@@ -175,7 +175,7 @@
+ 
+    caps->throttle = true;
+ 
+-#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_MANAGARM)
++#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_MANAGARM || DETECT_OS_APPLE)
+    if (pscreen->get_screen_fd) {
+       uint64_t cap;
+       int fd = pscreen->get_screen_fd(pscreen);
+--- a/src/gallium/drivers/llvmpipe/lp_fence.c
++++ b/src/gallium/drivers/llvmpipe/lp_fence.c
+@@ -42,7 +42,7 @@
+ #ifdef HAVE_LIBDRM
+ #include <xf86drm.h>
+ #include <drm-uapi/dma-buf.h>
+-#include <poll.h>
++#include "util/u_ppoll.h"
+ #include "util/libsync.h"
+ #include "util/list.h"
+ #endif
+--- a/src/gallium/drivers/zink/meson.build
++++ b/src/gallium/drivers/zink/meson.build
+@@ -58,7 +58,7 @@
+ inc_zink_vk = []
+ zink_link_args = []
+ 
+-if host_machine.system() == 'darwin'
++if host_machine.system() == 'darwin' and not system_has_kms_drm
+ 
+   # MoltenVK options
+   if with_moltenvk_dir != ''
+--- a/src/gallium/drivers/zink/zink_instance.py
++++ b/src/gallium/drivers/zink/zink_instance.py
+@@ -81,7 +81,7 @@
+ 
+ #include <vulkan/vulkan_core.h>
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !MESA_SYSTEM_HAS_KMS_DRM
+ #include "MoltenVK/mvk_vulkan.h"
+ // Source of MVK_VERSION
+ #include "MoltenVK/mvk_config.h"
+@@ -253,7 +253,7 @@
+ 
+    VkInstanceCreateInfo ici = {0};
+    ici.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !MESA_SYSTEM_HAS_KMS_DRM
+    ici.flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+ #endif
+    ici.pApplicationInfo = &ai;
+--- a/src/gallium/drivers/zink/zink_resource.c
++++ b/src/gallium/drivers/zink/zink_resource.c
+@@ -48,7 +48,7 @@
+ #include "util/os_file.h"
+ #include "frontend/winsys_handle.h"
+ 
+-#if !defined(__APPLE__)
++#if !defined(__APPLE__) || MESA_SYSTEM_HAS_KMS_DRM
+ #define ZINK_USE_DMABUF
+ #endif
+ 
+@@ -60,7 +60,7 @@
+ #define DRM_FORMAT_MOD_LINEAR 0
+ #endif
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !MESA_SYSTEM_HAS_KMS_DRM
+ #include "MoltenVK/mvk_vulkan.h"
+ // Source of MVK_VERSION
+ #include "MoltenVK/mvk_config.h"
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -80,7 +80,7 @@
+ #endif
+ #endif
+ 
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !MESA_SYSTEM_HAS_KMS_DRM
+ #include "MoltenVK/mvk_vulkan.h"
+ // Source of MVK_VERSION
+ #include "MoltenVK/mvk_config.h"
+@@ -1192,7 +1192,7 @@
+    }
+ 
+    caps->dmabuf =
+-#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD)
++#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE)
+       screen->info.have_KHR_external_memory_fd &&
+       screen->info.have_EXT_external_memory_dma_buf &&
+       screen->info.have_EXT_queue_family_foreign
+@@ -2526,7 +2526,7 @@
+    return ret == VK_SUCCESS ? sem : VK_NULL_HANDLE;
+ }
+ 
+-#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD)
++#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE)
+ static int
+ zink_resource_get_dma_buf(struct zink_screen *screen, struct zink_resource *res)
+ {
+@@ -2554,7 +2554,7 @@
+ zink_screen_export_dmabuf_semaphore(struct zink_screen *screen, struct zink_resource *res, bool write)
+ {
+    VkSemaphore sem = VK_NULL_HANDLE;
+-#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD)
++#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE)
+    struct dma_buf_export_sync_file export = {
+       .flags = write ? DMA_BUF_SYNC_RW : DMA_BUF_SYNC_READ,
+       .fd = -1,
+@@ -2603,7 +2603,7 @@
+ bool
+ zink_screen_import_dmabuf_semaphore(struct zink_screen *screen, struct zink_resource *res, VkSemaphore sem, bool write)
+ {
+-#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD)
++#if defined(HAVE_LIBDRM) && (DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE)
+    const VkSemaphoreGetFdInfoKHR get_fd_info = {
+       .sType = VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR,
+       .semaphore = sem,
+--- a/src/gbm/backends/dri/meson.build
++++ b/src/gbm/backends/dri/meson.build
+@@ -24,6 +24,7 @@
+   install : true,
+   install_dir: join_paths(get_option('libdir'), 'gbm'),
+   name_prefix : '',
++  name_suffix : 'so',
+ )
+ 
+ devenv.set('GBM_BACKENDS_PATH', meson.current_build_dir())
+--- a/src/loader/loader_wayland_helper.c
++++ b/src/loader/loader_wayland_helper.c
+@@ -20,7 +20,6 @@
+  * OF THIS SOFTWARE.
+  */
+ 
+-#include <poll.h>
+ #include <errno.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -29,6 +28,7 @@
+ 
+ #include "util/list.h"
+ #include <util/os_time.h>
++#include "util/u_ppoll.h"
+ #include "util/perf/cpu_trace.h"
+ 
+ #include "loader_wayland_helper.h"
+--- a/src/nouveau/vulkan/meson.build
++++ b/src/nouveau/vulkan/meson.build
+@@ -297,7 +297,7 @@
+ libvulkan_nouveau = shared_library(
+   'vulkan_nouveau',
+   link_whole : [libnvk],
+-  link_args: [ld_args_build_id, ld_args_bsymbolic, ld_args_gc_sections],
++  link_args: [ld_args_build_id, ld_args_bsymbolic, ld_args_gc_sections, vulkan_icd_link_args],
+   gnu_symbol_visibility : 'hidden',
+   install : true,
+ )
+--- a/src/nouveau/vulkan/nvk_physical_device.c
++++ b/src/nouveau/vulkan/nvk_physical_device.c
+@@ -31,7 +31,9 @@
+ #include "vk_shader_module.h"
+ #include "vulkan/wsi/wsi_common.h"
+ 
++#ifdef MAJOR_IN_SYSMACROS
+ #include <sys/sysmacros.h>
++#endif
+ 
+ #include "nv_push.h"
+ #include "cl90c0.h"
+--- a/src/util/build_id.h
++++ b/src/util/build_id.h
+@@ -40,7 +40,11 @@
+ 
+ #if HAVE_BUILD_ID
+ 
++#if DETECT_OS_APPLE
++#define BUILD_ID_EXPECTED_HASH_LENGTH 16 /* LC_UUID */
++#else
+ #define BUILD_ID_EXPECTED_HASH_LENGTH 20 /* sha1 */
++#endif
+ 
+ struct build_id_note;
+ 
+--- a/src/util/futex.c
++++ b/src/util/futex.c
+@@ -114,6 +114,40 @@
+    return futex(addr, FUTEX_WAIT, value, &tsrel, NULL);
+ }
+ 
++#elif defined(__APPLE__)
++
++#include <errno.h>
++#include <time.h>
++
++/* libSystem's private interface, which Apple's C++ library uses too */
++extern int __ulock_wait(uint32_t operation, void *addr, uint64_t value, uint32_t timeout_us);
++extern int __ulock_wake(uint32_t operation, void *addr, uint64_t wake_value);
++#define UL_COMPARE_AND_WAIT_SHARED 3
++#define ULF_WAKE_ALL 0x00000100
++
++int futex_wake(uint32_t *addr, int32_t count)
++{
++   return __ulock_wake(UL_COMPARE_AND_WAIT_SHARED | (count == 1 ? 0 : ULF_WAKE_ALL), addr, 0);
++}
++
++int futex_wait(uint32_t *addr, int32_t value, const struct timespec *timeout)
++{
++   uint32_t timeout_us = 0;
++
++   if (timeout) {
++      struct timespec now;
++      clock_gettime(CLOCK_MONOTONIC, &now);
++      int64_t us = (int64_t)(timeout->tv_sec - now.tv_sec) * 1000000 +
++                   (timeout->tv_nsec - now.tv_nsec) / 1000;
++      if (us <= 0) {
++         errno = ETIMEDOUT;
++         return -1;
++      }
++      timeout_us = us > UINT32_MAX ? UINT32_MAX : us;
++   }
++   return __ulock_wait(UL_COMPARE_AND_WAIT_SHARED, addr, (uint32_t)value, timeout_us);
++}
++
+ #elif defined(_WIN32) && !defined(WINDOWS_NO_FUTEX)
+ 
+ #include <windows.h>
+--- a/src/util/futex.h
++++ b/src/util/futex.h
+@@ -31,7 +31,7 @@
+ #define UTIL_FUTEX_SUPPORTED 1
+ #elif defined(__FreeBSD__)
+ #define UTIL_FUTEX_SUPPORTED 1
+-#elif defined(__OpenBSD__)
++#elif defined(__OpenBSD__) || defined(__APPLE__)
+ #define UTIL_FUTEX_SUPPORTED 1
+ #elif defined(_WIN32) && !defined(WINDOWS_NO_FUTEX)
+ #define UTIL_FUTEX_SUPPORTED 1
+--- a/src/util/os_file.c
++++ b/src/util/os_file.c
+@@ -255,7 +255,10 @@
+    }
+ #endif
+ 
+-#ifdef SYS_kcmp
++#if DETECT_OS_APPLE
++   /* PureDarwin's equivalent */
++   return fcntl(fd1, 0x5044 /* F_PD_SAMEFILE */, fd2);
++#elif defined(SYS_kcmp)
+    return syscall(SYS_kcmp, pid, pid, KCMP_FILE, fd1, fd2);
+ #elif DETECT_OS_DRAGONFLY || DETECT_OS_FREEBSD
+    int mib[] = { CTL_KERN, KERN_FILE };
+--- /dev/null
++++ b/src/util/u_ppoll.h
+@@ -0,0 +1,22 @@
++#ifndef U_PPOLL_H
++#define U_PPOLL_H
++
++#include <poll.h>
++
++#ifdef __APPLE__
++#include <limits.h>
++#include <signal.h>
++#include <stdint.h>
++#include <time.h>
++
++/* Darwin has no ppoll. Mesa never passes a signal mask. */
++static inline int
++ppoll(struct pollfd *fds, nfds_t count, const struct timespec *timeout, const sigset_t *mask)
++{
++   int64_t ms = timeout ? (int64_t)timeout->tv_sec * 1000 + (timeout->tv_nsec + 999999) / 1000000 : -1;
++
++   return poll(fds, count, ms > INT_MAX ? INT_MAX : (int)ms);
++}
++#endif
++
++#endif
+--- a/src/vulkan/meson.build
++++ b/src/vulkan/meson.build
+@@ -4,6 +4,10 @@
+ vk_api_xml = files('registry/vk.xml')
+ 
+ vulkan_icd_link_args = []
++if host_machine.system() == 'darwin'
++  # Entry points that a driver leaves out are weak symbols, which only become NULL if they are looked up at run time
++  vulkan_icd_link_args += '-Wl,-undefined,dynamic_lookup'
++endif
+ vulkan_icd_link_depends = []
+ 
+ if with_platform_android
+--- a/src/vulkan/runtime/vk_image.c
++++ b/src/vulkan/runtime/vk_image.c
+@@ -23,7 +23,7 @@
+ 
+ #include "vk_image.h"
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+ #include <drm-uapi/drm_fourcc.h>
+ #endif
+ 
+@@ -111,7 +111,7 @@
+       vk_find_struct_const(pCreateInfo->pNext, WSI_IMAGE_CREATE_INFO_MESA);
+    image->wsi_legacy_scanout = wsi_info && wsi_info->scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+    image->drm_format_mod = ((1ULL << 56) - 1) /* DRM_FORMAT_MOD_INVALID */;
+ #endif
+ 
+@@ -196,7 +196,7 @@
+    vk_object_free(device, alloc, image);
+ }
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+ VKAPI_ATTR VkResult VKAPI_CALL
+ vk_common_GetImageDrmFormatModifierPropertiesEXT(UNUSED VkDevice device,
+                                                  VkImage _image,
+--- a/src/vulkan/runtime/vk_image.h
++++ b/src/vulkan/runtime/vk_image.h
+@@ -80,7 +80,7 @@
+    /* wsi_image_create_info::scanout */
+    bool wsi_legacy_scanout;
+ 
+-#if DETECT_OS_LINUX || DETECT_OS_BSD
++#if DETECT_OS_LINUX || DETECT_OS_BSD || DETECT_OS_APPLE
+    /* VK_EXT_drm_format_modifier
+     *
+     * Initialized by vk_image_create/init() to DRM_FORMAT_MOD_INVALID.  It's

@@ -1,0 +1,19 @@
+[package]
+description = "Library that connects programs to the Vulkan drivers"
+version = "1.4.372"
+
+[source]
+path = "/build/src/Vulkan-Loader"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "vulkan-headers", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake
+rm -r "${COOKBOOK_STAGE}/usr/loader"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/lib/pkgconfig/**", "usr/lib/cmake/**"]

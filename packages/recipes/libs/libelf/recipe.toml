@@ -1,0 +1,26 @@
+[package]
+description = "Library to read ELF files, which shaders of some graphics cards are"
+version = "0.7.1"
+
+[source]
+path = "/build/src/elftoolchain"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+common="${COOKBOOK_SOURCE}/common"
+cd "${COOKBOOK_SOURCE}/libelf"
+mkdir -p sys
+m4 -I"$common/sys" "$common/sys/elfdefinitions.m4" > sys/elfdefinitions.h
+for part in convert fsize msize; do m4 -I"$common/sys" -DSRCDIR=. libelf_$part.m4 > libelf_$part.c; done
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include/sys,lib}
+${CC} -Os -w -I. -I"$common" *.c -dynamiclib -install_name /usr/lib/libelf.1.dylib -o "${COOKBOOK_STAGE}/usr/lib/libelf.1.dylib"
+ln -s libelf.1.dylib "${COOKBOOK_STAGE}/usr/lib/libelf.dylib"
+cp libelf.h gelf.h "${COOKBOOK_STAGE}/usr/include/"
+cp sys/elfdefinitions.h "${COOKBOOK_STAGE}/usr/include/sys/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

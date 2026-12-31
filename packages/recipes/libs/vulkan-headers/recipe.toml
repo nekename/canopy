@@ -1,0 +1,13 @@
+[package]
+description = "Headers of Vulkan"
+version = "1.4.372"
+
+[source]
+path = "/build/src/Vulkan-Headers"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake
+"""

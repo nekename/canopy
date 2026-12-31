@@ -1,0 +1,18 @@
+[package]
+description = "Library that programs use graphics cards through"
+version = "2.4.134"
+
+[source]
+path = "/build/src/libdrm"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -D{radeon,amdgpu,nouveau}=enabled -D{intel,vmwgfx}=disabled -Dman-pages=disabled -Dcairo-tests=disabled \\
+    -Dvalgrind=disabled -Dtests=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

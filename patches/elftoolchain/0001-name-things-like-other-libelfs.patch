@@ -1,0 +1,43 @@
+Use the names of elfutils that Mesa expects
+---
+--- a/common/sys/elfdefinitions.m4
++++ b/common/sys/elfdefinitions.m4
+@@ -709,4 +709,7 @@
+ 	uint32_t	gh_shift2;	/* Bloom filter shift count. */
+ } Elf_GNU_Hash_Header;
+ 
++/* The index of the undefined symbol */
++#define	STN_UNDEF	0
++
+ #endif	/* _SYS_ELFDEFINITIONS_H_ */
+--- a/libelf/_libelf.h
++++ b/libelf/_libelf.h
+@@ -80,7 +80,7 @@
+ #define	LIBELF_F_SHDRS_LOADED	0x200000U /* whether all shdrs were read in */
+ #define	LIBELF_F_SPECIAL_FILE	0x400000U /* non-regular file */
+ 
+-struct _Elf {
++struct Elf {
+ 	int		e_activations;	/* activation count */
+ 	unsigned int	e_byteorder;	/* ELFDATA* */
+ 	int		e_class;	/* ELFCLASS*  */
+@@ -148,7 +148,7 @@
+ 	STAILQ_HEAD(, _Libelf_Data) s_data;	/* translated data */
+ 	STAILQ_HEAD(, _Libelf_Data) s_rawdata;	/* raw data */
+ 	STAILQ_ENTRY(_Elf_Scn) s_next;
+-	struct _Elf	*s_elf;		/* parent ELF descriptor */
++	struct Elf	*s_elf;		/* parent ELF descriptor */
+ 	unsigned int	s_flags;	/* flags for the section as a whole */
+ 	size_t		s_ndx;		/* index# for this section */
+ 	uint64_t	s_offset;	/* managed by elf_update() */
+--- a/libelf/libelf.h
++++ b/libelf/libelf.h
+@@ -33,7 +33,7 @@
+ #include <sys/elfdefinitions.h>
+ 
+ /* Library private data structures */
+-typedef struct _Elf Elf;
++typedef struct Elf Elf;
+ typedef struct _Elf_Scn Elf_Scn;
+ 
+ /* File types */

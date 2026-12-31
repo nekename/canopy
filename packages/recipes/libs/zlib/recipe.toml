@@ -1,0 +1,17 @@
+[package]
+description = "Compression library"
+version = "1.3.2"
+
+[source]
+path = "/build/src/zlib"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DZLIB_BUILD_{EXAMPLES,STATIC,TESTING}=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/**"]

@@ -1,0 +1,16 @@
+[package]
+description = "Mesa's compiler for the shaders that its drivers contain, for the build machine"
+version = "26.3.3"
+
+[source]
+path = "/build/src/mesa"
+
+[build]
+template = "custom"
+script = """
+unset LDFLAGS
+meson setup "${COOKBOOK_SOURCE}" . --prefix=/usr --libdir=lib --buildtype=release -Dllvm=enabled -Dshared-llvm=enabled \\
+    -Dmesa-clc=enabled -Dinstall-mesa-clc=true -D{gallium-drivers,vulkan-drivers,platforms}= -D{egl,gbm,glx}=disabled \\
+    -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dvideo-codecs= -Dzstd=disabled
+DESTDIR="${COOKBOOK_STAGE}" ninja install
+"""

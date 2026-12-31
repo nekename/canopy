@@ -1,0 +1,27 @@
+[package]
+description = "OpenGL and Vulkan for graphics cards, and for the processor if there is none"
+version = "26.3.3"
+
+[source]
+path = "/build/src/mesa"
+
+[build]
+template = "custom"
+dependencies = [
+    "expat", "expat.dev", "libdisplay-info", "libdisplay-info.dev", "libdrm", "libdrm.dev", "libelf", "libelf.dev",
+    "libudev", "libudev.dev", "llvm", "llvm.dev", "wayland", "wayland.dev", "wayland-protocols", "zlib", "zlib.dev",
+]
+dev-dependencies = ["host:mesa-clc", "host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+printf "[binaries]\\nllvm-config = '%s'\\nrust = %s\\nbindgen = 'bindgen'\\n" "${COOKBOOK_SYSROOT}/usr/lib/llvm-config" \\
+    "['rustc', '--target', 'x86_64-apple-darwin']" > canopy.txt
+cookbook_meson --cross-file=canopy.txt --wrap-mode=default -Dplatforms=wayland -Dglx=disabled -Dmesa-clc=system \\
+    -Dgallium-drivers=r300,r600,radeonsi,nouveau,crocus,iris,virgl,zink,llvmpipe,softpipe \\
+    -Dvulkan-drivers=amd,intel,intel_hasvk,nouveau,swrast -Damd-use-llvm=false -Dllvm=enabled -Dshared-llvm=enabled \\
+    -Dcpp_rtti=false -Dlibunwind=disabled -Dvulkan-loader-rpath=/usr/lib -Dc_args=-DHAVE_TSERVER -Dcpp_args=-DHAVE_TSERVER
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

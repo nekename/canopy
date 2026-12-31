@@ -1,0 +1,89 @@
+Find graphics cards through the sysctls of PureDarwin's driver for /dev/dri (after PureDarwin's patch)
+---
+--- a/meson.build
++++ b/meson.build
+@@ -34,7 +34,7 @@
+ 
+ patch_ver = meson.project_version().split('.')[2]
+ 
+-if ['windows', 'darwin'].contains(host_machine.system())
++if ['windows'].contains(host_machine.system())
+   error('unsupported OS: @0@'.format(host_machine.system()))
+ endif
+ 
+--- a/xf86drm.c
++++ b/xf86drm.c
+@@ -85,6 +85,34 @@
+ #define DRM_MAJOR 145
+ #endif
+ 
++#ifdef __APPLE__
++/* PureDarwin's driver for /dev/dri lists the PCI device of each minor number in a sysctl. */
++static int get_sysctl_pci_device(int min, drmPciBusInfoPtr bus, drmPciDeviceInfoPtr device)
++{
++    char text[16384];
++    size_t len = sizeof(text) - 1;
++    char *line, *next;
++
++    if (sysctlbyname("kern.pd_dri.devices", text, &len, NULL, 0) != 0)
++        return -errno;
++    text[len] = '\0';
++    for (line = strtok_r(text, "\n", &next); line; line = strtok_r(NULL, "\n", &next)) {
++        unsigned int number, domain, slot, dev, func, vendor, id, subvendor, subdevice, revision;
++
++        if (sscanf(line, "%u pci:%x:%x:%x.%u %x %x %x %x %x", &number, &domain, &slot, &dev, &func,
++                   &vendor, &id, &subvendor, &subdevice, &revision) != 10 || (int)number != min)
++            continue;
++        if (bus)
++            *bus = (drmPciBusInfo) { .domain = domain, .bus = slot, .dev = dev, .func = func };
++        if (device)
++            *device = (drmPciDeviceInfo) { .vendor_id = vendor, .device_id = id, .subvendor_id = subvendor,
++                                           .subdevice_id = subdevice, .revision_id = revision };
++        return 0;
++    }
++    return -ENODEV;
++}
++#endif
++
+ #ifdef __NetBSD__
+ #define DRM_MAJOR 34
+ #endif
+@@ -3330,6 +3358,11 @@
+     snprintf(path, sizeof(path), "/sys/dev/char/%d:%d/device/drm",
+              maj, min);
+     return stat(path, &sbuf) == 0;
++#elif defined(__APPLE__)
++    int major;
++    size_t len = sizeof(major);
++
++    return sysctlbyname("kern.pd_dri.major", &major, &len, NULL, 0) == 0 && maj == major;
+ #elif defined(__FreeBSD__)
+     char name[SPECNAMELEN];
+ 
+@@ -3639,7 +3672,7 @@
+             return DRM_BUS_VIRTIO;
+      }
+     return subsystem_type;
+-#elif defined(__OpenBSD__) || defined(__DragonFly__) || defined(__FreeBSD__)
++#elif defined(__OpenBSD__) || defined(__DragonFly__) || defined(__FreeBSD__) || defined(__APPLE__)
+     return DRM_BUS_PCI;
+ #else
+ #warning "Missing implementation of drmParseSubsystemType"
+@@ -3771,6 +3804,8 @@
+     info->func = pinfo.func;
+ 
+     return 0;
++#elif defined(__APPLE__)
++    return get_sysctl_pci_device(min, info, NULL);
+ #elif defined(__FreeBSD__)
+     return get_sysctl_pci_bus_info(maj, min, info);
+ #else
+@@ -3943,6 +3978,8 @@
+     device->subdevice_id = pinfo.subdevice_id;
+ 
+     return 0;
++#elif defined(__APPLE__)
++    return get_sysctl_pci_device(min, NULL, device);
+ #elif defined(__FreeBSD__)
+     drmPciBusInfo info;
+     struct pci_conf_io pc;

@@ -1,0 +1,13 @@
+Let programs on Darwin draw to Wayland windows
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -129,7 +129,7 @@
+ elseif(ANDROID)
+     message(FATAL_ERROR "Android build not supported!")
+ elseif(APPLE)
+-    target_compile_definitions(platform_wsi INTERFACE VK_USE_PLATFORM_METAL_EXT)
++    target_compile_definitions(platform_wsi INTERFACE VK_USE_PLATFORM_METAL_EXT VK_USE_PLATFORM_WAYLAND_KHR)
+     if (IOS)
+         target_compile_definitions(platform_wsi INTERFACE VK_USE_PLATFORM_IOS_MVK)
+     endif()

@@ -1,0 +1,45 @@
+[package]
+description = "Compiler library that Mesa draws with if there is no graphics card it knows"
+version = "19.1.7"
+
+[source]
+path = "/build/src/llvm"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+COOKBOOK_SOURCE+=/llvm
+cookbook_cmake -DLLVM{,_HEADERS}_TABLEGEN=/usr/lib/llvm-19/bin/llvm-tblgen -DLLVM_HOST_TRIPLE=x86_64-apple-darwin \\
+    -DBUILD_SHARED_LIBS=OFF -DLLVM_BUILD_LLVM_DYLIB=ON -DLLVM_BUILD_LLVM_C_DYLIB=OFF -DLLVM_TARGETS_TO_BUILD=X86 \\
+    -DLLVM_TOOL_{LLVM_CONFIG,LTO,REMARKS_SHLIB}_BUILD=OFF -DLLVM_BUILD_TOOLS=OFF -DLLVM_INCLUDE_{BENCHMARKS,DOCS,EXAMPLES,TESTS,UTILS}=OFF \\
+    -DLLVM_ENABLE_{LIBEDIT,LIBXML2,TERMINFO,ZLIB,ZSTD}=OFF
+rm -r "${COOKBOOK_STAGE}"/usr/{bin,share,lib/*.a}
+install_name_tool -id /usr/lib/libLLVM.dylib "${COOKBOOK_STAGE}/usr/lib/libLLVM.dylib"
+# Stands in for the one that LLVM builds, which would only run on Canopy.
+cat > "${COOKBOOK_STAGE}/usr/lib/llvm-config" <<'X'
+#!/bin/bash
+usr=$(cd "$(dirname "$0")/.." && pwd)
+for arg; do
+    case "$arg" in
+        --version) echo 19.1.7 ;;
+        --has-rtti) echo NO ;;
+        --shared-mode) echo shared ;;
+        --includedir) echo "$usr/include" ;;
+        --libdir) echo "$usr/lib" ;;
+        --cppflags | --cxxflags) echo "-I$usr/include" ;;
+        --ldflags) echo "-L$usr/lib" ;;
+        --libs) echo -lLLVM ;;
+        --libfiles) echo "$usr/lib/libLLVM.dylib" ;;
+        --components) sed -n 's/^set(LLVM_AVAILABLE_LIBS "*LLVM\\(.*\\)"*)/\\1/p' "$usr/lib/cmake/llvm/LLVMConfig.cmake" \\
+            | sed 's/;LLVM/ /g' | tr A-Z a-z
+            echo all-targets engine native ;;
+    esac
+done
+X
+chmod +x "${COOKBOOK_STAGE}/usr/lib/llvm-config"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/cmake/**", "usr/lib/llvm-config"]

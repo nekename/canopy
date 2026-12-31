@@ -5,7 +5,7 @@ XNU's makefiles expect macOS and Xcode. The container (`container/Containerfile`
 - **Compiler:** Debian's clang, targeting `x86_64-apple-macos26.5`, with the linker and Mach-O tools from cctools-port.
 - **Apple build tools:** `migcom` is built from Apple's bootstrap_cmds. `iig` is closed source, so PureDarwin's iig-tools stands in for it.
 - **Xcode projects:** Facebook's xcbuild stands in for `xcodebuild`. `container/xcode` describes the platform, architectures and product types that it expects from Xcode, as well as the rules for MIG and DTrace.
-- **Rust:** rustup installs a pinned release with the standard library for `x86_64-apple-darwin`, as Debian's is too old for uutils. Programs link with the same clang and SDK as everything else.
+- **Rust:** rustup installs a pinned release with the standard library for `x86_64-apple-darwin`, as Debian's is too old for uutils. Mesa needs a newer cbindgen than Debian's as well. Programs link with the same clang and SDK as everything else.
 - **Shims:** `container/shims` holds small replacements for `xcrun`, `plutil`, `sw_vers` and similar, installed at their macOS paths so that the makefiles need no patches.
 
 There is no macOS SDK. `packages/kernel/build.sh` assembles a small one for the kernel from AvailabilityVersions and the headers in `packages/kernel/include`, and `packages/libsystem/headers.sh` one for everything else.
