@@ -300,3 +300,23 @@
 	path = upstream/sudo
 	url = https://github.com/sudo-project/sudo
 	shallow = true
+[submodule "upstream/drm-kmod"]
+	path = upstream/drm-kmod
+	url = https://github.com/freebsd/drm-kmod
+	update = none
+	shallow = true
+[submodule "upstream/linux"]
+	path = upstream/linux
+	url = https://github.com/torvalds/linux
+	update = none
+	shallow = true
+[submodule "upstream/umr"]
+	path = upstream/umr
+	url = https://gitlab.freedesktop.org/tomstdenis/umr.git
+	update = none
+	shallow = true
+[submodule "upstream/linux-firmware"]
+	path = upstream/linux-firmware
+	url = https://gitlab.com/kernel-firmware/linux-firmware.git
+	update = none
+	shallow = true
