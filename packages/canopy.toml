@@ -21,6 +21,7 @@ network_cmds = {}
 pkgutils = {}
 sed = {}
 su = {}
+sudo = {}
 tzdata = {}
 
 # Packages only contain files and links, so the directories that start out empty are here.
@@ -72,6 +73,12 @@ mode = 0o1777
 path = "/etc/pkg.d"
 data = ""
 directory = true
+
+[[files]]
+path = "/etc/sudoers.d"
+data = ""
+directory = true
+mode = 0o750
 
 # The home directory of the preset account in packages/base
 [[files]]

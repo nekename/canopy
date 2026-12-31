@@ -5,7 +5,7 @@
 
 | Account | Purpose |
 | --- | --- |
-| `canopy` | Everyday use. It is in the `admin` group, whose members may become root with `su` |
+| `canopy` | Everyday use. It is in the `admin` group, whose members may run programs as root with `sudo` or `su` |
 | `root` | Administration |
 
 There is nothing to create accounts with yet. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
@@ -14,7 +14,8 @@ There is nothing to create accounts with yet. An account is a line in `/etc/mast
 | --- | --- |
 | `getty`, `login`, `passwd` | Apple's system_cmds |
 | `su` | Apple's shell_cmds |
-| PAM, which checks passwords for `login` and `su`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
+| `sudo` | [sudo](https://www.sudo.ws), unmodified |
+| PAM, which checks passwords for `login`, `su` and `sudo`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
 | Hashes of passwords (SHA-512) | PureDarwin's addition to Apple's `crypt` |
 
 The `console` service (see [init.md](init.md)) runs `getty`, which takes the console away from processes that still use it, asks for a name and starts `login`.
@@ -27,11 +28,12 @@ The `console` service (see [init.md](init.md)) runs `getty`, which takes the con
 
 macOS keeps accounts in Open Directory, which is closed source. The kernel is therefore built without the interface through which it asks for them (see [kernel.md](kernel.md)), and `pam_unix` from OpenPAM, which macOS leaves out, checks the passwords.
 
-Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a member of `admin` and as another user, changing a password, and `reboot`.
+Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a member of `admin` and as another user, changing a password, and `reboot`. With `sudo`: the same users, other target users, remembered passwords, `NOEXEC`, and stopping programs with Ctrl-C and Ctrl-Z.
 
 ## Limitations
 
 - `pkg` keeps files that were changed locally. After a password has been changed, accounts that a later version of `base` adds are missing from `/etc/master.passwd`.
 - Passwords do not expire, and `passwd` accepts a short one if it is entered often enough.
-- There is no `sudo`.
+- There is no log of who used `sudo` or `su`, as nothing provides syslog.
+- `visudo` and `sudoedit` need an editor, and there is none yet. Files in `/etc/sudoers.d` can be written with `sudo tee`.
 - Everyone may write to `/dev/console`, as on macOS, but only the user who is logged in can read from it.

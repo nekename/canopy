@@ -8,7 +8,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
 | `sysctl` | Apple's system_cmds |
-| `login`, `passwd`, `su` | Apple's, see [accounts.md](accounts.md) |
+| `login`, `passwd`, `su`, `sudo` | See [accounts.md](accounts.md) |
 | `ioreg` | Apple's IOKitTools |
 | `ifconfig`, `route`, `ping`, `ping6`, `arp`, `ndp`, `netstat` | Apple's network_cmds |
 | `mount`, `umount` | Apple's diskdev_cmds |

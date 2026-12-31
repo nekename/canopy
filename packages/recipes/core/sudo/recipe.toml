@@ -1,0 +1,32 @@
+[package]
+description = "Runs programs as another user, for members of admin"
+version = "1.9.17p2"
+dependencies = ["openpam"]
+
+[source]
+path = "/build/src/sudo"
+
+# Without the parts that need a log server or a mail server. libtool takes the linker for GNU ld.
+[build]
+template = "custom"
+dependencies = ["openpam", "openpam.dev"]
+script = """
+DYNAMIC_INIT
+"${COOKBOOK_SOURCE}/configure" --host=x86_64-apple-darwin25 --prefix=/usr --sysconfdir=/etc --libexecdir=/usr/libexec \
+    --with-rundir=/run/sudo --with-vardir=/var/db/sudo --with-pam --without-sendmail --with-env-editor \
+    --without-logincap --with-secure-path=/usr/bin:/bin:/usr/sbin:/sbin --enable-static-sudoers --disable-shared-libutil \
+    --disable-log-server --disable-log-client --disable-openssl --disable-nls --enable-zlib=builtin \
+    lt_cv_prog_gnu_ld=no
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}" INSTALL_OWNER=
+rm "${COOKBOOK_STAGE}"/usr/libexec/sudo/*.{a,la}
+sed -i 's/^# %wheel ALL=(ALL:ALL) ALL$/%admin ALL=(ALL:ALL) ALL/' "${COOKBOOK_STAGE}/etc/sudoers"
+mkdir -p "${COOKBOOK_STAGE}/etc/pam.d"
+cat > "${COOKBOOK_STAGE}/etc/pam.d/sudo" <<'X'
+# sudo: auth account password session
+auth       required       pam_unix.so
+account    required       pam_unix.so
+password   required       pam_deny.so
+session    required       pam_permit.so
+X
+"""
