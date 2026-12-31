@@ -16,7 +16,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 - **Source:** Sources are submodules as everywhere else, not downloads. A `path` of `/build/src/<project>` is a submodule with its patches applied.
 - **Compilers:** Recipes that call `DYNAMIC_INIT`, as the templates do, get the options for the packages they depend on. The SDK of libSystem is always there, like relibc is for Redox.
-- **Dependencies:** Packages that provide a library that a program links with are added automatically, except libSystem. Programs that a package runs have to be listed.
+- **Dependencies:** Packages that provide a library that a program links with are added automatically, except libSystem. Programs that a package runs have to be listed, and so do libraries that it needs to build, such as `libiconv` for Rust programs that use the `libc` crate.
 - **Development files:** Headers and static libraries go to an optional package, such as `ncurses.dev`, which other recipes depend on to build.
 - **Build machine:** `host:` in front of a dependency builds it for the build machine, as for the compiler of s6-rc's database.
 - **Version:** It is only shown to the user. `pkg` compares the contents.

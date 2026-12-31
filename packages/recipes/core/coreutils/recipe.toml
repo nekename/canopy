@@ -7,6 +7,7 @@ path = "/build/src/coreutils"
 # The makefile links the names of the utilities to the single program. Its source uses the patched copy of ctrlc.
 [build]
 template = "custom"
+dependencies = ["libiconv"]
 script = """
 DYNAMIC_INIT
 /canopy/patches/apply.sh ctrlc

@@ -98,7 +98,7 @@
                  source_dir,
 --- a/src/cook/script.rs
 +++ b/src/cook/script.rs
-@@ -37,6 +37,16 @@ function DYNAMIC_INIT {
+@@ -37,6 +37,17 @@ function DYNAMIC_INIT {
      # TODO: check paths for spaces
      export LDFLAGS="${USER_LDFLAGS}-Wl,-rpath-link,${COOKBOOK_SYSROOT}/lib -L${COOKBOOK_SYSROOT}/lib -Wl,--export-dynamic"
      rustflags="-C target-feature=-crt-static -L native=${COOKBOOK_SYSROOT}/lib -C link-arg=-Wl,-rpath-link,${COOKBOOK_SYSROOT}/lib"
@@ -109,6 +109,7 @@
 +        [ ! -d "${frameworks}" ] || export CPPFLAGS+=" -iframework ${frameworks}"
 +        export LDFLAGS="${USER_LDFLAGS}-L${COOKBOOK_SYSROOT}/lib"
 +        rustflags="-L native=${COOKBOOK_SYSROOT}/lib"
++        [ ! -d "${frameworks}" ] || rustflags+=" -L framework=${frameworks}"
 +        # Only ELF files are stripped after the build, so leave it to Cargo
 +        unset CARGO_PROFILE_RELEASE_STRIP
 +    fi

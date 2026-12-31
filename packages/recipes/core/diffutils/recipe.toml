@@ -6,6 +6,7 @@ path = "/build/src/diffutils"
 
 [build]
 template = "custom"
+dependencies = ["corefoundation"]
 script = """
 DYNAMIC_INIT
 cookbook_cargo

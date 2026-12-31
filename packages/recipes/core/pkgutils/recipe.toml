@@ -7,4 +7,5 @@ path = "/build/src/pkgutils"
 
 [build]
 template = "cargo"
+dependencies = ["libiconv"]
 cargopath = "pkg-cli"

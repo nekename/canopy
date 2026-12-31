@@ -6,4 +6,5 @@ path = "/build/src/grep"
 
 [build]
 template = "cargo"
+dependencies = ["libiconv"]
 cargoflags = ["--bin grep"]
