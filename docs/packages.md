@@ -55,6 +55,5 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 - Packages contain only files and links. Empty directories are in `packages/canopy.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
 - `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
 - A new release of libSystem does not rebuild the packages that use it.
-- Installing over the network has not been tested.
 
-Tested in QEMU: listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.
+Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.

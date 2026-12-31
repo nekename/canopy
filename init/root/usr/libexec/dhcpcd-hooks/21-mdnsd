@@ -1,0 +1,4 @@
+# mdnsd reads the name servers in /etc/resolv.conf again when it gets SIGHUP.
+if $if_configured && { $if_up || $if_down || [ "$reason" = ROUTERADVERT ]; }; then
+	/usr/bin/s6-svc -h /run/service/mdnsd
+fi

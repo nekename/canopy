@@ -1,5 +1,5 @@
 [package]
-description = "Accounts and settings of the shell"
+description = "Accounts, settings of the shell and names for the network"
 version = "0.1.0"
 
 [source]
@@ -11,4 +11,7 @@ script = """
 cp -a "${COOKBOOK_SOURCE}/." "${COOKBOOK_STAGE}/"
 chmod 600 "${COOKBOOK_STAGE}/etc/master.passwd"
 ln -s usr/bin "${COOKBOOK_STAGE}/bin"
+cp /build/src/freebsd/{lib/libc/net/protocols,usr.sbin/services_mkdb/services} "${COOKBOOK_STAGE}/etc/"
+mkdir "${COOKBOOK_STAGE}/var"
+ln -s ../run "${COOKBOOK_STAGE}/var/run"
 """

@@ -1,0 +1,4 @@
+#!/usr/bin/execlineb -P
+# Configures every wired network interface, also ones that appear later.
+fdmove -c 2 1
+/sbin/dhcpcd --nobackground --quiet

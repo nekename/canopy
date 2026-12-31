@@ -1,0 +1,4 @@
+#!/usr/bin/execlineb -P
+# Looks up host names for libSystem.
+fdmove -c 2 1
+/usr/sbin/mdnsd -foreground

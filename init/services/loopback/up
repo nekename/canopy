@@ -1,0 +1,2 @@
+if { /sbin/ifconfig lo0 inet 127.0.0.1 netmask 255.0.0.0 up }
+/sbin/ifconfig lo0 inet6 ::1 prefixlen 128

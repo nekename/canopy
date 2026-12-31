@@ -40,6 +40,11 @@ directory = true
 mode = 0o1777
 
 [[files]]
+path = "/var/db"
+data = ""
+directory = true
+
+[[files]]
 path = "/var/empty"
 data = ""
 directory = true

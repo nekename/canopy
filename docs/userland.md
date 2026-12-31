@@ -15,7 +15,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | IOKit, which finds devices, and libutil | Apple's IOKitUser and libutil, which the FAT tools use |
 | `pkg` | Redox's pkgutils (see [packages.md](packages.md)) |
 
-`/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the accounts and the shell's settings.
+`/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the accounts, the shell's settings and `/etc/hosts`.
 
 Bash is licensed under the GPLv3, so images that include it have to be distributed with its source. Nothing else links with it.
 
