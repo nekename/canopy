@@ -1,0 +1,19 @@
+[package]
+description = "The XNU kernel, with the extensions that every machine needs"
+version = "12377.121.6"
+dependencies = ["bash", "coreutils", "grep", "ioreg", "kc-tools", "msdosfs", "sed", "sysctl"]
+
+# Extensions depend on this package, so it also runs when one is installed, updated or removed.
+[[package.triggers]]
+action = ["usr/libexec/link-kernel"]
+upward = true
+
+[source]
+path = "/build/kernel"
+
+[build]
+template = "custom"
+dev-dependencies = ["host:kc-tools"]
+script = """
+cp -a "${COOKBOOK_SOURCE}/." "${COOKBOOK_STAGE}/"
+"""

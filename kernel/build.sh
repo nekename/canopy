@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the XNU kernel. Runs in the container; work happens in /build, results go to out/.
+# Builds the XNU kernel. Runs in the container; the result goes to /build/kernel.
 set -euo pipefail
 
 root=/canopy
@@ -51,5 +51,9 @@ xcrun libtool -static -o $CANOPY_SDK/usr/local/lib/kernel/libcanopy_cc_kext.a $o
 
 kernel_make all
 
-mkdir -p $root/out
-cp $obj/xnu/RELEASE_X86_64/kernel $root/out/kernel
+# What the kernel package contains. System.kext describes the kernel's interfaces to extensions.
+rm -rf /build/kernel
+mkdir -p /build/kernel/System/Library/{Extensions,Kernels} /build/kernel/usr/libexec
+cp -p $obj/xnu/RELEASE_X86_64/kernel /build/kernel/System/Library/Kernels/
+cp -a $obj/xnu/RELEASE_X86_64/config/System.kext /build/kernel/System/Library/Extensions/
+cp -p $root/kernel/link-kernel /build/kernel/usr/libexec/

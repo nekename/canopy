@@ -1,6 +1,6 @@
 # Kernel extensions
 
-XNU contains no hardware drivers. Everything beyond the CPU comes from extensions, which `kexts/build.sh` builds and `boot/build.sh` links into the kernel collection.
+XNU contains no hardware drivers. Everything beyond the CPU comes from extensions, which `kexts/build.sh` builds. They are [packages](packages.md#kernel), and are linked with the kernel into one file on the machine.
 
 | Extension | Purpose | Source |
 | --- | --- | --- |

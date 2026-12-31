@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the kernel extensions into /build/kexts. Runs in the container.
+# Builds the kernel extensions into /build/kexts and /build/kernel. Runs in the container.
 set -euo pipefail
 
 obj=/build/obj/kexts
@@ -30,3 +30,9 @@ cmake -G Ninja -S /canopy/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTE
 ninja -C $obj
 rm -rf /build/kexts
 cmake --install $obj --prefix /build/kexts
+
+# No machine boots without these, so they are packaged with the kernel.
+for kext in amfi AppleAPIC AppleI386PCI corecrypto IOACPIFamily IOPCIFamily PDACPIPlatform PDSPIFamily pthread; do
+    rm -rf /build/kernel/System/Library/Extensions/$kext.kext
+    mv /build/kexts/System/Library/Extensions/$kext.kext /build/kernel/System/Library/Extensions/
+done

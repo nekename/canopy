@@ -11,7 +11,7 @@ for project in iig-tools xcbuild; do
     done
 done
 
-for project in apple-libdispatch iig-tools kc-tools; do
+for project in apple-libdispatch iig-tools; do
     cmake -G Ninja -S /src/$project -B /tmp/$project -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=$prefix -DBUILD_TESTING=OFF
     ninja -C /tmp/$project install

@@ -5,7 +5,7 @@ RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v 
 .PHONY: image kernel kexts libsystem packages run container clean
 
 # Bootable image, out/boot.img
-image: kexts packages
+image: packages
 	$(RUN) canopy boot/build.sh
 
 kernel: container
@@ -19,7 +19,7 @@ libsystem: kernel
 	$(RUN) canopy libsystem/locales.sh
 
 # All packages of the image, or only those in PACKAGES. The repository is out/repo.
-packages: libsystem
+packages: kexts libsystem
 	$(RUN) canopy packages/build.sh $(PACKAGES)
 
 # Boot the image in QEMU; press Ctrl-A X to quit.

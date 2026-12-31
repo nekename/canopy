@@ -1,4 +1,4 @@
-# What the image contains besides the kernel, for Redox's installer. Dependencies are added automatically.
+# What the image contains, for Redox's installer. Dependencies are added automatically.
 [packages]
 base = {}
 bash = {}
@@ -8,6 +8,10 @@ diffutils = {}
 findutils = {}
 grep = {}
 init = {}
+kernel = {}
+kext-freebsd-storage = {}
+kext-msdosfs = {}
+kext-zfs = {}
 libiconv = {}
 libsystem = {}
 locales = {}
@@ -64,4 +68,4 @@ directory = true
 # pkg refuses to remove these.
 [[files]]
 path = "/etc/pkg/packages.toml"
-data = 'protected = ["base", "bash", "coreutils", "init", "libsystem", "pkgutils"]'
+data = 'protected = ["base", "bash", "coreutils", "init", "kernel", "kext-freebsd-storage", "kext-msdosfs", "kext-zfs", "libsystem", "pkgutils"]'

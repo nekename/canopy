@@ -1,0 +1,14 @@
+[package]
+description = "PureDarwin's linker for the kernel and its extensions"
+version = "0.1"
+
+[source]
+path = "/build/src/kc-tools"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/bin"
+s="${COOKBOOK_SOURCE}"
+${CC:-cc} -w -O2 -I"$s/include" "$s"/src/{kc_builder,fileset}.c "$s"/lib/*.c -o "${COOKBOOK_STAGE}/usr/bin/kc-builder"
+"""

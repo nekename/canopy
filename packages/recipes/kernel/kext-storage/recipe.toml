@@ -1,0 +1,14 @@
+[package]
+description = "Apple's kernel extension for disks and partitions"
+version = "337.100.1"
+dependencies = ["kernel"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/IOStorageFamily.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/IOStorageFamily.kext"
+"""

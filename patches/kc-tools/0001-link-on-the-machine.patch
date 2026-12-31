@@ -1,0 +1,166 @@
+Link on Canopy itself
+
+- Put extensions after the ones they depend on, so that callers need not know the order.
+- Allow 256 extensions instead of 64, and fail if there are more. The arrays would overflow.
+- Fail if an extension cannot be linked instead of leaving it out, and if the result cannot be written.
+
+diff --git a/include/linker.h b/include/linker.h
+index 17fa9e1..eb9fa21 100644
+--- a/include/linker.h
++++ b/include/linker.h
+@@ -2,6 +2,8 @@
+ #include <stdint.h>
+ #include <stddef.h>
+ 
++#define MAX_KEXTS 256
++
+ typedef struct {
+   char *name;
+   uint64_t addr;
+diff --git a/src/fileset.c b/src/fileset.c
+index 866a447..a5f6564 100644
+--- a/src/fileset.c
++++ b/src/fileset.c
+@@ -488,10 +488,10 @@ int fileset_assemble(const uint8_t *kernel_data, size_t kernel_size,
+   // within the KC file.
+   uint64_t pt_vmaddr  = prelink_text ? prelink_text->vmaddr  : 0;
+   uint64_t pt_fileoff = prelink_text ? prelink_text->fileoff : 0;
+-  uint32_t kext_fe_cmdsize[64];
++  uint32_t kext_fe_cmdsize[MAX_KEXTS];
+   uint32_t kext_fe_total = 0;
+   size_t   n_kext_fe = (prelink_text ? num_kexts : 0);
+-  if (n_kext_fe > 64) n_kext_fe = 64;
++  if (n_kext_fe > MAX_KEXTS) n_kext_fe = MAX_KEXTS;
+   for (size_t i = 0; i < n_kext_fe; i++) {
+     if (kexts[i].codeless) { kext_fe_cmdsize[i] = 0; continue; }  // no segments
+     uint32_t idlen = (uint32_t)strlen(kexts[i].bundle_id) + 1;
+@@ -522,7 +522,7 @@ int fileset_assemble(const uint8_t *kernel_data, size_t kernel_size,
+     uint8_t *data;
+     uint32_t size;
+     const char *name;
+-  } payload_segs[2 + 64 * 8];
++  } payload_segs[2 + MAX_KEXTS * 8];
+   size_t payload_seg_count = 0;
+   uint64_t data_end_vmaddr = data_seg ? data_seg->vmaddr + data_seg->vmsize : 0;
+   uint64_t text_exec_vmaddr = text_exec_seg ? text_exec_seg->vmaddr : 0;
+diff --git a/src/kc_builder.c b/src/kc_builder.c
+index d4e75ff..a83bd34 100644
+--- a/src/kc_builder.c
++++ b/src/kc_builder.c
+@@ -42,7 +42,10 @@ static int write_file(const char *path, const uint8_t *data, size_t size) {
+ 
+   int r = (fwrite(data, 1, size, f) == size) ? 0 : -1;
+ 
+-  fclose(f);
++  if (fclose(f) != 0)
++    r = -1;
++  if (r != 0)
++    perror(path);
+   return r;
+ }
+ 
+@@ -53,6 +56,7 @@ typedef struct {
+   char exe_name[128];
+   char *info_plist_xml;
+   size_t info_plist_len;
++  PlistNode *plist;
+   uint8_t *binary;
+   size_t binary_size;
+ } KextBundle;
+@@ -88,7 +92,7 @@ static int load_kext(const char *kext_dir, const char *prefix, KextBundle *out)
+     if (bexe)
+       strncpy(out->exe_name, bexe, sizeof(out->exe_name) - 1);
+ 
+-    plist_free(plist);
++    out->plist = plist;
+   }
+ 
+   if (!out->exe_name[0]) {
+@@ -120,6 +124,29 @@ static int load_kext(const char *kext_dir, const char *prefix, KextBundle *out)
+   return 0;
+ }
+ 
++// Puts each kext after the ones in its OSBundleLibraries.
++static int sort_kexts(KextBundle *kexts, int count) {
++  for (int done = 0; done < count; done++) {
++    int next = done;
++    for (; next < count; next++) {
++      PlistNode *libraries = kexts[next].plist ? plist_dict_get(kexts[next].plist, "OSBundleLibraries") : NULL;
++      int other = done;
++      while (other < count && (other == next || !libraries || !plist_dict_get(libraries, kexts[other].id)))
++        other++;
++      if (other == count)
++        break;
++    }
++    if (next == count) {
++      fprintf(stderr, "%s and other kexts depend on each other\n", kexts[done].id);
++      return -1;
++    }
++    KextBundle kext = kexts[next];
++    memmove(&kexts[done + 1], &kexts[done], (size_t)(next - done) * sizeof(*kexts));
++    kexts[done] = kext;
++  }
++  return 0;
++}
++
+ static void usage(const char *prog) {
+   fprintf(stderr,
+     "Usage: %s -kernel <file> -kext <dir.kext> [...] -o <output>\n"
+@@ -140,8 +167,6 @@ static void usage(const char *prog) {
+     prog);
+ }
+ 
+-#define MAX_KEXTS 64
+-
+ int main(int argc, char *argv[]) {
+   const char *kernel_path = NULL;
+   const char *output_path = NULL;
+@@ -157,9 +182,11 @@ int main(int argc, char *argv[]) {
+     if (!strcmp(argv[i], "-kernel") && i + 1 < argc) {
+       kernel_path = argv[++i];
+     } else if (!strcmp(argv[i], "-kext") && i + 1 < argc) {
+-      if (num_kext_paths < MAX_KEXTS) kext_paths[num_kext_paths++] = argv[++i];
++      if (num_kext_paths + num_codeless_paths == MAX_KEXTS) { fprintf(stderr, "too many kexts\n"); return 1; }
++      kext_paths[num_kext_paths++] = argv[++i];
+     } else if (!strcmp(argv[i], "-codeless") && i + 1 < argc) {
+-      if (num_codeless_paths < MAX_KEXTS) codeless_paths[num_codeless_paths++] = argv[++i];
++      if (num_kext_paths + num_codeless_paths == MAX_KEXTS) { fprintf(stderr, "too many kexts\n"); return 1; }
++      codeless_paths[num_codeless_paths++] = argv[++i];
+     } else if (!strcmp(argv[i], "-o") && i + 1 < argc) {
+       output_path = argv[++i];
+     } else if (!strcmp(argv[i], "-prefix") && i + 1 < argc) {
+@@ -191,9 +218,12 @@ int main(int argc, char *argv[]) {
+   KextBundle kbundles[MAX_KEXTS];
+   int nkexts = 0;
+   for (int i = 0; i < num_kext_paths; i++) {
+-    if (load_kext(kext_paths[i], prefix, &kbundles[nkexts]) == 0)
+-      nkexts++;
++    if (load_kext(kext_paths[i], prefix, &kbundles[nkexts]) != 0)
++      return 1;
++    nkexts++;
+   }
++  if (sort_kexts(kbundles, nkexts) != 0)
++    return 1;
+ 
+   if (num_kext_paths > 0 && nkexts == 0) {
+     fprintf(stderr, "No kexts loaded\n");
+@@ -226,8 +256,8 @@ int main(int argc, char *argv[]) {
+     lk->info_plist_len = kb->info_plist_len;
+ 
+     if (link_kext(kb->binary, kb->binary_size, &ksyms, vmcursor, lk) != 0) {
+-      fprintf(stderr, "link_kext failed for %s (skipping)\n", kb->id);
+-      continue;
++      fprintf(stderr, "link_kext failed for %s\n", kb->id);
++      return 1;
+     }
+     patch_kmod_info(lk);
+     symtab_merge_from_linked(&ksyms, lk);
+@@ -264,7 +294,7 @@ int main(int argc, char *argv[]) {
+     }
+     if (!kb.info_plist_xml) {
+       fprintf(stderr, "codeless: no Info.plist in %s\n", codeless_paths[i]);
+-      continue;
++      return 1;
+     }
+     PlistNode *pl = plist_parse(kb.info_plist_xml, kb.info_plist_len);
+     const char *bid = pl ? plist_dict_get_str(pl, "CFBundleIdentifier") : NULL;

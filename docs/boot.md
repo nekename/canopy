@@ -4,11 +4,14 @@ GRUB loads the kernel collection from the EFI system partition with its `xnu_ker
 
 The kernel's boot arguments follow its name in `grub.cfg`. Variables there that start with `XNU.DeviceTree.` add to the device tree that GRUB gives the kernel; `%` escapes a byte. Canopy sets the UUID that the kernel waits for before mounting the root filesystem, the size of the NVRAM, and the UUID of the machine.
 
+The menu also has the previous kernel, if an [update](packages.md#kernel) has kept one. It starts by itself if the current one cannot be loaded, but not if that one fails later. `canopy_kernel` and `canopy_esp` in the boot arguments tell the running system which kernel this is and the UUID of the partition it came from.
+
 GRUB's support for XNU dates from before kernel collections. `patches/grub/0001-boot-current-xnu.patch` brings it up to date; the patch lists its changes.
 
 GRUB is licensed under the GPLv3. This does not affect the kernel, which is a separate program, but images that include GRUB have to be distributed with its source, including the patch.
 
 ## Limitations
 
+- GRUB and its configuration are not in a package, so updating them takes a new image.
 - XNU keeps track of at most 128 separate regions of memory. If the firmware reports more, it ignores the rest.
 - Booting has only been tested in QEMU, with OVMF as the firmware, and with and without a display.

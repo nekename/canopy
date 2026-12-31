@@ -1,0 +1,45 @@
+#!/bin/bash
+# Links the kernel with the installed extensions and makes the result the one that starts next. The kernel that is
+# running stays available in the boot menu. link-kernel <root> <output> only links, for the system in <root>.
+set -euo pipefail
+PATH=$PATH:/usr/sbin:/sbin
+
+link() {
+    local extensions=$1/System/Library/Extensions kext kexts=()
+    for kext in "$extensions"/*.kext; do
+        # pkg leaves empty directories behind when it removes one.
+        [ ! -e "$kext/Contents/Info.plist" ] || kexts+=(-kext "$kext")
+    done
+    for kext in "$extensions"/System.kext/PlugIns/*.kext; do kexts+=(-codeless "$kext"); done
+    local log
+    log=$(kc-builder -kernel "$1/System/Library/Kernels/kernel" "${kexts[@]}" -o "$2" 2>&1) || {
+        tail -n 3 <<< "$log" >&2
+        return 1
+    }
+}
+
+if [ $# = 2 ]; then
+    link "$@"
+    exit
+fi
+
+# grub.cfg says which kernel it loaded, and from which partition.
+arguments=$(sysctl -n kern.bootargs)
+[[ $arguments =~ canopy_kernel=([^ ]+) ]] && running=${BASH_REMATCH[1]}
+[[ $arguments =~ canopy_esp=([^ ]+) ]] && partition=${BASH_REMATCH[1]}
+disk=$(ioreg -rlw0 -d1 -c IOMedia | tr '\n' ' ' | sed 's/+-o /\n/g' | grep -i "\"UUID\" = \"$partition\"" |
+    sed -E 's/.*"BSD Name" = "([^"]*)".*/\1/')
+
+efi=/run/link-kernel
+mkdir -p $efi
+mount -t msdos "/dev/$disk" $efi
+trap 'rm -f $efi/kernel.new; umount $efi' EXIT
+
+link / $efi/kernel.new
+sync
+# Only the first time since the machine started, as /kernel is one that has never run after that.
+if [ "$running" = /kernel ] && [ ! -e /run/kernel-linked ]; then
+    mv -f $efi/kernel $efi/kernel.old
+fi
+touch /run/kernel-linked
+mv -f $efi/kernel.new $efi/kernel

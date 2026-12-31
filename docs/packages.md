@@ -1,6 +1,6 @@
 # Packages
 
-Everything above the kernel is a package, built and managed with [Redox](https://www.redox-os.org/)'s tools. The kernel and its extensions are not packages: `boot/build.sh` puts them in the image.
+Everything except the boot loader is a package, built and managed with [Redox](https://www.redox-os.org/)'s tools.
 
 | Tool | Part |
 | --- | --- |
@@ -21,7 +21,18 @@ Everything above the kernel is a package, built and managed with [Redox](https:/
 - **Build machine:** `host:` in front of a dependency builds it for the build machine, as for the compiler of s6-rc's database.
 - **Version:** It is only shown to the user. `pkg` compares the contents.
 
-`libsystem` and `locales` only pack what the scripts in `libsystem` have built, as every other package needs the SDK first.
+`libsystem` and `locales` only pack what the scripts in `libsystem` have built, as every other package needs the SDK first. In the same way, `kernel` and the `kext-` packages pack the results of `kernel/build.sh` and `kexts/build.sh`.
+
+## Kernel
+
+XNU starts from a single file, the kernel collection, which contains the kernel and its extensions. Packages cannot contain it, as it depends on which extensions are installed, so it is linked on the machine:
+
+- `kernel` has the kernel and the extensions that no machine starts without. Every other extension is in a package of its own that depends on it.
+- `kernel` has a trigger, which `pkg` runs after installing, updating or removing it or a package that depends on it. It runs `/usr/libexec/link-kernel`, which links a new collection with `kc-builder` and puts it on the EFI system partition as `/kernel`. It is used from the next start.
+- The collection that is running is kept as `/kernel.old`, which the boot menu offers as well (see [boot.md](boot.md)). Linking again before restarting replaces only `/kernel`, and so does linking while running the previous kernel.
+- If linking fails, for example because an extension is damaged, nothing on the partition changes. `pkg` reports the error and tries again the next time it runs.
+
+`boot/build.sh` links the collection of the image with the same script.
 
 ## Repositories
 
@@ -35,14 +46,15 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 | --- | --- |
 | redox | Build for Darwin: use options that Apple's linker has, find dependencies of Mach-O files, keep links when copying a source, use the patched redoxer |
 | redoxer | Accept Darwin as a target |
+| kc-tools | Put extensions in order, allow more than 64, and fail instead of leaving one out |
 | pkgutils | Manage the running system on Darwin as on Redox, and support repositories in directories |
 
 ## Limitations
 
 - Updates are not atomic. Each file is replaced in one step, but an interrupted update can leave a mix of old and new files.
-- Packages contain only files and links. Empty directories are in `packages/canopy.toml`, so a package cannot add one.
+- Packages contain only files and links. Empty directories are in `packages/canopy.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
 - `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
 - A new release of libSystem does not rebuild the packages that use it.
 - Installing over the network has not been tested, as there are no network drivers yet.
 
-Tested in QEMU: listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally.
+Tested in QEMU: listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.

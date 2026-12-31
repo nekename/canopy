@@ -24,7 +24,6 @@ COPY upstream/apple-libdispatch /src/apple-libdispatch
 COPY upstream/bootstrap_cmds /src/bootstrap_cmds
 COPY upstream/cctools-port /src/cctools-port
 COPY upstream/iig-tools /src/iig-tools
-COPY upstream/kc-tools /src/kc-tools
 COPY upstream/xcbuild /src/xcbuild
 COPY patches/iig-tools /src/patches/iig-tools
 COPY patches/xcbuild /src/patches/xcbuild

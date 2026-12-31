@@ -1,0 +1,14 @@
+[package]
+description = "Kernel extension for FAT file systems"
+version = "788.100.31"
+dependencies = ["kernel"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/msdosfs.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/msdosfs.kext"
+"""

@@ -1,0 +1,14 @@
+[package]
+description = "Kernel extension for ZFS"
+version = "2.4.3rc5"
+dependencies = ["kernel", "kext-storage"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/zfs.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/zfs.kext"
+"""
