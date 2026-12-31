@@ -376,3 +376,27 @@
 	path = upstream/libdisplay-info
 	url = https://gitlab.freedesktop.org/emersion/libdisplay-info
 	shallow = true
+[submodule "upstream/libdrm"]
+	path = upstream/libdrm
+	url = https://gitlab.freedesktop.org/mesa/libdrm.git
+	shallow = true
+[submodule "upstream/mesa"]
+	path = upstream/mesa
+	url = https://gitlab.freedesktop.org/mesa/mesa.git
+	shallow = true
+[submodule "upstream/elftoolchain"]
+	path = upstream/elftoolchain
+	url = https://github.com/elftoolchain/elftoolchain.git
+	shallow = true
+[submodule "upstream/Vulkan-Headers"]
+	path = upstream/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers.git
+	shallow = true
+[submodule "upstream/Vulkan-Loader"]
+	path = upstream/Vulkan-Loader
+	url = https://github.com/KhronosGroup/Vulkan-Loader.git
+	shallow = true
+[submodule "upstream/zlib"]
+	path = upstream/zlib
+	url = https://github.com/madler/zlib.git
+	shallow = true
