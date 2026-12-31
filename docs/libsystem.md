@@ -31,7 +31,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | dyld | Build with clang 19 |
 | Libc, libpthread | Declare a variable from an unpublished header; leave out Libc's fast path for APFS |
 | libdispatch | Build without work intervals, which the kernel only has on Arm |
-| Libinfo | Build with the published DNS-SD header and on Linux; export `getifmaddrs` |
+| Libinfo | Build with the published DNS-SD header and on Linux; export `getifmaddrs`; check group membership without Open Directory |
 | libmalloc | Define the variants of the nano allocator |
 | Libnotify | Use the public SDK |
 | libplatform | Define `ffs`, `ffsl`, `fls` and `flsl` |

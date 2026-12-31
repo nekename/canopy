@@ -1,0 +1,78 @@
+Check group membership without Open Directory
+
+Like the other lookups here, use the local accounts when Apple's closed-source directory service is missing.
+---
+--- a/membership.subproj/membership.c
++++ b/membership.subproj/membership.c
+@@ -29,6 +29,8 @@
+ #include <pwd.h>
+ #include <grp.h>
+ #include <unistd.h>
++
++int32_t getgrouplist_2(const char *, gid_t, gid_t **);
+ #include <mach/mach.h>
+ #include "membership.h"
+ #include "membershipPriv.h"
+@@ -968,6 +970,53 @@
+ }
+ #endif // DARWIN_DIRECTORY_AVAILABLE
+ 
++#if !DS_AVAILABLE
++/* Look the user's groups up in the local accounts. */
++static int
++_local_mbr_check_membership_ext(int userid_type, const void *userid, size_t userid_size, int groupid_type, const void *groupid, int *isMember)
++{
++	uuid_t user, group;
++	size_t groupid_size = (groupid_type == ID_TYPE_UID || groupid_type == ID_TYPE_GID) ? sizeof(id_t) : -1;
++	id_t uid, gid;
++	gid_t *groups = NULL;
++	int type, count, rc;
++	struct passwd pwd, *pwdp = NULL;
++	char buffer[4096];
++
++	if (userid_type == ID_TYPE_UUID) {
++		uuid_copy(user, userid);
++	} else if ((rc = mbr_identifier_to_uuid(userid_type, userid, userid_size, user)) != 0) {
++		return rc;
++	}
++	if (groupid_type == ID_TYPE_UUID) {
++		uuid_copy(group, groupid);
++	} else if ((rc = mbr_identifier_to_uuid(groupid_type, groupid, groupid_size, group)) != 0) {
++		return rc;
++	}
++
++	if (!parse_compatibility_uuid(user, &uid, &type) || type != MBR_REC_TYPE_USER ||
++	    getpwuid_r(uid, &pwd, buffer, sizeof(buffer), &pwdp) != 0 || pwdp == NULL) {
++		return ENOENT;
++	}
++
++	(*isMember) = 0;
++	if (!parse_compatibility_uuid(group, &gid, &type) || type != MBR_REC_TYPE_GROUP) {
++		return 0;
++	}
++	count = getgrouplist_2(pwd.pw_name, pwd.pw_gid, &groups);
++	if (count < 0) {
++		return EIO;
++	}
++	while (count-- > 0) {
++		if (groups[count] == gid) {
++			(*isMember) = 1;
++		}
++	}
++	free(groups);
++	return 0;
++}
++#endif
++
+ LIBINFO_EXPORT
+ int
+ mbr_check_membership_ext(int userid_type, const void *userid, size_t userid_size, int groupid_type, const void *groupid, int refresh, int *isMember)
+@@ -1001,6 +1050,8 @@
+ 
+ #ifdef DS_AVAILABLE
+ 	result = _od_mbr_check_membership_ext(userid_type, userid, userid_size, groupid_type, groupid, refresh, isMember);
++#else
++	result = _local_mbr_check_membership_ext(userid_type, userid, userid_size, groupid_type, groupid, isMember);
+ #endif
+ 
+ 	return result;
