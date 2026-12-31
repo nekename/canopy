@@ -39,7 +39,7 @@ target_link_libraries(libkmod PRIVATE xnu_kernel_headers AvailabilityHeaders)
 include(${UPSTREAM}/corecrypto/pd/kext.cmake)
 
 set(PUREDARWIN_KEXTS ${PUREDARWIN_SOURCE_DIR}/src/Kernel/Extensions)
-add_subdirectory(${PUREDARWIN_KEXTS}/Core/amfi amfi)
+add_subdirectory(/build/src/amfi amfi)
 add_subdirectory(pthread)
 add_subdirectory(IOACPIFamily)
 add_subdirectory(${PUREDARWIN_KEXTS}/Bus/PDSPIFamily PDSPIFamily)

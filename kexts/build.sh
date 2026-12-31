@@ -11,7 +11,8 @@ $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kerne
     -x c /dev/null -o $obj/libSystem.dylib
 
 /canopy/kexts/freebsd.sh
-for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/fbsdkpi; do
+for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/Extensions/Core/amfi \
+    PureDarwin/src/Kernel/fbsdkpi; do
     /canopy/patches/apply.sh $project
 done
 

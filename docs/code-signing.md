@@ -7,7 +7,9 @@ On macOS, two closed-source extensions decide what may run: AppleMobileFileInteg
 
 Canopy follows PureDarwin in replacing them:
 
-- **AMFI** is replaced by a permissive stand-in, `amfi.kext`, which approves every signature.
+- **AMFI** is replaced by a permissive stand-in, `amfi.kext`, which approves every signature. A patch makes it tell dyld to ignore `DYLD_` variables in setuid programs. Otherwise whoever starts one could load their own code into it, and become root.
 - **AppleImage4** has no replacement. Kernel patch 0006 leaves trust caches disabled instead of panicking.
 
 Entitlements are the privileges that a program's signature says it holds. The stand-in reads them from the signature without verifying it, so an entitlement check in the kernel offers no protection against a program that was signed to pass it. Ordinary Unix permissions still apply.
+
+Tested in QEMU: `DYLD_PRINT_LIBRARIES` works for an ordinary program, and is ignored in a setuid one and removed from its environment.

@@ -1,0 +1,15 @@
+--- a/amfi_kext_main.c
++++ b/amfi_kext_main.c
+@@ -579,10 +579,10 @@
+ static int
+ pd_amfi_policy_syscall(struct proc *p, int call, user_addr_t arg)
+ {
+-	(void)p;
+ 	if (call == 90) {
+ 		uint64_t args[2];
+-		uint64_t allow = ~0ull;         // Same grant as PureDarwin's own dyld stub
++		// Whoever starts a setuid program must not choose the code that runs in it
++		uint64_t allow = proc_issetugid(p) ? 0 : ~0ull;
+ 		int error = copyin(arg, args, sizeof(args));
+ 
+ 		if (error == 0 && args[1] != 0) {
