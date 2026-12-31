@@ -85,4 +85,4 @@ gid = 20
 # pkg refuses to remove these.
 [[files]]
 path = "/etc/pkg/packages.toml"
-data = 'protected = ["base", "bash", "coreutils", "init", "kernel", "kext-freebsd-storage", "kext-msdosfs", "kext-zfs", "libsystem", "pkgutils"]'
+data = 'protected = ["base", "bash", "coreutils", "init", "kernel", "kext-freebsd-storage", "kext-msdosfs", "kext-zfs", "libsystem", "login", "openpam", "pam_modules", "pkgutils"]'

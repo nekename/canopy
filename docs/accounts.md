@@ -17,6 +17,8 @@ There is nothing to create accounts with yet. An account is a line in `/etc/mast
 | PAM, which checks passwords for `login` and `su`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
 | Hashes of passwords (SHA-512) | PureDarwin's addition to Apple's `crypt` |
 
+The `console` service (see [init.md](init.md)) runs `getty`, which takes the console away from processes that still use it, asks for a name and starts `login`.
+
 ## Patches
 
 | Project | Purpose |
