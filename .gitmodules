@@ -296,3 +296,7 @@
 	path = upstream/shell_cmds
 	url = https://github.com/apple-oss-distributions/shell_cmds
 	shallow = true
+[submodule "upstream/sudo"]
+	path = upstream/sudo
+	url = https://github.com/sudo-project/sudo
+	shallow = true
