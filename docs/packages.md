@@ -44,7 +44,7 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 
 | Project | Purpose |
 | --- | --- |
-| redox | Build for Darwin: use options that Apple's linker has, find dependencies of Mach-O files, keep links when copying a source, use the patched redoxer |
+| redox | Build for Darwin: use options that Apple's linker has, find dependencies of Mach-O files, keep links when copying a source, use the patched redoxer, describe Darwin to CMake, and keep the build machine's libraries apart in Meson |
 | redoxer | Accept Darwin as a target |
 | kc-tools | Put extensions in order, allow more than 64, and fail instead of leaving one out |
 | pkgutils | Manage the running system on Darwin as on Redox, support repositories in directories, and keep setuid bits, which Linux clears when a file is written without full root rights, as in the container |

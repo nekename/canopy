@@ -1,10 +1,12 @@
 FROM docker.io/library/debian:trixie
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        autoconf automake autopoint bison ca-certificates clang cmake dosfstools ed fdisk flex g++ gawk \
-        gcc-x86-64-linux-gnu gettext git libbsd-dev libc++-19-dev libc++abi-19-dev libpng-dev libssl-dev libxml2-dev lld llvm llvm-dev m4 \
-        make mtools ninja-build original-awk ovmf patch pax perl pkg-config python3 qemu-system-x86 rpcsvc-proto rsync rustup tcsh \
-        unifdef uuid-dev xxd zlib1g-dev \
+        autoconf automake autopoint bindgen bison ca-certificates cbindgen clang cmake dosfstools ed fdisk flex g++ \
+        gawk gcc-x86-64-linux-gnu gettext git glslang-tools gperf hwdata just libbsd-dev libc++-19-dev libc++abi-19-dev \
+        libclang-19-dev libclc-19 libclc-19-dev libexpat1-dev libllvmspirvlib-19-dev libltdl-dev libpng-dev \
+        libssl-dev libtool libxml2-dev lld llvm llvm-dev m4 make meson mtools nasm ninja-build original-awk ovmf \
+        patch pax perl pkg-config python3 python3-mako python3-packaging python3-yaml qemu-system-x86 rpcsvc-proto \
+        rsync rustup spirv-tools tcsh unifdef uuid-dev xsltproc xxd zlib1g-dev \
     && update-alternatives --set awk /usr/bin/original-awk \
     && ln -sf bash /bin/sh \
     && groupadd wheel \
@@ -35,6 +37,7 @@ COPY container/shims/clang container/shims/host-cc /opt/toolchain/bin/
 RUN ln -s clang /opt/toolchain/bin/clang++ && ln -s clang /opt/toolchain/bin/cc \
     && ln -s /opt/toolchain/bin/clang /usr/local/bin/x86_64-apple-darwin-clang \
     && ln -s /opt/toolchain/bin/clang /usr/local/bin/x86_64-apple-darwin-clang++ \
+    && ln -s /opt/toolchain/bin/install_name_tool /opt/toolchain/bin/otool /usr/local/bin/ \
     && ln -s /usr/bin/pkg-config /usr/local/bin/x86_64-apple-darwin-pkg-config
 
 # What xcbuild expects of an Xcode installation

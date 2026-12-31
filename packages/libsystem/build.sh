@@ -126,6 +126,8 @@ for name in c++abi:c++abi c++.1:c++; do
 done
 ln -s libc++.1.dylib $dst/usr/lib/libc++.dylib
 cp -a $dst/usr/lib/lib* $sdk/usr/lib/
+# Linux and the BSDs have some of libSystem's functions in librt, so many projects link with it.
+ln -sfn libSystem.dylib $sdk/usr/lib/librt.dylib
 cp -r $llvm/../include/c++ $sdk/usr/include/
 
 # dyld, which has everything it uses inside. The variables in _libc_funcptr.o are also in Libc's part.

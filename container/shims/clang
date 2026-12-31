@@ -4,8 +4,17 @@ tool=$(basename "$0")
 tool=${tool#x86_64-apple-darwin-}
 [ "$tool" = cc ] && tool=clang
 args=()
-# Only Apple's clang knows -fno-typed-memory-operations.
-for arg; do [ "$arg" = -fno-typed-memory-operations ] || args+=("$arg"); done
+while [ $# != 0 ]; do
+    case "$1" in
+        # Only Apple's clang knows this.
+        -fno-typed-memory-operations) ;;
+        # Apple's linker has no version scripts. Libraries use them to hide functions from programs.
+        -Wl,--version-script[,=]*) ;;
+        -Wl,--version-script) shift ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
 exec "/usr/bin/$tool" --target=x86_64-apple-macos26.5 \
     --start-no-unused-arguments -fuse-ld="${CANOPY_LD:-/opt/toolchain/bin/ld}" --end-no-unused-arguments \
     ${CANOPY_CFLAGS:-} "${args[@]}"
