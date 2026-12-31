@@ -1,0 +1,95 @@
+Configure the kind of message-signalled interrupts that a driver asks for, and tell it which ones the device has.
+The layer reported whatever IOPCIFamily had chosen as MSI, so drivers could set the device up for the other kind.
+---
+--- a/pd/pd_pci.c
++++ b/pd/pd_pci.c
+@@ -181,6 +181,8 @@
+ 	struct pd_pci_dev *d = dev_by_location(bus, device, function);
+ 	if (d == NULL || count == 0 || count > get_msi_count(bus, device, function))
+ 		return B_BAD_VALUE;
++	if (pdos_pci_configure_messages(d->dev, 0, count) != 0)
++		return B_ERROR;
+ 	d->msi_vectors = count;
+ 	*startVector = legacy_vector(d) + 1;
+ 	return B_OK;
+@@ -218,6 +220,8 @@
+ 	struct pd_pci_dev *d = dev_by_location(bus, device, function);
+ 	if (d == NULL || count == 0 || count > get_msix_count(bus, device, function))
+ 		return B_BAD_VALUE;
++	if (pdos_pci_configure_messages(d->dev, 1, count) != 0)
++		return B_ERROR;
+ 	d->msi_vectors = count;
+ 	*startVector = legacy_vector(d) + 1;
+ 	return B_OK;
+--- a/pd_fbsd_os.h
++++ b/pd_fbsd_os.h
+@@ -120,6 +120,7 @@
+ void pdos_pci_io_write(void *dev, uint32_t port, int size, uint32_t val);
+ int pdos_pci_msi_count(void *dev);
+ int pdos_pci_msix_count(void *dev);
++int pdos_pci_configure_messages(void *dev, int msix, int count);
+ 
+ // interrupts, the handler runs at primary interrupt level
+ // pci index 0 is the legacy line and 1 up are msi vectors, a device tree index n is the n-th interrupt
+--- a/xnu/pd_fbsd_os.cpp
++++ b/xnu/pd_fbsd_os.cpp
+@@ -1387,7 +1387,7 @@
+ }
+ 
+ // IOPCIFamily lists the legacy line and any message signalled vectors as
+-// interrupt indexes, it uses msi-x only for devices without an msi capability
++// interrupt indexes
+ 
+ static int
+ interrupt_indexes(IOPCIDevice *pci, int *legacy, int *messaged, int max)
+@@ -1408,31 +1408,39 @@
+ 	return count;
+ }
+ 
+-static bool
+-has_msi_capability(IOPCIDevice *pci)
++// the control word of a capability, or -1
++static int
++capability_control(IOPCIDevice *pci, UInt8 capability)
+ {
+ 	UInt8 offset = 0;
+-	return pci->findPCICapability(kIOPCIMSICapability, &offset) != 0;
++	if (pci->findPCICapability(capability, &offset) == 0)
++		return -1;
++	return pci->configRead16(offset + 2);
+ }
+ 
+ int
+ pdos_pci_msi_count(void *dev)
+ {
+ 	IOPCIDevice *pci = (IOPCIDevice *)dev;
+-	int legacy, messaged[16];
+-	if (!has_msi_capability(pci))
+-		return 0;
+-	return interrupt_indexes(pci, &legacy, messaged, 16);
++	int control = capability_control(pci, kIOPCIMSICapability);
++	return control < 0 ? 0 : 1 << ((control >> 1) & 7);
+ }
+ 
+ int
+ pdos_pci_msix_count(void *dev)
+ {
+ 	IOPCIDevice *pci = (IOPCIDevice *)dev;
+-	int legacy, messaged[16];
+-	if (has_msi_capability(pci))
+-		return 0;
+-	return interrupt_indexes(pci, &legacy, messaged, 16);
++	int control = capability_control(pci, kIOPCIMSIXCapability);
++	return control < 0 ? 0 : (control & 0x7ff) + 1;
++}
++
++// IOPCIFamily does this once for each device
++int
++pdos_pci_configure_messages(void *dev, int msix, int count)
++{
++	IOPCIDevice *pci = (IOPCIDevice *)dev;
++	return pci->configureInterrupts(msix ? kIOInterruptTypePCIMessagedX : kIOInterruptTypePCIMessaged,
++		count, count) == kIOReturnSuccess ? 0 : -1;
+ }
+ 
+ // index 0 is the legacy line, n is the nth message signalled vector

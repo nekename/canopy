@@ -41,11 +41,6 @@ bool FreeBSDStorageController::start(IOService *provider)
 		return false;
 	pci->setMemoryEnable(true);
 	pci->setBusMasterEnable(true);
-	// Without this, all of a device's interrupts share one vector. The layer runs drivers as if on one
-	// processor, so they use one for their queue and one for everything else. It only offers them MSI-X on
-	// devices without MSI.
-	pci->configureInterrupts(pci->findPCICapability(kIOPCIMSICapability) ? kIOInterruptTypePCIMessaged :
-	    kIOInterruptTypePCIMessagedX, 1, 2);
 
 	pdos_xnu_init();
 	pd_fbsd_driver_enter(pd_fbsd_driver_record());
