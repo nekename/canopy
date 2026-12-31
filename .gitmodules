@@ -276,3 +276,7 @@
 	path = upstream/IOKitTools
 	url = https://github.com/apple-oss-distributions/IOKitTools
 	shallow = true
+[submodule "upstream/network_cmds"]
+	path = upstream/network_cmds
+	url = https://github.com/apple-oss-distributions/network_cmds
+	shallow = true
