@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use; `kexts/freebsd.sh` fetches the parts that are needed and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `kexts/freebsd.sh` fetches the parts that are needed and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 

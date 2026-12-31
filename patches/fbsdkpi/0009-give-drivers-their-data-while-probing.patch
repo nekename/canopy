@@ -1,0 +1,28 @@
+Give drivers their private data while they are probed, as FreeBSD does. The NVMe driver writes to it.
+---
+--- a/haiku/freebsd_network/device.c
++++ b/haiku/freebsd_network/device.c
+@@ -617,8 +617,6 @@
+ 		return NULL;
+ 
+ 	for (int i = 0; drivers[i]; i++) {
+-		// Skip allocating the device softc and just call probe() directly.
+-		// (Any drivers which don't support this should be patched.)
+ 		device->methods.device_register
+ 			= resolve_device_method(drivers[i], ID_device_register);
+ 		device->methods.device_probe
+@@ -627,7 +625,14 @@
+ 		// probes may check which driver is asking, as linuxkpi's does
+ 		driver_t *previous = device->driver;
+ 		device->driver = drivers[i];
++		void *softc = device->softc == NULL ? calloc(1, drivers[i]->size) : NULL;
++		if (softc != NULL)
++			device->softc = softc;
+ 		int result = device->methods.device_probe(device);
++		if (softc != NULL && device->softc == softc) {
++			free(softc);
++			device->softc = NULL;
++		}
+ 		device->driver = previous;
+ 		if (PD_PROBE_SUCCEEDED(result)
+ 			&& (selected == NULL || result > best)) {

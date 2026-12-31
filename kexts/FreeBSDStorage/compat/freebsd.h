@@ -1,4 +1,4 @@
-// Included before every FreeBSD storage source: the parts of FreeBSD 14's kernel interface that the
+// Included before every FreeBSD storage source: the parts of FreeBSD 15's kernel interface that the
 // compatibility layer, written for network drivers, leaves out.
 #pragma once
 
@@ -111,6 +111,7 @@ int pdos_bootarg_int(const char *name, int def);
 #undef TUNABLE_INT_FETCH
 #define TUNABLE_INT_FETCH(path, var) (*(var) = pdos_bootarg_int(path, *(var)))
 #define TUNABLE_UINT64_FETCH(path, var)
+#define TUNABLE_ULONG_FETCH(path, var)
 
 #define pci_get_class(dev) pci_read_config(dev, PCIR_CLASS, 1)
 #define pci_get_subclass(dev) pci_read_config(dev, PCIR_SUBCLASS, 1)
@@ -197,10 +198,18 @@ int device_probe_and_attach(device_t dev);
 int storage_attach_children(device_t dev);
 device_t storage_attaching_child(void);
 #define bus_generic_attach(dev) storage_attach_children(dev)
+#define bus_attach_children(dev) storage_attach_children(dev)
+#define bus_detach_children(dev) bus_generic_detach(dev)
+#define bus_activate_resource(dev, r) 0 // the layer maps registers when it allocates them
+#define rman_get_type(r) ((r)->r_type)
+#define DEVICE_UNIT_ANY (-1)
+#define BUS_IVARS_PRIVATE 0
 #define device_quiet(dev)
 int device_delete_children(device_t dev);
 #define bus_dma_iommu_set_buswide(dev) 0
 #define SYSCTL_ADD_NODE_WITH_LABEL(...) NULL
+#define SYSCTL_ADD_COUNTER_U64(...)
+#define BUS_DMA_NOCACHE 0 // x86 keeps caches coherent with DMA
 
 // Callers may leave out the result.
 #define pci_find_cap(dev, capability, result) \
@@ -222,6 +231,8 @@ unsigned long strtoul(const char *string, char **end, int base);
 u_quad_t strtouq(const char *string, char **end, int base);
 void *bsearch(const void *key, const void *base, size_t count, size_t size,
     int (*compare)(const void *, const void *));
+
+#include <sys/conf.h>
 
 struct cam_path;
 
@@ -298,11 +309,12 @@ void pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t *parent, bus_siz
 
 struct thread {
 	int td_no_sleeping;
+	long td_retval[2];
 };
 #undef curthread
 #define curthread (&(struct thread){ 0 })
 
-#define __FreeBSD__ 14
+#define __FreeBSD__ 15
 #define KERNEL_PANICKED() 0
 #define PCI_MAXMAPS_0 6
 #define pci_cfg_restore(dev, info)
@@ -324,7 +336,15 @@ void getnanotime(struct timespec *ts);
 struct proc {
 	int p_pid;
 	char p_comm[1];
+	struct {
+		int vm_map;
+	} *p_vmspace;
 };
+typedef int vm_prot_t;
+#define VM_PROT_READ 1
+#define VM_PROT_WRITE 2
+#define vm_fault_hold_pages(...) EFAULT
+#define vm_page_unhold_pages(pages, count)
 #define curproc ((struct proc *)NULL)
 
 extern struct mtx storage_topology;

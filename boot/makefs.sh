@@ -15,7 +15,7 @@ version="$commit $(cat "$0" $root/patches/freebsd/*.patch | sha256sum)"
 rm -rf $src $out
 git init -q $src
 git -C $src remote add origin "$url"
-git -C $src sparse-checkout set contrib/{libc-pwcache,mknod,mtree} include lib/libc/{stdlib,string} lib/libnetbsd \
+git -C $src sparse-checkout set contrib/{libc-pwcache,mknod,mtree} include lib/libc/{gen,stdlib,string} lib/libnetbsd \
     stand/libsa sys/cddl/boot sys/kern sys/sys tools/build/cross-build usr.sbin/makefs
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
@@ -37,5 +37,5 @@ clang -w -O2 -std=gnu11 -o $out/makefs -D_GNU_SOURCE -DHAVE_ZFS -DDEFAULT_FSTYPE
     usr.sbin/makefs/{makefs,mtree,walk,zfs}.c usr.sbin/makefs/zfs/{dsl,fs,objset,vdev,zap}.c \
     stand/libsa/zfs/nvlist.c contrib/mtree/{getid,misc,spec}.c contrib/mknod/pack_dev.c \
     contrib/libc-pwcache/pwcache.c lib/libc/stdlib/{getopt,getopt_long}.c lib/libc/string/flsll.c \
-    lib/libnetbsd/{efun,strsuftoll,util}.c sys/kern/subr_sbuf.c tools/build/cross-build/fflags.c -lbsd
+    lib/libnetbsd/{efun,strsuftoll,util}.c sys/kern/subr_sbuf.c lib/libc/gen/strtofflags.c -lbsd
 echo "$version" > $out/version
