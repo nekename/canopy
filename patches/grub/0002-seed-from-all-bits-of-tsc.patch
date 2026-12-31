@@ -1,0 +1,13 @@
+--- a/grub-core/lib/i386/random.c
++++ b/grub-core/lib/i386/random.c
+@@ -54,7 +54,9 @@
+       have_pmtimer = 0;
+       return -1;
+     }
+-  return tsc_diff & 1;
++  /* The TSC of some CPUs only advances in even steps, so the lowest bit alone
++     would always be 0.  */
++  return __builtin_parityll (tsc_diff);
+ }
+ 
+ static int

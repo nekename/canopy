@@ -8,6 +8,8 @@ The menu also has the previous kernel, if an [update](packages.md#kernel) has ke
 
 GRUB's support for XNU dates from before kernel collections. `patches/grub/0001-boot-current-xnu.patch` brings it up to date; the patch lists its changes.
 
+`0002-seed-from-all-bits-of-tsc.patch` corrects the random seed that GRUB gives the kernel. It was always zero on CPUs whose time stamp counter only advances in even steps, such as Intel's Alder Lake, and the kernel does not start without one.
+
 GRUB is licensed under the GPLv3. This does not affect the kernel, which is a separate program, but images that include GRUB have to be distributed with its source, including the patch.
 
 ## Limitations
