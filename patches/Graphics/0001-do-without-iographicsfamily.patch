@@ -1,0 +1,57 @@
+Do not depend on macOS's IOGraphicsFamily. Canopy has another PDDRMFramebuffer, which does not need it.
+---
+--- a/PDDRM/Info.plist
++++ b/PDDRM/Info.plist
+@@ -31,8 +31,6 @@
+         <string>1.0.0</string>
+         <key>org.puredarwin.driver.PDDRMDri</key>
+         <string>1.0.0</string>
+-        <key>com.apple.iokit.IOGraphicsFamily</key>
+-        <string>576.1</string>
+         <key>com.apple.iokit.IOPCIFamily</key>
+         <string>2.9</string>
+         <key>com.apple.kpi.iokit</key>
+--- a/PDDRMamdgpu/Info.plist
++++ b/PDDRMamdgpu/Info.plist
+@@ -55,8 +55,6 @@
+     <dict>
+         <key>org.puredarwin.driver.PDDRMDri</key>
+         <string>1.0.0</string>
+-        <key>com.apple.iokit.IOGraphicsFamily</key>
+-        <string>576.1</string>
+         <key>com.apple.iokit.IOPCIFamily</key>
+         <string>2.9</string>
+         <key>com.apple.kpi.iokit</key>
+--- a/PDDRMnouveau/Info.plist
++++ b/PDDRMnouveau/Info.plist
+@@ -70,8 +70,6 @@
+     <dict>
+         <key>org.puredarwin.driver.PDDRMDri</key>
+         <string>1.0.0</string>
+-        <key>com.apple.iokit.IOGraphicsFamily</key>
+-        <string>576.1</string>
+         <key>com.apple.iokit.IOPCIFamily</key>
+         <string>2.9</string>
+         <key>com.apple.kpi.iokit</key>
+--- a/PDDRMradeon/Info.plist
++++ b/PDDRMradeon/Info.plist
+@@ -55,8 +55,6 @@
+     <dict>
+         <key>org.puredarwin.driver.PDDRMDri</key>
+         <string>1.0.0</string>
+-        <key>com.apple.iokit.IOGraphicsFamily</key>
+-        <string>576.1</string>
+         <key>com.apple.iokit.IOPCIFamily</key>
+         <string>2.9</string>
+         <key>com.apple.kpi.iokit</key>
+--- a/PDDRMi915/Info.plist
++++ b/PDDRMi915/Info.plist
+@@ -53,8 +53,6 @@
+     <dict>
+         <key>org.puredarwin.driver.PDDRMDri</key>
+         <string>1.0.0</string>
+-        <key>com.apple.iokit.IOGraphicsFamily</key>
+-        <string>576.1</string>
+         <key>com.apple.iokit.IOPCIFamily</key>
+         <string>2.9</string>
+         <key>com.apple.kpi.iokit</key>

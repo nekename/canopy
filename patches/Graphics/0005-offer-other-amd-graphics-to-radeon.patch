@@ -1,0 +1,17 @@
+Offer the AMD and ATI graphics that amdgpu declines to radeon, whose own table knows which ones it drives, rather than
+a list without the oldest ones and those before GCN 2.
+---
+--- a/PDDRMradeon/Info.plist
++++ b/PDDRMradeon/Info.plist
+@@ -35,9 +35,9 @@
+             <key>IOPCIClassMatch</key>
+             <string>0x03000000&amp;0xff000000</string>
+             <key>IOPCIPrimaryMatch</key>
+-            <string>0x94801002&amp;0xffe0ffff 0x67201002&amp;0xffe0ffff 0x67401002&amp;0xffe0ffff 0x67601002&amp;0xffe0ffff</string>
++            <string>0x00001002&amp;0x0000ffff</string>
+             <key>IOProbeScore</key>
+-            <integer>7000</integer>
++            <integer>5000</integer>
+             <key>IOProviderClass</key>
+             <string>IOPCIDevice</string>
+         </dict>

@@ -1,0 +1,18 @@
+Shut down the devices on a driver's bus with it, as FreeBSD does. The layer panicked.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -638,7 +638,12 @@
+ void
+ bus_generic_shutdown(device_t dev)
+ {
+-	UNIMPLEMENTED();
++	device_t child = NULL;
++
++	while ((child = (device_t)list_get_next_item(&dev->children, child)) != NULL) {
++		if (child->driver != NULL && child->methods.device_shutdown != NULL)
++			child->methods.device_shutdown(child);
++	}
+ }
+ 
+ 

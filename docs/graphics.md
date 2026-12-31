@@ -1,0 +1,47 @@
+# Graphics
+
+## Drivers
+
+The drivers are Linux's, from release 6.14, on LinuxKPI, FreeBSD's implementation of Linux's kernel interfaces. PureDarwin ported both to XNU, on top of [PDFreeBSDKPI](freebsd.md).
+
+| Extension | Purpose | Source |
+| --- | --- | --- |
+| PDLinuxKPI | Linux's kernel interfaces | FreeBSD, ported by PureDarwin |
+| PDDRM | What the drivers share: displays, memory and scheduling | [drm-kmod](https://github.com/freebsd/drm-kmod), ported by PureDarwin |
+| PDDRMDri | The devices for programs, `/dev/dri` | PureDarwin |
+| PDDRMi915 | Intel, from Sandy Bridge to Arrow Lake and the Arc A series | drm-kmod |
+| PDDRMamdgpu | AMD, from GCN 2 to RDNA 4 | drm-kmod |
+| PDDRMradeon | AMD and ATI, from the Radeon 7000 to GCN 1 | drm-kmod |
+| PDDRMnouveau | NVIDIA | [Linux](https://github.com/torvalds/linux) |
+
+`upstream/drm-kmod`, `upstream/linux` and `upstream/umr` only record which commits to use. `packages/kexts/drm.sh` fetches the parts that are needed, removes files that are under the GPL or have no clear licence, applies PureDarwin's patches, and generates the lists of registers.
+
+All drivers are offered each card, and the tables in Linux's drivers decide. amdgpu comes before radeon. When a driver starts, it sets the best mode of each display, and `Graphics/PDDRMFramebuffer.cpp` moves the kernel's console to the first one. The console returns when a graphical program ends.
+
+
+## Boot arguments
+
+| Argument | Effect |
+| --- | --- |
+| `pdnouveau=2` | Also use nouveau with RTX cards (Turing and newer), one of which crashed for PureDarwin. |
+| `pdnouveau=0`, `pdamdgpu=0`, `pdradeon=0` | Leave the driver out |
+| `pdfb_mode=19201080` | Use this mode for the console |
+| `fbsdkpi_debug=1`, `drm_debug=<mask>` | Log more |
+
+## Patches
+
+| Project | Changes |
+| --- | --- |
+| Graphics (PureDarwin's drivers) | No dependency on IOGraphicsFamily, which nothing on Canopy uses, all cards offered to i915, radeon and nouveau rather than lists of them, more than four drivers in `/dev/dri`, and no limit on how often its devices are looked up |
+| PDFreeBSDKPI, for graphics | Devices on a bus that a driver provides shut down with it, the console returns after graphical programs, is off while nouveau starts, whose cards may keep it in memory that goes away, and drivers wait for their firmware without keeping those for disks from starting |
+
+## Licences
+
+The drivers are under the MIT licence, apart from LinuxKPI and FreeBSD's parts, which are under the BSD licence. Some of nouveau's files do not name a licence. Linux's commits b7019ac550eb and b0f84a84fff1 state that they are under the MIT licence like the rest of it.
+
+## Limitations
+
+- Radeon finds QEMU's emulated Radeon 7000, loads its firmware and reads the monitor's data, then stops because the emulation has no command processor. i915, amdgpu and nouveau have only been built.
+- Intel graphics before Sandy Bridge lack the code to manage their memory, and those after Arrow Lake and the Arc B series need Linux's newer xe driver, which FreeBSD has not ported.
+- Displays that are connected through DSI, as in some tablets, do not work.
+- `serial=3` in the boot arguments sends the console to the serial port only.

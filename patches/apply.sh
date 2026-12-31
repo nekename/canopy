@@ -6,7 +6,12 @@ set -euo pipefail
 name=$(basename "$1")
 src=/build/src
 mkdir -p $src/$name
-rsync -a --delete --exclude=.git "/canopy/upstream/$1/" $src/$name.new/
+upstream=/canopy/upstream/$1
+if [ -e /canopy/patches/$name/sparse ]; then
+    /canopy/patches/fetch.sh "$1"
+    upstream=/build/fetch/$name
+fi
+rsync -a --delete --exclude=.git "$upstream/" $src/$name.new/
 for patch in /canopy/patches/$name/*.patch; do
     [ -e "$patch" ] || continue
     patch -d $src/$name.new -p1 --no-backup-if-mismatch -s < "$patch"

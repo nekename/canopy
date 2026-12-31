@@ -1,0 +1,37 @@
+Stop the kernel's own text console, rather than PureDarwin's framebuffer driver, before nouveau takes over the memory
+that it draws in.
+---
+--- a/xnu/PDDRMDevice.cpp
++++ b/xnu/PDDRMDevice.cpp
+@@ -3,6 +3,7 @@
+ // the linux driver's probe and attach through the fbsdkpi layer
+ 
+ #include <IOKit/IOLib.h>
++#include <IOKit/IOPlatformExpert.h>
+ #include <IOKit/IOService.h>
+ #include <IOKit/pci/IOPCIDevice.h>
+ #include <pexpert/pexpert.h>
+@@ -276,16 +277,16 @@ PDFBSD_CLASS::attachLater(void *self, wait_result_t)
+ static void
+ pd_nvidia_quiet_console(IOPCIDevice *gpu)
+ {
+-	OSIterator *clients = gpu->getClientIterator();
+-	OSObject *client;
++	IOPlatformExpert *platform = IOService::getPlatform();
++	PE_Video video;
+ 
+-	while (clients != NULL && (client = clients->getNextObject()) != NULL) {
+-		IOService *fb = OSDynamicCast(IOService, client);
++	platform->getConsoleInfo(&video);
++	for (unsigned i = 0; i < gpu->getDeviceMemoryCount(); i++) {
++		IODeviceMemory *bar = gpu->getDeviceMemoryWithIndex(i);
+ 
+-		if (fb != NULL && strcmp(fb->getMetaClass()->getClassName(), "IOGOPFramebuffer") == 0)
+-			fb->callPlatformFunction("PDGOPStopDrawing", true, NULL, NULL, NULL, NULL);
++		if ((video.v_baseAddr & ~3UL) - bar->getPhysicalAddress() < bar->getLength())
++			platform->setConsoleInfo(NULL, kPEReleaseScreen);
+ 	}
+-	OSSafeReleaseNULL(clients);
+ }
+ 
+ bool

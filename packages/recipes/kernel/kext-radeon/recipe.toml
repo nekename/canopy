@@ -1,0 +1,14 @@
+[package]
+description = "Linux's driver for older AMD and ATI graphics"
+version = "0.1"
+dependencies = ["kernel", "kext-drm"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/PDDRMradeon.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/PDDRMradeon.kext"
+"""

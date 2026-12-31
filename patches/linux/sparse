@@ -1,0 +1,8 @@
+/drivers/gpu/drm/nouveau
+/drivers/gpu/drm/virtio
+!virtgpu_vram.c
+!virtgpu_trace*
+/include/drm/i2c/ch7006.h
+/include/drm/i2c/sil164.h
+/include/uapi/linux/virtio_gpu.h
+/include/uapi/linux/virtio_ids.h

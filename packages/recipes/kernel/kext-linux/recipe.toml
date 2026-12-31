@@ -1,0 +1,14 @@
+[package]
+description = "Kernel extension that runs Linux's drivers"
+version = "0.1"
+dependencies = ["kernel", "kext-freebsd"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/PDLinuxKPI.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/PDLinuxKPI.kext"
+"""

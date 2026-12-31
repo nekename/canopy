@@ -1,0 +1,35 @@
+Wait for the root filesystem before attaching a graphics driver that reads its firmware from there. The layer did so
+while loading it, with the locks held that drivers for disks need to attach.
+---
+--- a/xnu/PDDRMDevice.cpp
++++ b/xnu/PDDRMDevice.cpp
+@@ -9,6 +9,7 @@
+ #include <pexpert/pexpert.h>
+ #include <kern/thread_call.h>
+ #include <kern/thread.h>
++#include <sys/vnode.h>
+ #include <string.h>
+ 
+ #include "pd_fbsd_os.h"
+@@ -289,10 +290,21 @@
+ 	}
+ }
+ 
++#ifndef PDDRM_NO_FIRMWARE
++extern "C" vnode_t vfs_rootvnode(void);
++#endif
++
+ bool
+ PDFBSD_CLASS::attachLinux(void)
+ {
+ 	pdos_xnu_init();
++#ifndef PDDRM_NO_FIRMWARE
++	vnode_t root;
++
++	while ((root = vfs_rootvnode()) == NULLVP)
++		IOSleep(100);
++	vnode_put(root);
++#endif
+ 	if (fPCI->configRead16(kIOPCIConfigVendorID) == 0x10de)
+ 		pd_nvidia_quiet_console(fPCI);
+ 

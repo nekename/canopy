@@ -1,0 +1,14 @@
+[package]
+description = "Linux's driver for NVIDIA graphics"
+version = "0.1"
+dependencies = ["kernel", "kext-drm"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/PDDRMnouveau.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/PDDRMnouveau.kext"
+"""

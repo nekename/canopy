@@ -38,6 +38,7 @@ target_link_libraries(libkmod PRIVATE xnu_kernel_headers AvailabilityHeaders)
 
 include(${UPSTREAM}/corecrypto/pd/kext.cmake)
 
+set(PD_DRMKMOD_DIR /build/src/drm-kmod)
 set(PUREDARWIN_KEXTS ${PUREDARWIN_SOURCE_DIR}/src/Kernel/Extensions)
 add_subdirectory(/build/src/amfi amfi)
 add_subdirectory(pthread)
@@ -50,12 +51,15 @@ add_subdirectory(AppleI386PCI)
 add_subdirectory(IOStorageFamily)
 add_subdirectory(IONetworkingFamily)
 add_subdirectory(FreeBSDKPI)
+add_subdirectory(PDLinuxKPI)
+add_subdirectory(Graphics)
 add_subdirectory(FreeBSDNetwork)
 add_subdirectory(FreeBSDStorage)
 add_subdirectory(openzfs)
 add_subdirectory(msdosfs)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
-foreach(kext PDFreeBSDKPI.kext FreeBSDNetwork.kext FreeBSDStorage.kext)
+foreach(kext PDFreeBSDKPI.kext PDLinuxKPI.kext PDDRM.kext PDDRMi915.kext PDDRMamdgpu.kext PDDRMradeon.kext
+    PDDRMnouveau.kext FreeBSDNetwork.kext FreeBSDStorage.kext)
     target_include_directories(${kext} BEFORE PRIVATE /build/sdk/usr/include)
 endforeach()

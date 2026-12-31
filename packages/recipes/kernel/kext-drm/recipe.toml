@@ -1,0 +1,14 @@
+[package]
+description = "What Linux's graphics drivers share, and their devices for programs"
+version = "0.1"
+dependencies = ["kernel", "kext-linux"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}"/{PDDRM,PDDRMDri}.kext "${COOKBOOK_STAGE}/System/Library/Extensions/"
+"""

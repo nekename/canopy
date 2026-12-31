@@ -11,10 +11,12 @@ $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kerne
     -x c /dev/null -o $obj/libSystem.dylib
 
 /canopy/packages/kexts/freebsd.sh
+/canopy/packages/kexts/drm.sh
 for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/Extensions/Core/amfi \
-    PureDarwin/src/Kernel/fbsdkpi; do
+    PureDarwin/src/Kernel/fbsdkpi PureDarwin/src/Kernel/Extensions/Graphics; do
     /canopy/patches/apply.sh $project
 done
+cp /canopy/packages/kexts/Graphics/PDDRMFramebuffer.cpp /build/src/fbsdkpi/xnu/
 
 # The FreeBSD layer refers to its neighbours in PureDarwin by relative paths. Give it Canopy's instead.
 extensions=/build/src/Extensions
@@ -22,6 +24,7 @@ mkdir -p $extensions/Network $extensions/Platform/IOACPIFamily/include/IOKit $ex
 ln -sfn /build/src/IONetworkingFamily $extensions/Network/IONetworkingFamily
 ln -sfn /canopy/upstream/IOACPIFamily $extensions/Platform/IOACPIFamily/include/IOKit/acpi
 ln -sfn /build/src/IOPCIFamily $extensions/Platform/IOPCIFamily/include
+rsync -a --delete /build/src/Graphics $extensions/
 
 cmake -G Ninja -S /canopy/packages/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ \

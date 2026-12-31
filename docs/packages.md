@@ -14,7 +14,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 `packages/recipes/<category>/<name>/recipe.toml` describes a package in the [format of Redox](https://doc.redox-os.org/book/porting-applications.html). The other directories in `packages` hold Canopy's own parts of the packages: `base`, `init`, `kernel`, `kexts` and `libsystem`.
 
-- **Source:** Sources are submodules as everywhere else, not downloads. A `path` of `/build/src/<project>` is a submodule with its patches applied.
+- **Source:** Sources are submodules as everywhere else, not downloads. A `path` of `/build/src/<project>` is a submodule with its patches applied. If `patches/<project>/sparse` exists, the submodule only records a commit, and `patches/fetch.sh` fetches the parts that this file lists.
 - **Compilers:** Recipes that call `DYNAMIC_INIT`, as the templates do, get the options for the packages they depend on. The SDK of libSystem is always there, like relibc is for Redox.
 - **Dependencies:** Packages that provide a library that a program links with are added automatically, except libSystem. Programs that a package runs have to be listed, and so do libraries that it needs to build, such as `libiconv` for Rust programs that use the `libc` crate.
 - **Development files:** Headers and static libraries go to an optional package, such as `ncurses.dev`, which other recipes depend on to build.

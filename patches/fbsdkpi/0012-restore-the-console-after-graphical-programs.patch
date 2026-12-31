@@ -1,0 +1,12 @@
+Show the text console again when the last program that used a graphics card closes it, or ends.
+---
+--- a/drm/src/pd_amdgpu_fb.c
++++ b/drm/src/pd_amdgpu_fb.c
+@@ -995,6 +995,7 @@ pd_fb_hotplug(struct drm_client_dev *client)
+ static const struct drm_client_funcs pd_fb_client_funcs = {
+ 	.owner = THIS_MODULE,
+ 	.hotplug = pd_fb_hotplug,
++	.restore = pd_fb_hotplug,
+ };
+ 
+ static int

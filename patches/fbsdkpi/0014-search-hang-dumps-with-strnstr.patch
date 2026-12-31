@@ -1,0 +1,13 @@
+Print dumps of hung Intel graphics cards with a function that the kernel has.
+---
+--- a/drm/src/pd_i915_hangdump.c
++++ b/drm/src/pd_i915_hangdump.c
+@@ -58,7 +58,7 @@ pd_hangdump_line(struct pd_hangdump *d, char *s, size_t kept, size_t len)
+ 	size_t cap = d->batch_next ? PD_HANGDUMP_BATCH : PD_HANGDUMP_LINE;
+ 
+ 	s[kept] = '\0';
+-	d->batch_next = strstr(s, " --- batch = ") != NULL;
++	d->batch_next = strnstr(s, " --- batch = ", kept) != NULL;
+ 	pd_hangdump_emit(d, s, min(kept, cap), false);
+ 	if (len > cap && d->out < PD_HANGDUMP_MAX)
+ 		printf("i915 hang %u+ [%zu more bytes left out]\n", d->n, len - cap);
