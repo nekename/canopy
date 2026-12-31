@@ -7,23 +7,7 @@ src=/build/src/llvm
 obj=/build/obj/libsystem/llvm
 tools=/opt/toolchain/bin
 
-# Only the commit is recorded, as with FreeBSD (see packages/kexts/freebsd.sh).
-commit=$(git -c safe.directory=$root -C $root rev-parse :upstream/llvm)
-url=$(git config -f $root/.gitmodules submodule.upstream/llvm.url)
-version="$commit $(cat "$0" $root/patches/llvm/*.patch | sha256sum)"
-if [ "$(cat $src/version 2> /dev/null)" != "$version" ]; then
-    rm -rf $src $obj
-    git init -q $src
-    git -C $src remote add origin "$url"
-    git -C $src sparse-checkout set runtimes cmake libcxx libcxxabi libunwind compiler-rt llvm/cmake \
-        llvm/utils/llvm-lit libc third-party
-    git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
-    git -C $src checkout -q FETCH_HEAD
-    for patch in $root/patches/llvm/*.patch; do
-        patch -d $src -p1 --no-backup-if-mismatch -s < "$patch"
-    done
-    echo "$version" > $src/version
-fi
+$root/patches/apply.sh llvm
 
 flags=(-G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
     -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_OSX_ARCHITECTURES=x86_64

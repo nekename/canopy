@@ -7,7 +7,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - **Headers:** `headers.sh` assembles an SDK in `/build/obj/libsystem/sdk`. Most headers come from the projects themselves. For those that Apple does not publish there are stand-ins, from PureDarwin where it has them, otherwise from `packages/libsystem/include`.
 - **Xcode projects:** xcbuild builds most of Apple's libraries from their own projects (see [toolchain.md](toolchain.md)).
 - **CMake:** `CMakeLists.txt` covers the parts without a usable project.
-- **LLVM:** `llvm.sh` builds the C++ library, the unwinder and the compiler's runtime. dyld includes the C++ library; other programs use it as `libc++.1.dylib`. The submodule only records the commit; the script fetches the parts it needs.
+- **LLVM:** `llvm.sh` builds the C++ library, the unwinder and the compiler's runtime. dyld includes the C++ library; other programs use it as `libc++.1.dylib`.
 - **Locales:** `locales.sh` compiles FreeBSD's definitions, which come from Unicode's CLDR, with `localedef` from Apple's adv_cmds. Apple no longer publishes its own. The two systems use the same format for the categories that are plain text.
 - **Linking:** The libraries depend on each other in circles, so they are linked twice. In the first round `packages/libsystem/ld` ignores missing symbols. The second links against the results of the first, and fails if anything is missing.
 
