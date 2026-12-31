@@ -1,0 +1,32 @@
+[package]
+description = "Library that checks passwords and logins, with its basic modules"
+version = "35"
+
+[source]
+path = "/build/src/OpenPAM"
+
+# Apple's project leaves out pam_unix, as macOS keeps accounts in Open Directory. The other files that are left out are
+# templates for modules, a loader for static ones, and functions that are not implemented.
+[build]
+template = "custom"
+script = """
+s="${COOKBOOK_SOURCE}/openpam"
+mkdir -p "${COOKBOOK_STAGE}"/{etc/pam.d,usr/{include,lib/pam}}
+cp -r "$s/include/security" "${COOKBOOK_STAGE}/usr/include/"
+rm "${COOKBOOK_STAGE}"/usr/include/security/Makefile*
+cp "${COOKBOOK_SOURCE}/pam.d/other" "${COOKBOOK_STAGE}/etc/pam.d/"
+flags=(-w -Os -DHAVE_CONFIG_H -I"$s" -I"$s/include" -idirafter "${SDKROOT}/usr/local/include"
+    -isystem "${SDKROOT}/System/Library/Frameworks/System.framework/PrivateHeaders")
+lib="${COOKBOOK_STAGE}/usr/lib"
+${CC} "${flags[@]}" -dynamiclib -install_name /usr/lib/libpam.2.dylib \
+    $(ls "$s"/lib/*.c | grep -vE '/(pam_sm_.*|openpam_static|pam_[gs]et_mapped_.*)[.]c$') -o "$lib/libpam.2.dylib"
+ln -s libpam.2.dylib "$lib/libpam.dylib"
+for module in deny permit unix; do
+    ${CC} "${flags[@]}" -DOPENPAM -include security/pam_appl.h -include security/openpam.h -bundle \
+        "$s/modules/pam_$module/pam_$module.c" -L"$lib" -lpam -o "$lib/pam/pam_$module.so.2"
+done
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

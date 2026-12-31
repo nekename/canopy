@@ -1,0 +1,29 @@
+[package]
+description = "Apple's tools to log in and change passwords"
+version = "1042.120.1"
+dependencies = ["openpam", "pam_modules"]
+
+[source]
+path = "/build/src/system_cmds"
+
+[build]
+template = "custom"
+dependencies = ["openpam", "openpam.dev"]
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}"
+mkdir -p "${COOKBOOK_STAGE}"/{etc/pam.d,usr/{bin,libexec}}
+flags=(-w -Os ${CPPFLAGS} -idirafter "${SDKROOT}/usr/local/include")
+${CC} "${flags[@]}" "$s"/getty/*.c -o "${COOKBOOK_STAGE}/usr/libexec/getty"
+${CC} "${flags[@]}" -DUSE_PAM "$s/login/login.c" ${LDFLAGS} -lpam -o "${COOKBOOK_STAGE}/usr/bin/login"
+${CC} "${flags[@]}" "$s"/passwd/{passwd,file_passwd}.c -o "${COOKBOOK_STAGE}/usr/bin/passwd"
+chmod 4755 "${COOKBOOK_STAGE}/usr/bin/passwd"
+cat > "${COOKBOOK_STAGE}/etc/pam.d/login" <<'X'
+# login: auth account password session
+auth       required       pam_unix.so
+account    required       pam_nologin.so
+account    required       pam_unix.so
+password   required       pam_deny.so
+session    required       pam_uwtmp.so
+X
+"""

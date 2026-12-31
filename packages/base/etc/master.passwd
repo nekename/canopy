@@ -1,4 +1,5 @@
 nobody:*:-2:-2::0:0:Unprivileged User:/var/empty:/usr/bin/false
-root:*:0:0::0:0:System Administrator:/var/root:/bin/bash
+root:$6$Qef8HOVcFPSyFBbp$La1QAv55ZBt4Y/MVhoILosBnB52bKtTsTbAPbz/vNvP3vQQ4Vm7kILwzhxK/uvSFI50XjPBCo0hyF9q/T72ON1:0:0::0:0:System Administrator:/var/root:/bin/bash
 daemon:*:1:1::0:0:System Services:/var/root:/usr/bin/false
 _dhcpcd:*:300:300::0:0:DHCP Client:/var/empty:/usr/bin/false
+canopy:$6$6RltU7l57dDJRTrr$EAlTx7vOvmieX0ach0D9N7lt5BulBinHdb/TavBeVOdJ5aCtTm231JZ76nOhNwdV9e0t6kueyrkVlUjb1Al0z0:501:20::0:0:Canopy:/Users/canopy:/bin/bash

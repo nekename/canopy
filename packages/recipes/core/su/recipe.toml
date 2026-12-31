@@ -1,0 +1,38 @@
+[package]
+description = "Apple's tool to become another user"
+version = "329"
+dependencies = ["openpam", "pam_modules"]
+
+[source]
+path = "/build/src/shell_cmds"
+
+# The two headers stand in for ones that Apple does not publish: a macro that loads the library for its security
+# monitoring, and a check for its installer.
+[build]
+template = "custom"
+dependencies = ["openpam", "openpam.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/{etc/pam.d,usr/bin} include/SoftLinking include/bsm
+cat > include/SoftLinking/SoftLinking.h <<'X'
+#include <stdbool.h>
+#define SOFT_LINK_DYLIB(library)
+#define SOFT_LINK_FUNCTION(library, function, name, result, parameters, arguments) \\
+    static bool is##library##function##Available(void) { return false; } \\
+    static result name parameters {}
+X
+echo 'static int rootless_restricted_environment(void) { return 0; }' > include/rootless.h
+echo '#include <bsm/audit.h>' > include/bsm/audit_session.h
+${CC} -w -Os -Iinclude ${CPPFLAGS} -idirafter "${SDKROOT}/usr/local/include" "${COOKBOOK_SOURCE}/su/su.c" \
+    ${LDFLAGS} -lpam -o "${COOKBOOK_STAGE}/usr/bin/su"
+chmod 4755 "${COOKBOOK_STAGE}/usr/bin/su"
+cat > "${COOKBOOK_STAGE}/etc/pam.d/su" <<'X'
+# su: auth account password session
+auth       sufficient     pam_rootok.so
+auth       required       pam_unix.so
+account    required       pam_group.so no_warn group=admin,wheel ruser root_only
+account    required       pam_unix.so
+password   required       pam_deny.so
+session    required       pam_permit.so
+X
+"""

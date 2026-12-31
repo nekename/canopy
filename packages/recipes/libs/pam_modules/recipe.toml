@@ -1,0 +1,20 @@
+[package]
+description = "Apple's modules for OpenPAM"
+version = "217.100.6"
+
+[source]
+path = "/build/src/pam_modules"
+
+# Those that need nothing from macOS's daemons
+[build]
+template = "custom"
+dependencies = ["openpam", "openpam.dev"]
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}"
+mkdir -p "${COOKBOOK_STAGE}/usr/lib/pam"
+for module in group nologin rootok uwtmp; do
+    ${CC} -w -Os ${CPPFLAGS} -I"$s/common" -include security/pam_appl.h -include security/openpam.h -bundle \
+        "$s/modules/pam_$module/pam_$module.c" ${LDFLAGS} -lpam -o "${COOKBOOK_STAGE}/usr/lib/pam/pam_$module.so.2"
+done
+"""

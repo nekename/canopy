@@ -1,0 +1,35 @@
+# Accounts
+
+> [!WARNING]
+> The password of both preset accounts is `canopy`, and it is public. Change it with `passwd` before others can reach the machine.
+
+| Account | Purpose |
+| --- | --- |
+| `canopy` | Everyday use. It is in the `admin` group, whose members may become root with `su` |
+| `root` | Administration |
+
+There is nothing to create accounts with yet. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
+
+| Part | Source |
+| --- | --- |
+| `getty`, `login`, `passwd` | Apple's system_cmds |
+| `su` | Apple's shell_cmds |
+| PAM, which checks passwords for `login` and `su`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
+| Hashes of passwords (SHA-512) | PureDarwin's addition to Apple's `crypt` |
+
+## Patches
+
+| Project | Purpose |
+| --- | --- |
+| system_cmds | `login`: ask for a password for unknown names too. `passwd`: work without Open Directory, hash with SHA-512 instead of DES, and let only root choose another file |
+
+macOS keeps accounts in Open Directory, which is closed source. The kernel is therefore built without the interface through which it asks for them (see [kernel.md](kernel.md)), and `pam_unix` from OpenPAM, which macOS leaves out, checks the passwords.
+
+Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a member of `admin` and as another user, changing a password, and `reboot`.
+
+## Limitations
+
+- `pkg` keeps files that were changed locally. After a password has been changed, accounts that a later version of `base` adds are missing from `/etc/master.passwd`.
+- Passwords do not expire, and `passwd` accepts a short one if it is entered often enough.
+- There is no `sudo`.
+- Everyone may write to `/dev/console`, as on macOS, but only the user who is logged in can read from it.
