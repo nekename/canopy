@@ -15,6 +15,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0007 | Start more than one CPU, including in several sockets (partly from PureDarwin) |
 | 0008 | Build libsyscall, the user side of system calls, without the USB family (see [libsystem.md](libsystem.md)) |
 | 0009 | Pass on non-ASCII characters typed and printed on the console |
+| 0010 | Identify users and groups in the kernel, as on iOS, instead of waiting for macOS's opendirectoryd |
 
 ## Differences from Apple's kernel
 

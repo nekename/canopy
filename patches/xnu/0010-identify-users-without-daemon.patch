@@ -1,0 +1,10 @@
+Identify users without a daemon
+
+Leave out the interface through which the kernel asks opendirectoryd about users and groups, as on iOS. Without the
+daemon, every question from a process that is not root's took half a second, and OpenZFS asks whenever a file is used.
+---
+--- a/config/MASTER.x86_64
++++ b/config/MASTER.x86_64
+@@ -27 +27 @@
+-#  FILESYS_BASE =   [ devfs fdesc config_dev_kmem config_fse quota namedstreams config_mnt_rootsnap config_rosv_startup config_mount_vm config_mount_prebootrecovery config_basesystemroot config_keypage_wp config_protect fifo config_volfs fs_compression config_imgsrc_access config_triggers config_ext_resolver config_searchfs config_appledouble nullfs config_mnt_suid config_firmlinks config_dataless_files config_union_mounts bindfs config_file_leases]
++#  FILESYS_BASE =   [ devfs fdesc config_dev_kmem config_fse quota namedstreams config_mnt_rootsnap config_rosv_startup config_mount_vm config_mount_prebootrecovery config_basesystemroot config_keypage_wp config_protect fifo config_volfs fs_compression config_imgsrc_access config_triggers config_searchfs config_appledouble nullfs config_mnt_suid config_firmlinks config_dataless_files config_union_mounts bindfs config_file_leases]
