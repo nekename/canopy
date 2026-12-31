@@ -1,0 +1,94 @@
+Configure interfaces on Darwin
+
+Until an interface has an address, its IPv4 layer rejects packets, so send complete frames instead. IPv6 has to be attached to it, and the kernel does not add a link-local address by itself.
+---
+--- a/src/bpf-bsd.c
++++ b/src/bpf-bsd.c
+@@ -115,6 +115,14 @@
+ 		goto eexit;
+ #endif
+ 
++#ifdef __APPLE__
++	/* Otherwise frames go through the interface's IPv4 layer,
++	 * which is not there before it has an address. */
++	flags = 1;
++	if (ioctl(bpf->bpf_fd, BIOCSHDRCMPLT, &flags) == -1)
++		goto eexit;
++#endif
++
+ 	if (filter(bpf, ia) != 0)
+ 		goto eexit;
+ 
+--- a/src/if-bsd.c
++++ b/src/if-bsd.c
+@@ -1727,9 +1727,14 @@
+ int
+ if_machinearch(char *str, size_t len)
+ {
++#ifdef __APPLE__
++	/* XNU only has the name that uname returns. */
++	return 0;
++#else
+ 	int mib[2] = { CTL_HW, HW_MACHINE_ARCH };
+ 
+ 	return sysctl(mib, sizeof(mib) / sizeof(mib[0]), str, &len, NULL, 0);
++#endif
+ }
+ 
+ #ifdef INET6
+@@ -1891,6 +1896,18 @@
+ 
+ 	priv = (struct priv *)ifp->ctx->priv;
+ 	s = priv->pf_inet6_fd;
++
++#ifdef __APPLE__
++	/* Interfaces start out without IPv6. */
++	struct in6_aliasreq ifra;
++
++	memset(&ifra, 0, sizeof(ifra));
++	strlcpy(ifra.ifra_name, ifp->name, sizeof(ifra.ifra_name));
++	if (if_ioctl6(ifp->ctx, SIOCPROTOATTACH_IN6, &ifra, sizeof(ifra)) ==
++		-1 &&
++	    errno != EEXIST)
++		logerr("%s: SIOCPROTOATTACH_IN6", ifp->name);
++#endif
+ 
+ 	memset(&nd, 0, sizeof(nd));
+ 	strlcpy(nd.ifname, ifp->name, sizeof(nd.ifname));
+--- a/src/if.h
++++ b/src/if.h
+@@ -77,6 +77,11 @@
+ #define INFINIBAND_ADDR_LEN 20
+ 
+ /* Linux 2.4 doesn't define this */
++#ifdef __APPLE__
++/* Only in private headers */
++#define SIOCPROTOATTACH_IN6 _IOWR('i', 110, struct in6_aliasreq)
++#endif
++
+ #ifndef ARPHRD_IEEE1394
+ #define ARPHRD_IEEE1394 24
+ #endif
+--- a/src/ipv6.c
++++ b/src/ipv6.c
+@@ -102,7 +102,7 @@
+ #endif
+ 
+ #if defined(HAVE_IN6_ADDR_GEN_MODE_NONE) || defined(ND6_IFF_AUTO_LINKLOCAL) || \
+-    defined(IFF_NOLINKLOCAL)
++    defined(IFF_NOLINKLOCAL) || defined(__APPLE__)
+ /* Only add the LL address if we have a carrier, so DaD works. */
+ #define CAN_ADD_LLADDR(ifp) \
+ 	(!((ifp)->options->options & DHCPCD_LINK) || if_is_link_up((ifp)))
+--- a/src/privsep-bsd.c
++++ b/src/privsep-bsd.c
+@@ -111,6 +111,9 @@
+ #ifdef SIOCSIFXFLAGS
+ 	case SIOCSIFXFLAGS: /* FALLTHROUGH */
+ #endif
++#ifdef __APPLE__
++	case SIOCPROTOATTACH_IN6: /* FALLTHROUGH */
++#endif
+ #ifdef SIOCSIFINFO_FLAGS
+ 	case SIOCSIFINFO_FLAGS: /* FALLTHROUGH */
+ #endif

@@ -1,3 +1,4 @@
 nobody:*:-2:-2::0:0:Unprivileged User:/var/empty:/usr/bin/false
 root:*:0:0::0:0:System Administrator:/var/root:/bin/bash
 daemon:*:1:1::0:0:System Services:/var/root:/usr/bin/false
+_dhcpcd:*:300:300::0:0:DHCP Client:/var/empty:/usr/bin/false

@@ -8,3 +8,4 @@ tty:*:4:root
 operator:*:5:root
 staff:*:20:root
 admin:*:80:root
+_dhcpcd:*:300:

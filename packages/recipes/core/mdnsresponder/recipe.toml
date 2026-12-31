@@ -1,0 +1,20 @@
+[package]
+description = "Apple's daemon that looks up host names, over DNS and on the local network"
+version = "2881.120.11"
+
+[source]
+path = "/build/src/mDNSResponder"
+
+# The variant for systems without Apple's frameworks
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/sbin"
+s="${COOKBOOK_SOURCE}"
+${CC} -w -Os -fwrapv -DPOSIX_BUILD -DHAVE_IPV6=1 -DHAVE_STRLCPY=1 -D__APPLE_USE_RFC_2292 -DMDNS_NO_STRICT=1 \
+    -DPID_FILE='"/run/mdnsd.pid"' -I"$s"/{mDNSCore,mDNSShared,mDNSShared/utilities,DSO,ServiceRegistration} \
+    "$s"/mDNSCore/{DNSCommon,DNSDigest,mDNS,uDNS}.c "$s"/DSO/{dso,dso-transport}.c \
+    "$s"/mDNSPosix/{PosixDaemon,mDNSPosix,mDNSUNP}.c \
+    "$s"/mDNSShared/{ClientRequests,GenLinkedList,PlatformCommon,dnssd_clientshim,dnssd_ipc,mDNSDebug,uds_daemon}.c \
+    "$s"/mDNSShared/utilities/{mdns_addr_tailq,misc_utilities}.c -o "${COOKBOOK_STAGE}/usr/sbin/mdnsd"
+"""

@@ -1,0 +1,18 @@
+[package]
+description = "Configures network interfaces through DHCP and IPv6"
+version = "10.5.3"
+
+[source]
+path = "/build/src/dhcpcd"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+rsync -a "${COOKBOOK_SOURCE}/" ./
+./configure --host=x86_64-apple-darwin25 --prefix=/usr --sbindir=/sbin --sysconfdir=/etc --libexecdir=/usr/libexec \
+    --dbdir=/var/db/dhcpcd --rundir=/run/dhcpcd --without-udev \
+    --privsepuser=_dhcpcd
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+"""
