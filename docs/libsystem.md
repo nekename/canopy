@@ -31,12 +31,13 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | dyld | Build with clang 19 |
 | Libc, libpthread | Declare a variable from an unpublished header; leave out Libc's fast path for APFS |
 | libdispatch | Build without work intervals, which the kernel only has on Arm |
-| Libinfo | Build with the published DNS-SD header and on Linux |
+| Libinfo | Build with the published DNS-SD header and on Linux; export `getifmaddrs` |
 | libmalloc | Define the variants of the nano allocator |
 | Libnotify | Use the public SDK |
 | libplatform | Define `ffs`, `ffsl`, `fls` and `flsl` |
 | Libsystem | Leave out libcache, which is closed source |
 | libsystem_trace | Follow macOS 26's interface, and do not load CoreFoundation when a process starts |
+| libxpc | Report that a process holds no entitlements of its own, as Libnotify aborts if it holds all of them |
 | llvm | Export the compiler's runtime |
 | removefile | Build without purgeable files, a feature of APFS |
 | xnu (0008) | Build libsyscall without the USB family's error messages |

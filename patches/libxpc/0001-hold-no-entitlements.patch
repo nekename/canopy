@@ -1,0 +1,22 @@
+Report that a process holds no entitlements of its own
+
+The answer was "true" for any entitlement. Libnotify expects a list for one of them and aborted, and with it
+every program that looked up a host name.
+---
+--- a/xpc_misc.c
++++ b/xpc_misc.c
+@@ -231,10 +231,13 @@
+ }
+ 
+ xpc_object_t
+-xpc_copy_entitlement_for_token(const char *key __unused, audit_token_t *token __unused)
++xpc_copy_entitlement_for_token(const char *key __unused, audit_token_t *token)
+ {
+ 	xpc_u val;
+ 
++	// no token stands for the calling process
++	if (token == NULL)
++		return (NULL);
+ 	val.b = true;
+ 	return (_xpc_prim_create(XPC_TYPE_BOOL, val,0));
+ }

@@ -111,17 +111,18 @@ add_library(system_m_objects OBJECT ${LIBM_EXTRAS})
 
 # libxpc
 set(X ${PUREDARWIN}/XPC)
-foreach(defs libxpc/helper launchd/job launchd/job_forward launchd/job_reply launchd/internal launchd/domain)
-    mig(${X}/${defs}.defs -I${X}/launchd -I${X}/libxpc/include)
+foreach(defs launchd/job launchd/job_forward launchd/job_reply launchd/internal launchd/domain)
+    mig(${X}/${defs}.defs -I${X}/launchd -I${SOURCES}/libxpc/include)
 endforeach()
+mig(${SOURCES}/libxpc/helper.defs -I${X}/launchd -I${SOURCES}/libxpc/include)
 set(MIG_SOURCES ${mig}/helperServer.c)
 foreach(name helper job job_forward job_reply internal domain)
     list(APPEND MIG_SOURCES ${mig}/${name}User.c)
 endforeach()
-file(GLOB XPC_SOURCES ${X}/libxpc/*.c ${X}/libnv/*.c)
+file(GLOB XPC_SOURCES ${SOURCES}/libxpc/*.c ${X}/libnv/*.c)
 set_source_files_properties(${MIG_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;core.h")
 add_library(xpc_objects OBJECT ${XPC_SOURCES} ${MIG_SOURCES})
-target_include_directories(xpc_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mig ${X}/libxpc ${X}/libxpc/include
+target_include_directories(xpc_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mig ${SOURCES}/libxpc ${SOURCES}/libxpc/include
     ${X}/launchd ${X}/libnv ${PUREDARWIN}/libdarwin/pd-compat-include ${SOURCES}/Libc/fbsdcompat ${SOURCES}/Libc/darwin ${SOURCES}/Libc)
 
 # libsystem_trace

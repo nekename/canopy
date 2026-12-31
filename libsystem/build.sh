@@ -12,8 +12,9 @@ clang=/opt/toolchain/bin/clang
 export CANOPY_SDK=$sdk CANOPY_CFLAGS=-fdefine-target-os-macros
 
 mkdir -p $obj
-for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libraries/libsystem_trace configd copyfile \
-    dyld libclosure libdispatch libmalloc libplatform libpthread mDNSResponder removefile syslog xnu; do
+for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libraries/libsystem_trace \
+    PureDarwin/src/Libraries/XPC/libxpc configd copyfile dyld libclosure libdispatch libmalloc libplatform \
+    libpthread mDNSResponder removefile syslog xnu; do
     $root/patches/apply.sh $project
 done
 $root/libsystem/headers.sh
