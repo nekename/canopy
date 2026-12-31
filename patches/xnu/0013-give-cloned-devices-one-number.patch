@@ -1,0 +1,26 @@
+Report the number of a device's node in /dev from stat, rather than the one that a lookup or open file got for itself.
+The latter is different each time, and programs that use graphics cards and input devices tell them apart by it.
+---
+--- a/bsd/miscfs/devfs/devfs_vnops.c
++++ b/bsd/miscfs/devfs/devfs_vnops.c
+@@ -532,11 +532,6 @@
+ 
+ 	VATTR_RETURN(vap, va_mode, file_node->dn_mode);
+ 
+-	/*
+-	 * Note: for DEV_CDEV and DEV_BDEV, we return the device from
+-	 * the vp, not the file_node; if we getting information on a
+-	 * cloning device, we want the cloned information, not the template.
+-	 */
+ 	switch (file_node->dn_type) {
+ 	case    DEV_DIR:
+ #if FDESC
+@@ -546,7 +541,7 @@
+ 		vap->va_mode |= (S_IFDIR);
+ 		break;
+ 	case    DEV_CDEV:
+-		VATTR_RETURN(vap, va_rdev, vp->v_rdev);
++		VATTR_RETURN(vap, va_rdev, file_node->dn_typeinfo.dev);
+ 		vap->va_mode |= (S_IFCHR);
+ 		break;
+ 	case    DEV_BDEV:
