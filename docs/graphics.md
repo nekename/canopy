@@ -40,7 +40,7 @@ Most cards need firmware from [linux-firmware](https://gitlab.com/kernel-firmwar
 
 | Project | Changes |
 | --- | --- |
-| Graphics (PureDarwin's drivers) | No dependency on IOGraphicsFamily, which nothing on Canopy uses, all cards offered to i915, radeon and nouveau rather than lists of them, more than four drivers in `/dev/dri`, and no limit on how often its devices are looked up |
+| Graphics (PureDarwin's drivers) | No dependency on IOGraphicsFamily, which nothing on Canopy uses, all cards offered to i915, radeon and nouveau rather than lists of them, more than four drivers in `/dev/dri`, no limit on how often its devices are looked up, devices that open with flags that Linux does not know, and messages when they come and go |
 | PDFreeBSDKPI, for graphics | Devices on a bus that a driver provides shut down with it, the console returns after graphical programs, is off while nouveau starts, whose cards may keep it in memory that goes away, and drivers wait for their firmware without keeping those for disks from starting |
 
 ## Licences

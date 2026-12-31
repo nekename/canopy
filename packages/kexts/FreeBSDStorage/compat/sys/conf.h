@@ -51,7 +51,8 @@ struct cdev {
 // Drivers call these from functions that have the device or file in a variable of this name.
 #define devfs_set_cdevpriv(data, destructor) (dev->si_private = (data), dev->si_destructor = (destructor), 0)
 #define devfs_get_cdevpriv(data) (*(data) = dev->si_private, 0)
-#define dev2udev(dev) ((dev)->si_node)
+#define dev2udev(dev) node_number((dev)->si_node)
+int node_number(int node);
 bool nodes_open(void);
 
 struct make_dev_args {

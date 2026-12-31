@@ -1,0 +1,70 @@
+Tell programs when a node appears in /dev/dri or disappears.
+---
+--- a/PDDRMDri/PDDRMDri.cpp
++++ b/PDDRMDri/PDDRMDri.cpp
+@@ -24,6 +24,7 @@
+ #define EREDRIVEOPEN	(-6)	// only for the kernel itself in <sys/errno.h>
+ #endif
+ 
++extern "C" void devctl_notify(const char *system, const char *subsystem, const char *type, const char *data);
+ extern "C" int pd_cdev_mmap_register(int major,
+ 	int (*fn)(dev_t dev, off_t offset, vm_size_t size, int prot, uint64_t *pages,
+ 		unsigned int *wimg, void (**release)(void *), void **release_arg));
+@@ -320,6 +321,7 @@
+ 
+ // a node per drm minor: the kext's card0 or renderD128 gets the system-wide
+ // number, dri/card1 or dri/renderD129 for the second kext
++static void dri_announce(const char *type, const char *node);
+ static int dri_make_node(const struct pd_dri_ops *ops, int drm_minor, const char *name,
+ 	const struct pd_dri_pci *pci, const struct pd_dri_platform *plat);
+ 
+@@ -431,8 +433,13 @@
+ 	bzero(&sInfo[global], sizeof(sInfo[global]));
+ 	lck_mtx_unlock(sNodeLock);
+ 	// without the lock, devfs tells the node's watchers
+-	if (handle != NULL)
++	if (handle != NULL) {
++		char node[32];
++
+ 		devfs_remove(handle);
++		snprintf(node, sizeof(node), drm_minor >= 128 ? "renderD%d" : "card%d", global);
++		dri_announce("DESTROY", node);
++	}
+ 	lck_mtx_lock(sLock);
+ 	sOwner[global].ops = NULL;
+ 	lck_mtx_unlock(sLock);
+@@ -468,6 +475,15 @@
+ 	}
+ }
+ 
++static void
++dri_announce(const char *type, const char *node)
++{
++	char data[48];
++
++	snprintf(data, sizeof(data), "cdev=dri/%s", node);
++	devctl_notify("DEVFS", "CDEV", type, data);
++}
++
+ // with sNodeLock held
+ static int
+ dri_publish(int global)
+@@ -477,6 +493,7 @@
+ 	if (sHandle[global] == NULL)
+ 		return ENOMEM;
+ 	IOLog("pd_dri: /dev/dri/%s\n", sNode[global]);
++	dri_announce("CREATE", sNode[global]);
+ 	sNode[global][0] = 0;
+ 	return 0;
+ }
+--- a/PDDRMDri/Info.plist
++++ b/PDDRMDri/Info.plist
+@@ -24,6 +24,8 @@
+ 	<string>1.0.0</string>
+ 	<key>OSBundleLibraries</key>
+ 	<dict>
++		<key>org.puredarwin.kpi.freebsd</key>
++		<string>1.0.0</string>
+ 		<key>com.apple.kpi.bsd</key>
+ 		<string>12.0</string>
+ 		<key>com.apple.kpi.iokit</key>

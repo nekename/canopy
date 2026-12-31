@@ -24,6 +24,11 @@ void node_publish(int node, const char *name, int uid, int gid, int mode);
 void node_unpublish(int node);
 int node_move(void *data, int size, void *uio);
 void node_wakeup(int number);
+int node_number(int node); // that stat returns
+// Adds to what kern.evdev.input tells about a device, which the first pointer identifies. The first call, without data,
+// names the device. Without a size, the data is a string.
+void node_describe(const void *device, const char *name, const void *data, int size);
+void node_forget(const void *device);
 void node_type(char c);
 
 #ifdef __cplusplus

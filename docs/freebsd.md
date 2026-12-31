@@ -24,7 +24,7 @@ USB comes with FreeBSD's whole USB stack, but only with its drivers for disks an
 
 FreeBSDStorage also has the drivers for keyboards, mice, touchpads and the like, as most of them are USB devices. They are in `/dev/input` with the interface of Linux's evdev, which libinput reads.
 
-- `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 8 bits are the same for every file of a device. A lookup, such as `stat`, returns another number each time.
+- `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 8 bits are the same for every file of a device. Programs only see the number of the node. The sysctls in `kern.evdev.input` describe the devices, as on FreeBSD.
 - `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
 - `ps2.c` attaches PS/2 keyboards and mice to the controller that PDACPIPlatform finds.
 
@@ -80,6 +80,6 @@ Storage was tested in QEMU, by writing a pattern, reading it back and comparing 
 | sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |
 
-Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Sysctls are not provided, and device nodes only for input devices.
+Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes and sysctls are only provided for input devices. Messages about devices that come and go, which FreeBSD's devd passes on to programs, are kernel events with the vendor `org.freebsd.devctl`.
 
 The kernel collection is linked even if an extension uses a symbol that nothing defines, and calling it panics. Check for these when adding a driver.

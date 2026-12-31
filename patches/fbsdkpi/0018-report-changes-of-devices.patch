@@ -1,0 +1,56 @@
+Report changes of devices, such as a monitor being plugged in, to programs. They read FreeBSD's messages about them
+from a socket for kernel events (SYSPROTO_EVENT), with the vendor org.freebsd.devctl.
+---
+--- a/drm/src/pd_drm_glue.c
++++ b/drm/src/pd_drm_glue.c
+@@ -26,13 +26,6 @@
+ 	return 0;
+ }
+ 
+-// no devd on PureDarwin, hotplug and lease events have no listener
+-void
+-devctl_notify(const char *system, const char *subsystem, const char *type,
+-    const char *data)
+-{
+-}
+-
+ char *
+ strnstr(const char *s, const char *find, size_t slen)
+ {
+--- a/xnu/pd_fbsd_os.cpp
++++ b/xnu/pd_fbsd_os.cpp
+@@ -27,6 +27,9 @@
+ #include <sys/uio.h>
+ #include <sys/time.h>
+ #include <sys/sysctl.h>
++extern "C" {
++#include <sys/kern_event.h>
++}
+ 
+ #include "pd_fbsd_os.h"
+ #include "pd_fbsd_xnu.h"
+@@ -1713,3 +1716,24 @@
+ 	else
+ 		snprintf(buf, len, "%s", e->getName(gIODTPlane));
+ }
++
++// FreeBSD's devd passes these on to programs. Here they read them from a socket for kernel events.
++extern "C" void
++devctl_notify(const char *system, const char *subsystem, const char *type,
++	const char *data)
++{
++	static u_int32_t vendor;
++	char text[160];
++	struct kev_msg message = {};
++
++	if (vendor == 0 && kev_vendor_code_find("org.freebsd.devctl", &vendor) != 0)
++		return;
++	snprintf(text, sizeof(text), "!system=%s subsystem=%s type=%s%s%s\n", system,
++		subsystem, type, data != NULL ? " " : "", data != NULL ? data : "");
++	message.vendor_code = vendor;
++	message.kev_class = 1;
++	message.kev_subclass = 1;
++	message.dv[0].data_ptr = text;
++	message.dv[0].data_length = (u_int32_t)strlen(text);
++	kev_msg_post(&message);
++}

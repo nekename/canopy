@@ -1,0 +1,15 @@
+Pass only how a device is opened to its driver.
+
+The drivers are built with Haiku's flags, whose O_EXCL is Darwin's O_NOFOLLOW, and refuse exclusive use.
+---
+--- a/PDDRMDri/PDDRMDri.cpp
++++ b/PDDRMDri/PDDRMDri.cpp
+@@ -117,7 +117,7 @@
+ 	if (ops == NULL)
+ 		return ENXIO;
+ 	// drm looks the minor up itself, a card that goes away here gives ENODEV
+-	error = ops->open(drm_minor, flags, &cookie);
++	error = ops->open(drm_minor, flags & (FREAD | FWRITE), &cookie);
+ 	if (error != 0) {
+ 		sSlotUsed[slot] = false;
+ 		return error;

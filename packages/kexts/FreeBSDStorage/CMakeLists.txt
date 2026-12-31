@@ -216,5 +216,7 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
     -Werror=implicit-function-declaration)
 # Has keyboards tell console.c about themselves.
 set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
+set_property(SOURCE ${FREEBSD}/dev/evdev/evdev.c APPEND PROPERTY
+    COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/evdev-sysctl.h)
 target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(FreeBSDStorage.kext PRIVATE IOStorageFamilyHeaders)
