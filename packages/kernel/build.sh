@@ -21,7 +21,8 @@ kernel_make() {
         OBJROOT=$obj/xnu DSTROOT=/build/dst SYMROOT=/build/sym \
         HOST_CC=/opt/toolchain/bin/host-cc HOST_CODESIGN=true \
         RC_DARWIN_KERNEL_VERSION=25.5.0 \
-        OTHER_CFLAGS="-include $root/kernel/apple-builtins.h -mllvm -disable-atexit-based-global-dtor-lowering" \
+        OTHER_CFLAGS="-include $root/packages/kernel/apple-builtins.h \
+            -mllvm -disable-atexit-based-global-dtor-lowering" \
         LD_KERNEL_LIBS=-lcanopy_cc_kext \
         BUILD_LTO=0 BUILD_WERROR=0 BUILD_DSYM=0 DO_CTFMERGE=0
 }
@@ -30,7 +31,7 @@ kernel_make() {
 # firehose, with the same definitions resolved as in libfirehose_kernel.xcconfig.
 sdk_include=$CANOPY_SDK/usr/local/include/kernel
 mkdir -p $sdk_include/os $CANOPY_SDK/usr/local/lib/kernel
-cp -R $root/kernel/include/*/ $sdk_include/
+cp -R $root/packages/kernel/include/*/ $sdk_include/
 unifdef -x2 -DKERNEL=1 -DOS_FIREHOSE_SPI=1 -DOS_VOUCHER_ACTIVITY_SPI_TYPES=1 -UOS_VOUCHER_ACTIVITY_SPI \
     -o $sdk_include/os/firehose_buffer_private.h $src/libdispatch/os/firehose_buffer_private.h
 
@@ -46,7 +47,7 @@ xcrun clang -mkernel -nostdlibinc -std=gnu17 -O2 -w \
     -c $src/libdispatch/src/firehose/firehose_buffer.c -o $obj/firehose_buffer.o
 xcrun libtool -static -o $CANOPY_SDK/usr/local/lib/kernel/libfirehose_kernel.a $obj/firehose_buffer.o
 
-xcrun clang -mkernel -nostdlibinc -O2 -w -c $root/kernel/cc_kext.c -o $obj/cc_kext.o
+xcrun clang -mkernel -nostdlibinc -O2 -w -c $root/packages/kernel/cc_kext.c -o $obj/cc_kext.o
 xcrun libtool -static -o $CANOPY_SDK/usr/local/lib/kernel/libcanopy_cc_kext.a $obj/cc_kext.o
 
 kernel_make all
@@ -56,4 +57,4 @@ rm -rf /build/kernel
 mkdir -p /build/kernel/System/Library/{Extensions,Kernels} /build/kernel/usr/libexec
 cp -p $obj/xnu/RELEASE_X86_64/kernel /build/kernel/System/Library/Kernels/
 cp -a $obj/xnu/RELEASE_X86_64/config/System.kext /build/kernel/System/Library/Extensions/
-cp -p $root/kernel/link-kernel /build/kernel/usr/libexec/
+cp -p $root/packages/kernel/link-kernel /build/kernel/usr/libexec/

@@ -26,7 +26,7 @@ kobjop_t storage_method(device_t dev, int id, kobjop_t otherwise);
 kobj_method_t *kobj_lookup_method(void *dev, kobj_method_t **cache, kobjop_desc_t desc);
 void kobj_error_method(void);
 
-// Numbers for the methods that the layer does not call itself. kexts/freebsd.sh lists the generated ones.
+// Numbers for the methods that the layer does not call itself. packages/kexts/freebsd.sh lists the generated ones.
 enum {
 	ID_bus_add_child = ID_other,
 	ID_bus_child_deleted,

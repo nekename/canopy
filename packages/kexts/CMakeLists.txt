@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(canopy-kexts C CXX)
 
-set(UPSTREAM ${CMAKE_CURRENT_SOURCE_DIR}/../upstream)
+set(UPSTREAM ${CMAKE_CURRENT_SOURCE_DIR}/../../upstream)
 set(FRAMEWORKS /build/dst/System/Library/Frameworks)
 
 # PureDarwin's kext functions, with the variables that its top-level project sets.

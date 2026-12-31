@@ -8,7 +8,7 @@ XNU's makefiles expect macOS and Xcode. The container (`container/Containerfile`
 - **Rust:** rustup installs a pinned release with the standard library for `x86_64-apple-darwin`, as Debian's is too old for uutils. Programs link with the same clang and SDK as everything else.
 - **Shims:** `container/shims` holds small replacements for `xcrun`, `plutil`, `sw_vers` and similar, installed at their macOS paths so that the makefiles need no patches.
 
-There is no macOS SDK. `kernel/build.sh` assembles a small one for the kernel from AvailabilityVersions and the headers in `kernel/include`, and `libsystem/headers.sh` one for everything else.
+There is no macOS SDK. `packages/kernel/build.sh` assembles a small one for the kernel from AvailabilityVersions and the headers in `packages/kernel/include`, and `packages/libsystem/headers.sh` one for everything else.
 
 The Apple sources are all pinned to the macOS 26.5 release (tag `macos-265` in Apple's [distribution-macOS](https://github.com/apple-oss-distributions/distribution-macOS)). Update them together.
 

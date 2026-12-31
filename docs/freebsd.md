@@ -1,12 +1,12 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `kexts/freebsd.sh` fetches the parts that are needed, along with FreeBSD's [lists of network services and protocols](network.md), and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with FreeBSD's [lists of network services and protocols](network.md), and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
 ## Storage
 
-`kexts/FreeBSDStorage` adds what storage drivers need beyond that:
+`packages/kexts/FreeBSDStorage` adds what storage drivers need beyond that:
 
 - `compat/` fills in definitions that the layer lacks, and corrects its error numbers, which are Haiku's. FreeBSD's own headers are searched last.
 - `disk.c` stands in for GEOM. Every FreeBSD disk driver publishes its disks through `disk_create`, so this is the only connection that further drivers need. Each disk is opened on a thread of its own, as FreeBSD learns the size of many only then.
@@ -14,7 +14,7 @@ PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility lay
 - `drivers.c` lists the drivers. Each names the bus that its devices are on: `pci`, or another driver such as `ahci`, which provides ports.
 - `FreeBSDStorage.cpp` attaches drivers to PCI devices and publishes the disks as `IOBlockStorageDevice`.
 
-Drivers can call each other's methods, as virtio's do. FreeBSD generates the functions for this from `*_if.m` files, which `kexts/freebsd.sh` does too, with a number for each method.
+Drivers can call each other's methods, as virtio's do. FreeBSD generates the functions for this from `*_if.m` files, which `packages/kexts/freebsd.sh` does too, with a number for each method.
 
 SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. So do USB disks.
 
@@ -22,7 +22,7 @@ USB comes with FreeBSD's whole USB stack, but only with its driver for disks. De
 
 ## Network
 
-`kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDStorage, whose disks use it too.
+`packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDStorage, whose disks use it too.
 
 | Drivers | Hardware | State |
 | --- | --- | --- |

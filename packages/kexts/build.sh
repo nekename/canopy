@@ -10,7 +10,7 @@ mkdir -p $obj
 $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib \
     -x c /dev/null -o $obj/libSystem.dylib
 
-/canopy/kexts/freebsd.sh
+/canopy/packages/kexts/freebsd.sh
 for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/Extensions/Core/amfi \
     PureDarwin/src/Kernel/fbsdkpi; do
     /canopy/patches/apply.sh $project
@@ -23,7 +23,7 @@ ln -sfn /build/src/IONetworkingFamily $extensions/Network/IONetworkingFamily
 ln -sfn /canopy/upstream/IOACPIFamily $extensions/Platform/IOACPIFamily/include/IOKit/acpi
 ln -sfn /build/src/IOPCIFamily $extensions/Platform/IOPCIFamily/include
 
-cmake -G Ninja -S /canopy/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+cmake -G Ninja -S /canopy/packages/kexts -B $obj -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ \
     -DCMAKE_C_COMPILER_WORKS=1 -DCMAKE_CXX_COMPILER_WORKS=1 \
     -DCMAKE_AR=/usr/bin/llvm-ar -DCMAKE_RANLIB=/usr/bin/llvm-ranlib -DCMAKE_INSTALL_NAME_TOOL=$tools/install_name_tool \

@@ -1,6 +1,6 @@
 Allow booting without typed kalloc views
 
-With kernel/apple-builtins.h, parsing sends every view to the data heap and leaves none to
+With packages/kernel/apple-builtins.h, parsing sends every view to the data heap and leaves none to
 distribute among zones, which would divide by zero.
 
 Source: https://github.com/merckhung/darwin_embedded (src/Kernel/xnu)

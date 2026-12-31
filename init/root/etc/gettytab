@@ -1,3 +1,0 @@
-# How getty asks for a login (see init/services/console)
-default:\
-	:np:sp#115200:tt=vt100:im=\r\nCanopy (%h)\r\n\r\n:

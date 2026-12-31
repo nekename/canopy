@@ -4,7 +4,7 @@ version = "0.1.0"
 dependencies = ["bash", "coreutils", "dhcpcd", "execline", "login", "mdnsresponder", "network_cmds", "s6", "s6-portable-utils", "s6-rc", "sysctl"]
 
 [source]
-path = "/canopy/init"
+path = "/canopy/packages/init"
 
 [build]
 template = "custom"

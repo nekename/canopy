@@ -7,7 +7,7 @@ src=/build/src/llvm
 obj=/build/obj/libsystem/llvm
 tools=/opt/toolchain/bin
 
-# Only the commit is recorded, as with FreeBSD (see kexts/freebsd.sh).
+# Only the commit is recorded, as with FreeBSD (see packages/kexts/freebsd.sh).
 commit=$(git -c safe.directory=$root -C $root rev-parse :upstream/llvm)
 url=$(git config -f $root/.gitmodules submodule.upstream/llvm.url)
 version="$commit $(cat "$0" $root/patches/llvm/*.patch | sha256sum)"

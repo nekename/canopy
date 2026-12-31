@@ -9,14 +9,14 @@ image: packages
 	$(RUN) canopy boot/build.sh
 
 kernel: container
-	$(RUN) canopy kernel/build.sh
+	$(RUN) canopy packages/kernel/build.sh
 
 kexts: kernel
-	$(RUN) canopy kexts/build.sh
+	$(RUN) canopy packages/kexts/build.sh
 
 libsystem: kernel
-	$(RUN) canopy libsystem/build.sh
-	$(RUN) canopy libsystem/locales.sh
+	$(RUN) canopy packages/libsystem/build.sh
+	$(RUN) canopy packages/libsystem/locales.sh
 
 # All packages of the image, or only those in PACKAGES. The repository is out/repo.
 packages: kexts libsystem

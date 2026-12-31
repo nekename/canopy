@@ -18,7 +18,7 @@ out=/build/obj/libsystem/libiconv/out
 rm -rf $out
 for target in charset libiconv iconv iconv_none iconv_std mapper_{646,none,parallel,serial,std,zone} BIG5 DECHanyu \
     DECKanji EUC EUCTW GBK2K HZ ISO2022 JOHAB MSKanji UES UTF1632 UTF7 UTF8 UTF8MAC VIQR ZW; do
-    /canopy/libsystem/xcodebuild.sh libiconv $target build
+    /canopy/packages/libsystem/xcodebuild.sh libiconv $target build
     if [ $target = charset ]; then
         mv $out/libcharset.1.dylib "$usr/lib/"
         ln -s libcharset.1.dylib "$usr/lib/libcharset.dylib"

@@ -18,11 +18,11 @@ for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libr
     $root/patches/apply.sh $project
 done
 cp -p $root/upstream/PureDarwin/src/Libraries/libSystem/libc/gen/crypt_sha512.c /build/src/Libc/gen/
-$root/libsystem/headers.sh
-$root/libsystem/llvm.sh
+$root/packages/libsystem/headers.sh
+$root/packages/libsystem/llvm.sh
 
 tools=/opt/toolchain/bin
-cmake -G Ninja -S $root/libsystem -B $cmake -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+cmake -G Ninja -S $root/packages/libsystem -B $cmake -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
     -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
     -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_DEPLOYMENT_TARGET=26.5 \
     -DCMAKE_C_COMPILER=$tools/clang -DCMAKE_CXX_COMPILER=$tools/clang++ -DCMAKE_ASM_COMPILER=$tools/clang \
@@ -37,7 +37,7 @@ cp $cmake/libCrashReporterClient.a $sdk/usr/local/lib/
 project() {
     echo "Building $1 ($2)"
     local log="$obj/$(basename "$1")-${2// /-}.log"
-    $root/libsystem/xcodebuild.sh "$1" "$2" build "${@:3}" > "$log" 2>&1 ||
+    $root/packages/libsystem/xcodebuild.sh "$1" "$2" build "${@:3}" > "$log" 2>&1 ||
         { grep -E -A 10 'error:|Undefined symbols' "$log" || tail -n 30 "$log"; exit 1; }
 }
 
@@ -99,7 +99,7 @@ all_libraries() {
 /opt/toolchain/bin/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kernel.dylib -x c /dev/null \
     -o $obj/empty.dylib
 output=$libraries
-export CANOPY_LD=$root/libsystem/ld
+export CANOPY_LD=$root/packages/libsystem/ld
 system_c
 all_libraries
 

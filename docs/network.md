@@ -8,7 +8,7 @@ Every wired network card is configured when it has a connection, without any set
 | `dhcpcd` | Gets addresses, routes and name servers, over DHCP for IPv4 and from routers or DHCPv6 for IPv6 | [dhcpcd](https://roy.marples.name/projects/dhcpcd) |
 | `mdnsd` | Looks up host names, over DNS and in the local network | Apple's mDNSResponder, in its variant for other systems |
 
-dhcpcd writes the name servers to `/etc/resolv.conf` and then makes mdnsd read them, through `init/root/usr/libexec/dhcpcd-hooks`. libSystem asks mdnsd through the socket `/var/run/mDNSResponder`, as on macOS. Fixed addresses can be set in `/etc/dhcpcd.conf`. An address stays when dhcpcd is stopped.
+dhcpcd writes the name servers to `/etc/resolv.conf` and then makes mdnsd read them, through `packages/init/root/usr/libexec/dhcpcd-hooks`. libSystem asks mdnsd through the socket `/var/run/mDNSResponder`, as on macOS. Fixed addresses can be set in `/etc/dhcpcd.conf`. An address stays when dhcpcd is stopped.
 
 `/etc/services` and `/etc/protocols` are FreeBSD's.
 

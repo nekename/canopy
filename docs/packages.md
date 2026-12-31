@@ -12,7 +12,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 ## Recipes
 
-`packages/recipes/<category>/<name>/recipe.toml` describes a package in the [format of Redox](https://doc.redox-os.org/book/porting-applications.html).
+`packages/recipes/<category>/<name>/recipe.toml` describes a package in the [format of Redox](https://doc.redox-os.org/book/porting-applications.html). The other directories in `packages` hold Canopy's own parts of the packages: `base`, `init`, `kernel`, `kexts` and `libsystem`.
 
 - **Source:** Sources are submodules as everywhere else, not downloads. A `path` of `/build/src/<project>` is a submodule with its patches applied.
 - **Compilers:** Recipes that call `DYNAMIC_INIT`, as the templates do, get the options for the packages they depend on. The SDK of libSystem is always there, like relibc is for Redox.
@@ -21,7 +21,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 - **Build machine:** `host:` in front of a dependency builds it for the build machine, as for the compiler of s6-rc's database.
 - **Version:** It is only shown to the user. `pkg` compares the contents.
 
-`libsystem` and `locales` only pack what the scripts in `libsystem` have built, as every other package needs the SDK first. In the same way, `kernel` and the `kext-` packages pack the results of `kernel/build.sh` and `kexts/build.sh`.
+`libsystem` and `locales` only pack what the scripts in `packages/libsystem` have built, as every other package needs the SDK first. In the same way, `kernel` and the `kext-` packages pack the results of `packages/kernel/build.sh` and `packages/kexts/build.sh`.
 
 ## Kernel
 

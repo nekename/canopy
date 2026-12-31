@@ -1,6 +1,6 @@
 # Kernel extensions
 
-XNU contains no hardware drivers. Everything beyond the CPU comes from extensions, which `kexts/build.sh` builds. They are [packages](packages.md#kernel), and are linked with the kernel into one file on the machine.
+XNU contains no hardware drivers. Everything beyond the CPU comes from extensions, which `packages/kexts/build.sh` builds. They are [packages](packages.md#kernel), and are linked with the kernel into one file on the machine.
 
 | Extension | Purpose | Source |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 | msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |
 
-macOS loads msdosfs through a daemon when it is first needed. On Canopy, `kexts/msdosfs/CMakeLists.txt` adds an entry to its property list that makes the kernel start it at boot.
+macOS loads msdosfs through a daemon when it is first needed. On Canopy, `packages/kexts/msdosfs/CMakeLists.txt` adds an entry to its property list that makes the kernel start it at boot.
 
 They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.5 release, except for IOACPIFamily, AppleAPIC and AppleI386PCI, which it has not published for years.
 

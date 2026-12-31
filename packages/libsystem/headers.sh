@@ -80,9 +80,9 @@ standins() {
     cp $puredarwin/dyld4/compat-include/{rootless,libamfi}.h $private/
     cp -r $puredarwin/dyld4/compat-include/sandbox $private/
     cp -r $puredarwin/XPC/libxpc/include/* $public/
-    cp $root/libsystem/include/{TargetConditionals,complex,fenv}.h $public/
-    cp $root/libsystem/include/work_interval_instance.h $private/
-    cp $root/libsystem/include/os/log_private.h $private/os/
+    cp $root/packages/libsystem/include/{TargetConditionals,complex,fenv}.h $public/
+    cp $root/packages/libsystem/include/work_interval_instance.h $private/
+    cp $root/packages/libsystem/include/os/log_private.h $private/os/
     # The kernel's copy also has the functions that libdispatch uses.
     cp $upstream/xnu/bsd/pthread/priority_private.h $private/pthread/
     touch $private/AppleFeatures/AppleFeatures.h
@@ -94,14 +94,15 @@ standins() {
 X
     # Features that Apple has not enabled for everyone
     echo '#define os_feature_enabled(domain, feature) false' >> $private/os/feature_private.h
-    cat $root/libsystem/include/xpc_extra.h >> $public/xpc/private.h
+    cat $root/packages/libsystem/include/xpc_extra.h >> $public/xpc/private.h
 }
 standins
 
 headers() {
     echo "Installing the headers of $1 ($2)"
     log=$obj/$(basename "$1")-headers.log
-    $root/libsystem/xcodebuild.sh "$1" "$2" installhdrs "${@:3}" > "$log" 2>&1 || { tail -n 30 "$log"; exit 1; }
+    $root/packages/libsystem/xcodebuild.sh "$1" "$2" installhdrs "${@:3}" > "$log" 2>&1 ||
+        { tail -n 30 "$log"; exit 1; }
 }
 headers xnu/libsyscall Build
 headers Libc Libc
