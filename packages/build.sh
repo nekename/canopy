@@ -8,7 +8,7 @@ cookbook=/build/cookbook
 sdk=/build/obj/libsystem/sdk
 export CARGO_HOME=/build/cargo
 
-for project in redox redoxer redox-installer; do $root/patches/apply.sh $project; done
+for project in redox redoxer pkgutils redox-installer; do $root/patches/apply.sh $project; done
 export CARGO_TARGET_DIR=/build/obj/cookbook
 cargo build -q --locked --release --manifest-path /build/src/redox/Cargo.toml
 cargo build -q --locked --release --manifest-path /build/src/redox-installer/Cargo.toml --no-default-features \

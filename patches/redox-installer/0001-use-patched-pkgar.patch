@@ -1,0 +1,40 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -72,5 +72,8 @@
+ fuse = ["redoxfs/fuse"]
+ 
+ [patch.crates-io]
++pkgar = { path = "../pkgutils/pkgar" }
++pkgar-core = { path = "../pkgutils/pkgar-core" }
++pkgar-keys = { path = "../pkgutils/pkgar-keys" }
+ # https://github.com/briansmith/ring/issues/1999
+ ring = { git = "https://gitlab.redox-os.org/redox-os/ring.git", branch = "redox-0.17.16" }
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1023,8 +1023,6 @@
+ [[package]]
+ name = "pkgar"
+ version = "0.3.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "486a8ce9cbb9a81cb56d900b41a49976d17be544208ee8a1b18f6e21d90b48cb"
+ dependencies = [
+  "blake3",
+  "bytemuck",
+@@ -1037,8 +1035,6 @@
+ [[package]]
+ name = "pkgar-core"
+ version = "0.3.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "fd4aca596a24f445a94d2efb318981a2e98489fa1cda0135e051b810ff8a4506"
+ dependencies = [
+  "bitflags 2.13.2",
+  "blake3",
+@@ -1049,8 +1045,6 @@
+ [[package]]
+ name = "pkgar-keys"
+ version = "0.3.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1c49fcfaa0c9658cebbd3babc2d6d024178ab789694858f8195bc61ceccda499"
+ dependencies = [
+  "hex",
+  "memsafe",

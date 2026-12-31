@@ -47,7 +47,8 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 | redox | Build for Darwin: use options that Apple's linker has, find dependencies of Mach-O files, keep links when copying a source, use the patched redoxer |
 | redoxer | Accept Darwin as a target |
 | kc-tools | Put extensions in order, allow more than 64, and fail instead of leaving one out |
-| pkgutils | Manage the running system on Darwin as on Redox, and support repositories in directories |
+| pkgutils | Manage the running system on Darwin as on Redox, support repositories in directories, and keep setuid bits, which Linux clears when a file is written without full root rights, as in the container |
+| installer | Use the patched pkgutils |
 
 ## Limitations
 
@@ -56,4 +57,4 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 - `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
 - A new release of libSystem does not rebuild the packages that use it.
 
-Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.
+Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. Setuid programs keep their mode in the image and when `pkg` installs them. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.
