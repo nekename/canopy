@@ -23,7 +23,7 @@ done
 
 # TARGET and REDOXER_* are for the cookbook, the others for the compilers that it runs.
 export TARGET=x86_64-apple-darwin REDOXER_USE_CLANG=1 REDOXER_TOOLCHAIN COOKBOOK_COMPRESSED=true COOKBOOK_VERBOSE=false \
-    COOKBOOK_LOGS=true CI=1
+    COOKBOOK_LOGS=true COOKBOOK_CLEAN_BUILD=true CI=1
 REDOXER_TOOLCHAIN=$(rustc --print sysroot)
 export CANOPY_SDK=$sdk CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros" SDKROOT=$sdk MACOSX_DEPLOYMENT_TARGET=26.5
 cd $cookbook
