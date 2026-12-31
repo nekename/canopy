@@ -1,5 +1,5 @@
 [package]
-description = "FreeBSD's drivers for storage controllers"
+description = "FreeBSD's drivers for storage controllers and input devices"
 version = "0.1"
 dependencies = ["kernel", "kext-freebsd", "kext-storage"]
 

@@ -334,26 +334,6 @@ devstat_end_transaction(struct devstat *stat, uint32_t bytes, devstat_tag_type t
 {
 }
 
-int
-make_dev_s(struct make_dev_args *args, struct cdev **dev, const char *format, ...)
-{
-	va_list ap;
-
-	*dev = malloc(sizeof(struct cdev), M_TEMP, M_WAITOK | M_ZERO);
-	(*dev)->si_drv1 = args->mda_si_drv1;
-	(*dev)->si_drv2 = args->mda_si_drv2;
-	va_start(ap, format);
-	vsnprintf((*dev)->si_name, sizeof((*dev)->si_name), format, ap);
-	va_end(ap);
-	return (0);
-}
-
-void
-destroy_dev(struct cdev *dev)
-{
-	free(dev, M_TEMP);
-}
-
 // The driver's own benchmark, which only its character device can start.
 void
 nvme_ns_test(struct nvme_namespace *ns, u_long cmd, caddr_t arg)

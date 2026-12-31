@@ -1,0 +1,13 @@
+Make Giant recursive, as on FreeBSD. Keyboard drivers lock it while the USB stack holds it.
+---
+--- a/haiku/freebsd_network/mutex.c
++++ b/haiku/freebsd_network/mutex.c
+@@ -112,7 +112,7 @@
+ status_t
+ init_mutexes()
+ {
+-	mtx_init(&Giant, "Banana Giant", NULL, MTX_DEF);
++	mtx_init(&Giant, "Banana Giant", NULL, MTX_RECURSE);
+ 	rw_lock_init(&ifnet_rwlock, "gDevices");
+ 	mtx_init(&gIdStoreLock, "Identity Store", NULL, MTX_DEF);
+ 

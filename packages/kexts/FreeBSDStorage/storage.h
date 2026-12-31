@@ -1,4 +1,4 @@
-// Where FreeBSD's disks meet I/O Kit's. Both sides include this, so it uses only basic types.
+// Where FreeBSD's drivers meet I/O Kit. Both sides include this, so it uses only basic types.
 #pragma once
 
 #include <stdint.h>
@@ -26,6 +26,10 @@ void *storage_controller(void *pci);
 void *storage_disk_found(const struct storage_disk *info);
 void storage_disk_changed(void *handle, const struct storage_disk *info);
 void storage_disk_gone(void *handle);
+int storage_ps2_interrupt(int irq, void (*handler)(void *), void *arg);
+
+// The PS/2 controller, while it is being attached
+extern void *storage_ps2;
 
 // Called by the I/O Kit side. The callback may run before storage_start returns.
 void storage_start(struct disk *disk, enum storage_command command, uint64_t offset, void *data,
@@ -34,6 +38,8 @@ void storage_time(long *seconds, long *nanoseconds);
 void storage_shutdown(void);
 int storage_eject(struct disk *disk);
 void storage_disk_release(struct disk *disk);
+void storage_ps2_attach(void);
+void storage_run_with_giant(void (*handler)(void *), void *arg);
 
 #ifdef __cplusplus
 }

@@ -1,4 +1,4 @@
-// Character devices exist only as objects for drivers to hold on to; nothing can open them.
+// Character devices. nodes.c gives some of them nodes that programs can open.
 #pragma once
 
 #include <sys/param.h>
@@ -6,6 +6,7 @@
 
 struct bio;
 struct cdev;
+struct knote;
 struct thread;
 
 typedef int d_open_t(struct cdev *dev, int flags, int type, struct thread *td);
@@ -13,7 +14,9 @@ typedef int d_close_t(struct cdev *dev, int flags, int type, struct thread *td);
 typedef int d_ioctl_t(struct cdev *dev, u_long cmd, caddr_t data, int flags, struct thread *td);
 typedef void d_strategy_t(struct bio *bp);
 typedef int d_read_t(struct cdev *dev, struct uio *uio, int flags);
+typedef d_read_t d_write_t;
 typedef int d_poll_t(struct cdev *dev, int events, struct thread *td);
+typedef int d_kqfilter_t(struct cdev *dev, struct knote *note);
 typedef int dumper_t(void *arg, void *virtual, off_t offset, size_t length);
 
 struct cdevsw {
@@ -27,13 +30,29 @@ struct cdevsw {
 	d_ioctl_t *d_ioctl;
 	d_strategy_t *d_strategy;
 	d_poll_t *d_poll;
+	d_kqfilter_t *d_kqfilter;
 };
 
 struct cdev {
 	u_int si_flags;
 	void *si_drv1, *si_drv2;
 	char si_name[32];
+	struct cdevsw *si_devsw;
+	int si_node; // or -1
+	// Each open file has a copy of its device, with the driver's data for it and the threads that are using it.
+	LIST_HEAD(, cdev) si_files;
+	LIST_ENTRY(cdev) si_link;
+	void *si_private;
+	void (*si_destructor)(void *data);
+	int si_users;
+	bool si_gone;
 };
+
+// Drivers call these from functions that have the device or file in a variable of this name.
+#define devfs_set_cdevpriv(data, destructor) (dev->si_private = (data), dev->si_destructor = (destructor), 0)
+#define devfs_get_cdevpriv(data) (*(data) = dev->si_private, 0)
+#define dev2udev(dev) ((dev)->si_node)
+bool nodes_open(void);
 
 struct make_dev_args {
 	int mda_flags, mda_unit, mda_uid, mda_gid, mda_mode;
@@ -47,6 +66,7 @@ struct make_dev_args {
 #define UID_ROOT 0
 #define GID_WHEEL 0
 #define GID_OPERATOR 5
+#define GID_GAMES 13
 #define MAKEDEV_CHECKNAME 0
 #define MAKEDEV_WAITOK 0
 #define make_dev_alias_p(flags, dev, target, ...) ((void)(*(dev) = NULL), 0)

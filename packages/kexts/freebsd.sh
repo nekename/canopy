@@ -16,16 +16,16 @@ rm -rf $src
 git init -q $src
 git -C $src remote add origin "$url"
 git -C $src sparse-checkout set sys/cam \
-    sys/dev/{aac,aacraid,ahci,ciss,hid,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,usb,virtio,vmware/pvscsi} \
+    sys/dev/{aac,aacraid,ahci,atkbdc,ciss,evdev,hid,kbd,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,usb,virtio,vmware/pvscsi} \
     sys/dev/{ae,age,alc,ale,aq,bce,bfe,bge,dc,e1000,et,fxp,igc,ixgbe,ixl,jme,le,mii,msk,nfe,nge,re,rge,rl,sge,sis,sk,ste,stge,vge,virtio,vmware/vmxnet3,vr,xl} \
-    sys/geom sys/kern sys/libkern sys/net sys/sys sys/tools lib/libc/net usr.sbin/services_mkdb
+    sys/geom sys/isa sys/kern sys/libkern sys/net sys/sys sys/tools lib/libc/net usr.sbin/services_mkdb
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
 for patch in $root/patches/freebsd/sys/*.patch; do
     patch -d $src -p1 --no-backup-if-mismatch -s < "$patch"
 done
 # FreeBSD's build also generates these: the functions through which drivers call each other's methods.
-for interface in $src/sys/dev/{mmc/{mmcbr_if,mmcbus_if},mvs/mvs_if,sdhci/sdhci_if,usb/usb_if,virtio/{virtio_if,virtio_bus_if,pci/virtio_pci_if}}.m; do
+for interface in $src/sys/{isa/isa_if,dev/{hid/hid_if,mmc/{mmcbr_if,mmcbus_if},mvs/mvs_if,sdhci/sdhci_if,usb/usb_if,virtio/{virtio_if,virtio_bus_if,pci/virtio_pci_if}}}.m; do
     (cd "$(dirname "$interface")" && awk -f $src/sys/tools/makeobjops.awk "$interface" -h &&
         awk -f $src/sys/tools/makeobjops.awk "$interface" -c)
     # The layer finds methods by number.

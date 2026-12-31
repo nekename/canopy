@@ -19,4 +19,6 @@ getsbinuptime(void)
 #define pause_sbt(wmesg, sbt, pr, flags) pause(wmesg, sbttoticks(sbt))
 #define callout_reset_sbt_on(c, sbt, pr, fn, arg, cpu, flags) callout_reset(c, sbttoticks(sbt), fn, arg)
 #define callout_schedule_sbt(c, sbt, pr, flags) callout_schedule(c, sbttoticks(sbt))
-#define callout_reset_sbt(c, sbt, pr, fn, arg, flags) callout_reset(c, sbttoticks(sbt), fn, arg)
+#define C_ABSOLUTE 0x0200
+#define callout_reset_sbt(c, sbt, pr, fn, arg, flags) \
+	callout_reset(c, sbttoticks(((flags) & C_ABSOLUTE) ? (sbt) - sbinuptime() : (sbt)), fn, arg)

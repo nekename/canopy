@@ -1,8 +1,9 @@
-// Presents FreeBSD's storage drivers to I/O Kit: gives them the machine's storage controllers and publishes
-// the disks that they find.
+// Presents FreeBSD's drivers to I/O Kit: gives them the machine's controllers and publishes the disks that they find.
 #include <IOKit/IOKitKeys.h>
+#include <IOKit/IOInterruptEventSource.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOWorkLoop.h>
 #include <IOKit/pci/IOPCIDevice.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
 #include <IOKit/storage/IOBlockStorageDriver.h>
@@ -66,6 +67,46 @@ void FreeBSDStorageController::systemWillShutdown(IOOptionBits specifier)
 	}
 	pd_fbsd_shutdown_device(device);
 	IOService::systemWillShutdown(specifier);
+}
+
+class FreeBSDPS2Controller : public IOService
+{
+	OSDeclareDefaultStructors(FreeBSDPS2Controller)
+
+public:
+	bool start(IOService *provider) override;
+};
+
+OSDefineMetaClassAndStructors(FreeBSDPS2Controller, IOService)
+
+void *storage_ps2;
+static IOWorkLoop *ps2_loop;
+
+bool FreeBSDPS2Controller::start(IOService *provider)
+{
+	if (!IOService::start(provider))
+		return false;
+	ps2_loop = IOWorkLoop::workLoop();
+
+	pdos_xnu_init();
+	pd_fbsd_driver_enter(pd_fbsd_driver_record());
+	storage_ps2 = this;
+	pd_fbsd_attach_pci_device(nullptr);
+	storage_ps2 = nullptr;
+	pd_fbsd_driver_leave();
+	return true;
+}
+
+int storage_ps2_interrupt(int irq, void (*handler)(void *), void *arg)
+{
+	IOService *controller = (IOService *)storage_ps2;
+	IOInterruptEventSource *source = IOInterruptEventSource::interruptEventSource(controller,
+	    controller->getProvider(), irq, ^(IOInterruptEventSource *, int) { storage_run_with_giant(handler, arg); });
+
+	if (!source || ps2_loop->addEventSource(source) != kIOReturnSuccess)
+		return -1;
+	source->enable();
+	return 0;
 }
 
 class FreeBSDDisk : public IOBlockStorageDevice

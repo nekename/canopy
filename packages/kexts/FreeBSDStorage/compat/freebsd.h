@@ -138,6 +138,7 @@ int bus_dmamap_load_mem(bus_dma_tag_t tag, bus_dmamap_t map, struct memdesc *mem
 #define FEATURE(name, description)
 #define __PDSET_cam_xpt_xport_set "cam_xport"
 #define __PDSET_cam_xpt_proto_set "cam_proto"
+#define __PDSET_kbddriver_set "kbd_driver"
 #define THREAD_NO_SLEEPING()
 #define THREAD_SLEEPING_OK()
 #define btoc(x) (((unsigned long)(x) + PAGE_MASK) >> PAGE_SHIFT)
@@ -181,7 +182,9 @@ int storage_attach_children(device_t dev);
 device_t storage_attaching_child(void);
 #define bus_generic_attach(dev) storage_attach_children(dev)
 #define bus_attach_children(dev) storage_attach_children(dev)
-#define bus_detach_children(dev) bus_generic_detach(dev)
+int storage_detach_children(device_t dev);
+#define bus_detach_children(dev) storage_detach_children(dev)
+#define bus_generic_detach device_delete_children // the layer's version only works before a device detaches
 #define bus_activate_resource(dev, r) 0 // the layer maps registers when it allocates them
 #define rman_get_type(r) ((r)->r_type)
 #define DEVICE_UNIT_ANY (-1)
@@ -290,7 +293,7 @@ void pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t *parent, bus_siz
 	    &(t)->highaddr, &(t)->maxsize, &(t)->nsegments, &(t)->maxsegsize, &(t)->flags))
 
 struct thread {
-	int td_no_sleeping;
+	int td_no_sleeping, td_critnest, td_file;
 	long td_retval[2];
 };
 #undef curthread
@@ -300,7 +303,7 @@ struct thread {
 #define KERNEL_PANICKED() 0
 #define PCI_MAXMAPS_0 6
 #define pci_cfg_restore(dev, info)
-#define bus_get_resource_start(dev, type, id) 0
+#define bus_get_resource_start(dev, type, id) ((type) == SYS_RES_IRQ ? (id) == 0 ? 1 : 12 : 0) // PS/2's
 #define TUNABLE_INT64(path, var)
 #define SYSCTL_IN(req, data, length) EPERM
 #define realloc(data, size, type, flags) realloc(data, size)
@@ -329,12 +332,10 @@ typedef int vm_prot_t;
 #define vm_page_unhold_pages(pages, count)
 #define curproc ((struct proc *)NULL)
 
-extern struct mtx storage_topology;
-#define bus_topo_lock() mtx_lock(&storage_topology)
-#define bus_topo_unlock() mtx_unlock(&storage_topology)
+#define bus_topo_lock() mtx_lock(&Giant)
+#define bus_topo_unlock() mtx_unlock(&Giant)
 #define device_busy(dev)
 #define device_unbusy(dev)
-#define devfs_set_cdevpriv(data, destructor) ENXIO
 #define mstosbt(ms) ((ms) * SBT_1MS)
 #define taskqueue_bus taskqueue_thread
 #define ulmin(a, b) MIN((unsigned long)(a), (unsigned long)(b))
@@ -364,6 +365,54 @@ typedef void bus_driver_added_t(device_t dev, driver_t *driver);
 typedef int bus_child_location_t(device_t dev, device_t child, struct sbuf *sb);
 typedef int bus_child_pnpinfo_t(device_t dev, device_t child, struct sbuf *sb);
 typedef int bus_get_device_path_t(device_t dev, device_t child, const char *locator, struct sbuf *sb);
+
+// What only input devices use.
+#define bitcount(value) __builtin_popcount(value)
+#define SYSCTL_ADD_U64(...)
+#define microuptime(tv) getmicrouptime(tv)
+#define kdb_active 0
+#define kern_yield(priority) pause("yield", 1)
+#define GIANT_REQUIRED
+#define PRIV_KEYBOARD 0
+#define qmin(a, b) MIN(a, b)
+typedef __int64_t __daddr_t;
+#define bus_set_resource(dev, type, id, start, count) 0
+#define bus_delete_resource(dev, type, id)
+#define X86_BUS_SPACE_IO BUS_SPACE_TAG_IO
+#define device_log(dev, level, ...) device_printf(dev, __VA_ARGS__)
+#define INTR_TYPE_TTY 1
+#define spltty() 0 // Giant does this
+#define splx(level) ((void)(level))
+#define D_NEEDGIANT 0
+#define LOG_NOTICE 5
+#define LOG_DEBUG 7
+#define tvtohz(tv) ((int)((tv)->tv_sec * hz + (tv)->tv_usec * hz / 1000000) + 1)
+typedef long register_t;
+#include <KernelExport.h>
+#define intr_disable() disable_interrupts()
+#define intr_restore(state) restore_interrupts(state)
+typedef void device_identify_t(driver_t *driver, device_t parent);
+typedef device_t bus_add_child_t(device_t dev, u_int order, const char *name, int unit);
+typedef void bus_child_deleted_t(device_t dev, device_t child);
+typedef void bus_child_detached_t(device_t dev, device_t child);
+#define BUS_ADD_CHILD(dev, order, name, unit) \
+	((bus_add_child_t *)storage_method(dev, ID_bus_add_child, NULL))(dev, order, name, unit)
+#define device_add_child_ordered(dev, order, name, unit) device_add_child(dev, name, unit)
+#define bus_topo_assert()
+void storage_identify_children(device_t dev);
+#define bus_identify_children(dev) storage_identify_children(dev)
+#define bus_delayed_attach_children(dev) storage_attach_children(dev)
+int storage_delete_child(device_t dev, device_t child);
+#define device_delete_child(dev, child) storage_delete_child(dev, child)
+// Drivers only compare classes of devices, and each class here has one driver.
+driver_t *storage_driver(const char *name);
+#undef devclass_find
+#define devclass_find(name) ((devclass_t)storage_driver(name))
+#define device_get_devclass(dev) devclass_find(device_get_name(dev))
+#define taskqueue_swi_giant taskqueue_thread
+// Input devices only lock these exclusively, and the layer's version needs a real curthread.
+#undef sx_unlock
+#define sx_unlock(lock) sx_xunlock(lock)
 
 // The layer uses Haiku's error numbers, which are negative. CAM combines FreeBSD's with flags.
 static inline int
@@ -395,19 +444,79 @@ storage_dmamap_load(bus_dma_tag_t tag, bus_dmamap_t map, void *data, bus_size_t 
 {
 	return (storage_error(bus_dmamap_load(tag, map, data, size, callback, arg, flags)));
 }
+// FreeBSD lets go of Giant while a thread that holds it sleeps. A sleep that gives up Giant itself does so only once.
+static inline int
+storage_drop_giant(struct mtx *mutex)
+{
+	int held = mtx_owned(&Giant) ? recursive_lock_get_recursion(&Giant.u.recursive) - (mutex == &Giant) : 0;
+
+	for (int i = 0; i < held; i++)
+		mtx_unlock(&Giant);
+	return (held);
+}
+static inline void
+storage_pick_up_giant(int held, struct mtx *mutex)
+{
+	if (held == 0)
+		return;
+	if (mutex != NULL)
+		mtx_unlock(mutex);
+	for (int i = 0; i < held; i++)
+		mtx_lock(&Giant);
+	if (mutex != NULL)
+		mtx_lock(mutex);
+}
 static inline int
 storage_timedwait(struct cv *cv, struct mtx *mutex, int timeout)
 {
-	return (storage_error(cv_timedwait(cv, mutex, timeout)));
+	int held = storage_drop_giant(mutex);
+	int error = cv_timedwait(cv, mutex, timeout);
+
+	storage_pick_up_giant(held, mutex);
+	return (storage_error(error));
+}
+static inline void
+storage_wait(struct cv *cv, struct mtx *mutex)
+{
+	int held = storage_drop_giant(mutex);
+
+	cv_wait(cv, mutex);
+	storage_pick_up_giant(held, mutex);
 }
 static inline int
 storage_sleep(void *channel, struct mtx *mutex, int priority, const char *name, int timeout)
 {
-	return (storage_error(msleep(channel, mutex, priority, name, timeout)));
+	int held = storage_drop_giant(mutex);
+	int error = msleep(channel, mutex, priority, name, timeout);
+
+	storage_pick_up_giant(held, mutex);
+	return (storage_error(error));
+}
+static inline int
+storage_pause(const char *name, int timeout)
+{
+	int held = storage_drop_giant(NULL);
+	int error = _pause(name, timeout);
+
+	storage_pick_up_giant(held, NULL);
+	return (error);
+}
+static inline void
+storage_drain(struct taskqueue *queue, struct task *task)
+{
+	int held = storage_drop_giant(NULL);
+
+	taskqueue_drain(queue, task);
+	storage_pick_up_giant(held, NULL);
 }
 #undef bus_dmamap_load
 #undef cv_timedwait
+#undef cv_wait
 #undef msleep
+#undef pause
+#define cv_wait storage_wait
+#define pause storage_pause
+#define taskqueue_drain storage_drain
 #define bus_dmamap_load storage_dmamap_load
 #define cv_timedwait storage_timedwait
 #define msleep storage_sleep

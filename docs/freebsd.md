@@ -18,7 +18,27 @@ Drivers can call each other's methods, as virtio's do. FreeBSD generates the fun
 
 SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. So do USB disks.
 
-USB comes with FreeBSD's whole USB stack, but only with its driver for disks. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
+USB comes with FreeBSD's whole USB stack, but only with its drivers for disks and [input devices](#input). Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
+
+## Input
+
+FreeBSDStorage also has the drivers for keyboards, mice, touchpads and the like, as most of them are USB devices. They are in `/dev/input` with the interface of Linux's evdev, which libinput reads.
+
+- `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 8 bits are the same for every file of a device. A lookup, such as `stat`, returns another number each time.
+- `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
+- `ps2.c` attaches PS/2 keyboards and mice to the controller that PDACPIPlatform finds.
+
+| Drivers | Devices | State |
+| --- | --- | --- |
+| hkbd, hms | USB keyboards and mice | Work, including unplugging them while in use |
+| atkbd, psm | PS/2 keyboards, mice and touchpads | Work with QEMU's keyboard and mouse |
+| hmt, hconf, bcm5974 | USB touchpads and touchscreens, and Apple's touchpads | Only built |
+| hpen, hcons, hsctrl | USB pens, media keys and power keys | Only built |
+| hgame, ps4dshock, ps5dsense, xb360gp | Game controllers | Only built |
+
+- Touchpads and touchscreens connected through I2C, as in most recent laptops, do not work, nor do Apple's touchpads from before 2008.
+- `/dev/hidraw` and `/dev/uinput`, which some programs use for security keys and virtual devices, are not provided.
+- Workarounds that FreeBSD applies to the PS/2 controllers of some older Chromebooks and ThinkPads are left out.
 
 ## Network
 
@@ -60,6 +80,6 @@ Storage was tested in QEMU, by writing a pattern, reading it back and comparing 
 | sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |
 
-Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes and sysctls are not provided.
+Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Sysctls are not provided, and device nodes only for input devices.
 
 The kernel collection is linked even if an extension uses a symbol that nothing defines, and calling it panics. Check for these when adding a driver.

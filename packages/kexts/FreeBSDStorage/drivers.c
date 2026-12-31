@@ -1,5 +1,6 @@
 // The FreeBSD drivers in this extension.
 #include <sys/bus.h>
+#include "storage.h"
 
 #define DRIVERS(DRIVER) \
 	DRIVER(aac, pci) \
@@ -10,8 +11,19 @@
 	DRIVER(aacraidp, aacraid) \
 	DRIVER(ahci, pci) \
 	DRIVER(ahcich, ahci) \
+	DRIVER(atkbd, atkbdc) \
+	DRIVER(bcm5974, hidbus) \
 	DRIVER(ciss, pci) \
 	DRIVER(ehci, pci) \
+	DRIVER(hconf, hidbus) \
+	DRIVER(hcons, hidbus) \
+	DRIVER(hgame, hidbus) \
+	DRIVER(hidbus, usbhid) \
+	DRIVER(hkbd, hidbus) \
+	DRIVER(hms, hidbus) \
+	DRIVER(hmt, hidbus) \
+	DRIVER(hpen, hidbus) \
+	DRIVER(hsctrl, hidbus) \
 	DRIVER(mfi, pci) \
 	DRIVER(mfid, mfi) \
 	DRIVER(mfip, mfi) \
@@ -27,6 +39,12 @@
 	DRIVER(mvsch, mvs) \
 	DRIVER(nvme, pci) \
 	DRIVER(ohci, pci) \
+	DRIVER(ps4dsacc, hidbus) \
+	DRIVER(ps4dshead, hidbus) \
+	DRIVER(ps4dshock, hidbus) \
+	DRIVER(ps4dsmtp, hidbus) \
+	DRIVER(ps5dsense, hidbus) \
+	DRIVER(psm, atkbdc) \
 	DRIVER(pvscsi, pci) \
 	DRIVER(sdhci_pci, pci) \
 	DRIVER(siis, pci) \
@@ -37,6 +55,7 @@
 	DRIVER(uhub, uhub) \
 	DRIVER(uhub, usbus) \
 	DRIVER(umass, uhub) \
+	DRIVER(usbhid, uhub) \
 	DRIVER(usbus, ehci) \
 	DRIVER(usbus, ohci) \
 	DRIVER(usbus, uhci) \
@@ -45,6 +64,7 @@
 	DRIVER(virtio_pci_legacy, pci) \
 	DRIVER(virtio_pci_modern, pci) \
 	DRIVER(virtio_scsi, virtio_pci) \
+	DRIVER(xb360gp, hidbus) \
 	DRIVER(xhci, pci)
 
 #define DECLARE(name, bus) extern driver_t *DRIVER_MODULE_NAME(name, bus);
@@ -57,6 +77,8 @@ static const struct {
 } all[] = {
 	DRIVERS(ENTRY)
 };
+
+device_method_signature_t resolve_device_method(driver_t *driver, int id);
 
 HAIKU_FBSD_DRIVERS_GLUE(FreeBSDStorage);
 HAIKU_DRIVER_REQUIREMENTS(FBSD_TASKQUEUES);
@@ -85,6 +107,32 @@ __haiku_select_miibus_driver(device_t dev)
 	return (__haiku_probe_drivers(dev, drivers));
 }
 
+// Lets drivers change a bus before its devices attach.
+void
+storage_identify_children(device_t dev)
+{
+	driver_t *drivers[nitems(all) + 1];
+
+	find_drivers(device_get_name(dev), "", drivers);
+	for (int i = 0; drivers[i] != NULL; i++) {
+		device_identify_t *identify = (device_identify_t *)resolve_device_method(drivers[i],
+		    ID_device_identify);
+
+		if (identify != NULL)
+			identify(drivers[i], dev);
+	}
+}
+
+driver_t *
+storage_driver(const char *name)
+{
+	for (int i = 0; name != NULL && i < nitems(all); i++) {
+		if (strcmp((*all[i].driver)->name, name) == 0)
+			return (*all[i].driver);
+	}
+	return (NULL);
+}
+
 // Message-signalled interrupts need no masking until the driver's handler runs.
 int
 HAIKU_CHECK_DISABLE_INTERRUPTS(device_t dev)
@@ -102,6 +150,10 @@ __haiku_init_hardware(void)
 {
 	driver_t *drivers[nitems(all) + 1];
 
+	if (storage_ps2 != NULL) {
+		storage_ps2_attach();
+		return;
+	}
 	find_drivers("pci", "", drivers);
 	_fbsd_init_hardware_pci(drivers);
 }

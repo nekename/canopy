@@ -35,6 +35,7 @@ enum {
 	ID_bus_driver_added,
 	ID_bus_get_device_path,
 	ID_bus_write_ivar,
+	ID_device_identify,
 #include <method_ids.h>
 };
 

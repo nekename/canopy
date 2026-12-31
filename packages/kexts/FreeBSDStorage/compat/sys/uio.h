@@ -13,4 +13,8 @@ struct uio {
 	enum uio_seg uio_segflg;
 	enum uio_rw uio_rw;
 	struct thread *uio_td;
+	void *uio_xnu;
 };
+
+#define uiomove node_uiomove // XNU has a function of the same name
+int uiomove(void *data, int size, struct uio *uio);

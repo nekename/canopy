@@ -14,11 +14,16 @@ add_fbsdkpi_driver(FreeBSDStorage
     INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
     INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/compat ${CMAKE_CURRENT_BINARY_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}
     DEFINITIONS NVME_USE_NVD=1
-    XNU_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDStorage.cpp
+    XNU_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDStorage.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/nodes.cpp
     SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/console.c
         ${CMAKE_CURRENT_SOURCE_DIR}/disk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/drivers.c
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/nodes.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/ps2.c
         ${FREEBSD}/cam/cam.c
         ${FREEBSD}/cam/cam_iosched.c
         ${FREEBSD}/cam/cam_periph.c
@@ -41,6 +46,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/kern/subr_eventhandler.c
         ${FREEBSD}/kern/subr_sglist.c
         ${FREEBSD}/libkern/bsearch.c
+        ${FREEBSD}/libkern/strcasestr.c
         ${FREEBSD}/libkern/strspn.c
         ${FREEBSD}/dev/aac/aac.c
         ${FREEBSD}/dev/aac/aac_cam.c
@@ -51,7 +57,33 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/aacraid/aacraid_pci.c
         ${FREEBSD}/dev/ahci/ahci.c
         ${FREEBSD}/dev/ahci/ahci_pci.c
+        ${FREEBSD}/dev/atkbdc/atkbd.c
+        ${FREEBSD}/dev/atkbdc/atkbd_atkbdc.c
+        ${FREEBSD}/dev/atkbdc/atkbdc.c
+        ${FREEBSD}/dev/atkbdc/psm.c
         ${FREEBSD}/dev/ciss/ciss.c
+        ${FREEBSD}/dev/evdev/cdev.c
+        ${FREEBSD}/dev/evdev/evdev.c
+        ${FREEBSD}/dev/evdev/evdev_mt.c
+        ${FREEBSD}/dev/evdev/evdev_utils.c
+        ${FREEBSD}/dev/hid/bcm5974.c
+        ${FREEBSD}/dev/hid/hconf.c
+        ${FREEBSD}/dev/hid/hcons.c
+        ${FREEBSD}/dev/hid/hgame.c
+        ${FREEBSD}/dev/hid/hid.c
+        ${FREEBSD}/dev/hid/hid_if.c
+        ${FREEBSD}/dev/hid/hidbus.c
+        ${FREEBSD}/dev/hid/hidmap.c
+        ${FREEBSD}/dev/hid/hidquirk.c
+        ${FREEBSD}/dev/hid/hkbd.c
+        ${FREEBSD}/dev/hid/hms.c
+        ${FREEBSD}/dev/hid/hmt.c
+        ${FREEBSD}/dev/hid/hpen.c
+        ${FREEBSD}/dev/hid/hsctrl.c
+        ${FREEBSD}/dev/hid/ps4dshock.c
+        ${FREEBSD}/dev/hid/ps5dsense.c
+        ${FREEBSD}/dev/hid/xb360gp.c
+        ${FREEBSD}/dev/kbd/kbd.c
         ${FREEBSD}/dev/mfi/mfi.c
         ${FREEBSD}/dev/mfi/mfi_cam.c
         ${FREEBSD}/dev/mfi/mfi_debug.c
@@ -134,6 +166,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/usb/usb_dynamic.c
         ${FREEBSD}/dev/usb/usb_error.c
         ${FREEBSD}/dev/usb/usb_handle_request.c
+        ${FREEBSD}/dev/usb/usb_hid.c
         ${FREEBSD}/dev/usb/usb_hub.c
         ${FREEBSD}/dev/usb/usb_if.c
         ${FREEBSD}/dev/usb/usb_lookup.c
@@ -152,6 +185,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/usb/controller/usb_controller.c
         ${FREEBSD}/dev/usb/controller/xhci.c
         ${FREEBSD}/dev/usb/controller/xhci_pci.c
+        ${FREEBSD}/dev/usb/input/usbhid.c
         ${FREEBSD}/dev/usb/quirk/usb_quirk.c
         ${FREEBSD}/dev/usb/storage/umass.c
         ${FREEBSD}/dev/virtio/virtio.c
@@ -177,6 +211,10 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-iquote ${FREEBSD}/dev/usb"
     "SHELL:-idirafter ${FREEBSD}"
     "SHELL:-idirafter ${FREEBSD}/.."
+    "SHELL:-idirafter ${FBSDKPI_DIR}/pd/fbsd-extra"
+    "SHELL:-iquote ${FREEBSD}/dev/hid"
     -Werror=implicit-function-declaration)
+# Has keyboards tell console.c about themselves.
+set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
 target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(FreeBSDStorage.kext PRIVATE IOStorageFamilyHeaders)

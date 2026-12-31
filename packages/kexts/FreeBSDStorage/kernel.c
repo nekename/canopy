@@ -89,37 +89,51 @@ device_probe(device_t dev)
 		return (ENXIO);
 	strlcpy(dev->device_name, driver->name, sizeof(dev->device_name));
 	snprintf(dev->nameunit, sizeof(dev->nameunit), "%s%d", driver->name, dev->unit);
+	// Again, as what the driver kept went with the data that it had while it was being chosen.
+	dev->methods.device_probe(dev);
 	return (0);
 }
 
-// Recursive, unlike the layer's Giant, which it holds while a controller attaches.
-struct mtx storage_topology;
-// The device on a driver's own bus that is attaching. Attaching one can add and attach others.
-static device_t storage_child;
-MTX_SYSINIT(storage_topology, &storage_topology, "storage devices", MTX_RECURSE);
+// The devices on drivers' own buses that are attaching. Attaching one can add and attach others.
+struct attaching {
+	thread_id thread;
+	device_t child;
+	LIST_ENTRY(attaching) link;
+};
+static LIST_HEAD(, attaching) attaching = LIST_HEAD_INITIALIZER(attaching); // changed with Giant held
 
 device_t
 storage_attaching_child(void)
 {
-	return (mtx_owned(&storage_topology) ? storage_child : NULL);
+	struct attaching *a;
+	device_t child = NULL;
+
+	mtx_lock(&Giant);
+	LIST_FOREACH(a, &attaching, link) {
+		if (a->thread == find_thread(NULL)) {
+			child = a->child;
+			break;
+		}
+	}
+	mtx_unlock(&Giant);
+	return (child);
 }
 
 int
 device_probe_and_attach(device_t dev)
 {
-	device_t previous;
+	struct attaching this = { .thread = find_thread(NULL), .child = dev };
 	int error;
 
 	if (device_is_attached(dev))
 		return (0);
 	if (dev->driver == NULL && (error = device_probe(dev)) != 0)
 		return (error);
-	mtx_lock(&storage_topology);
-	previous = storage_child;
-	storage_child = dev;
+	mtx_lock(&Giant);
+	LIST_INSERT_HEAD(&attaching, &this, link);
 	error = device_attach(dev);
-	storage_child = previous;
-	mtx_unlock(&storage_topology);
+	LIST_REMOVE(&this, link);
+	mtx_unlock(&Giant);
 	return (error);
 }
 
@@ -161,6 +175,49 @@ device_find_child(device_t dev, const char *name, int unit)
 	}
 	free(children, M_TEMP);
 	return (found);
+}
+
+// The layer's versions do not tell the bus.
+static int
+detach_child(device_t dev, device_t child)
+{
+	bus_child_detached_t *detached = (bus_child_detached_t *)storage_method(dev, ID_bus_child_detached, NULL);
+	int error;
+
+	if (!device_is_attached(child))
+		return (0);
+	error = device_detach(child);
+	if (error == 0 && detached != NULL)
+		detached(dev, child);
+	return (error);
+}
+
+int
+storage_delete_child(device_t dev, device_t child)
+{
+	bus_child_deleted_t *deleted = (bus_child_deleted_t *)storage_method(dev, ID_bus_child_deleted, NULL);
+	int error = detach_child(dev, child);
+
+	if (error == 0)
+		error = device_delete_children(child);
+	if (error != 0)
+		return (error);
+	if (deleted != NULL)
+		deleted(dev, child);
+	return ((device_delete_child)(dev, child));
+}
+
+int
+storage_detach_children(device_t dev)
+{
+	device_t *children;
+	int count, error;
+
+	error = device_get_children(dev, &children, &count);
+	for (int i = 0; error == 0 && i < count; i++)
+		error = detach_child(dev, children[i]);
+	free(children, M_TEMP);
+	return (error);
 }
 
 int
@@ -249,4 +306,13 @@ storage_shutdown(void)
 {
 	EVENTHANDLER_INVOKE(shutdown_post_sync, 0);
 	EVENTHANDLER_INVOKE(shutdown_final, 0);
+}
+
+// Would check requests that programs make, and here only drivers make any.
+struct usb_device;
+struct usb_device_request;
+int
+usb_check_request(struct usb_device *device, struct usb_device_request *request)
+{
+	return (0);
 }
