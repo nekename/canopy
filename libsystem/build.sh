@@ -17,6 +17,7 @@ for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libr
     libpthread mDNSResponder removefile syslog xnu; do
     $root/patches/apply.sh $project
 done
+cp -p $root/upstream/PureDarwin/src/Libraries/libSystem/libc/gen/crypt_sha512.c /build/src/Libc/gen/
 $root/libsystem/headers.sh
 $root/libsystem/llvm.sh
 
