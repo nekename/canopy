@@ -284,3 +284,15 @@
 	path = upstream/dhcpcd
 	url = https://github.com/NetworkConfiguration/dhcpcd
 	shallow = true
+[submodule "upstream/OpenPAM"]
+	path = upstream/OpenPAM
+	url = https://github.com/apple-oss-distributions/OpenPAM
+	shallow = true
+[submodule "upstream/pam_modules"]
+	path = upstream/pam_modules
+	url = https://github.com/apple-oss-distributions/pam_modules
+	shallow = true
+[submodule "upstream/shell_cmds"]
+	path = upstream/shell_cmds
+	url = https://github.com/apple-oss-distributions/shell_cmds
+	shallow = true
