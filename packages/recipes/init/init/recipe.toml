@@ -9,7 +9,6 @@ path = "/canopy/packages/init"
 [build]
 template = "custom"
 dependencies = ["corefoundation", "corefoundation.dev", "libiconv", "libiconv.dev"]
-dev-dependencies = ["host:s6-rc"]
 script = """
 DYNAMIC_INIT
 libexec="${COOKBOOK_STAGE}/usr/libexec"
@@ -20,5 +19,5 @@ for program in check-libsystem reboot remount-root; do
 done
 ${CC} -Os ${CPPFLAGS} "${COOKBOOK_SOURCE}/check-corefoundation.c" ${LDFLAGS} -framework CoreFoundation -liconv \
     -o "$libexec/check-corefoundation"
-s6-rc-compile "${COOKBOOK_STAGE}/etc/s6/compiled" "${COOKBOOK_SOURCE}/services"
+cp -a "${COOKBOOK_SOURCE}/services" "${COOKBOOK_STAGE}/etc/s6/"
 """
