@@ -1,6 +1,13 @@
 #!/usr/bin/execlineb -S1
 # Stops the services, then restarts or halts the machine: shutdown reboot|halt
 # The kernel ends the remaining processes and unmounts the filesystems.
+backtick -E uid { id -u }
+ifelse { eltest $uid -ne 0 }
+{
+    fdmove -c 1 2
+    foreground { s6-echo "${1}: must be root" }
+    exit 1
+}
 background -d
 {
     s6-setsid -qb

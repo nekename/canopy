@@ -6,7 +6,7 @@
 - **Services:** s6-rc starts the services in `init/services`, in the order of their dependencies. The `default` bundle lists what starts at boot. The database is compiled during the build, by a copy of s6-rc for the build machine.
 - **Console:** The `console` service asks for a login on `/dev/console` (see [accounts.md](accounts.md)). The first service to open the console gets it as its terminal, so others only write to it from a child process.
 - **Logs:** What services without a log of their own print goes to `/run/uncaught-logs`.
-- **Shutdown:** `/sbin/reboot` and `/sbin/halt` stop the services, then leave the rest to the kernel, which ends the remaining processes, unmounts the filesystems and restarts the machine or turns it off.
+- **Shutdown:** `/sbin/reboot` and `/sbin/halt`, which only root may use, stop the services, then leave the rest to the kernel, which ends the remaining processes, unmounts the filesystems and restarts the machine or turns it off.
 - **Failure:** If `s6-svscan` cannot go on, it shows the last log messages on the console and restarts the machine.
 
 The scripts are written in execline, which comes with s6, so that starting the system does not depend on a shell.
