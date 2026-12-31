@@ -1,0 +1,1072 @@
+Let graphics drivers share memory and files with programs
+
+From PureDarwin. Drivers from Linux hand their memory to programs in two ways that XNU has no
+equivalent of:
+
+- mmap of a character device. A driver registers a function that lists the physical pages behind a
+  range, and the kernel maps them through a device pager, with the caching that the driver asks for.
+- File descriptors for objects of the driver, such as buffers (dma-buf) and fences, which programs
+  wait for, send over sockets and ask for their size (bsd/kern/pd_lfile.c). fcntl tells whether two
+  descriptors are of the same open file, whose buffers they share.
+
+Also fix two mistakes in devfs with devices that give each open a minor number of its own: a failed
+open left the node locked forever, or released the wrong number.
+---
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -412,6 +412,7 @@ bsd/kern/kern_lockf.c			standard
+ bsd/kern/kern_fork.c			standard
+ bsd/kern/kern_malloc.c			standard
+ bsd/kern/kern_mman.c			standard
++bsd/kern/pd_lfile.c			standard
+ bsd/kern/kern_persona.c			standard
+ bsd/kern/kern_physio.c			standard
+ bsd/kern/kern_priv.c			standard
+--- a/bsd/kern/kern_descrip.c
++++ b/bsd/kern/kern_descrip.c
+@@ -395,6 +395,7 @@ fg_sendable(struct fileglob *fg)
+ 	case DTYPE_PIPE:
+ 	case DTYPE_PSXSHM:
+ 	case DTYPE_NETPOLICY:
++	case DTYPE_PDLFILE: /* a dma-buf or sync file of the drm stack, a compositor takes the client's buffer over a socket */
+ 		return (fg->fg_lflags & FG_CONFINED) == 0;
+ 
+ 	default:
+@@ -2919,6 +2920,20 @@ sys_fcntl_nocancel(proc_t p, struct fcnt
+ 		    cmd == F_DUPFD_CLOEXEC ? FP_CLOEXEC : 0, retval);
+ 		goto out;
+ 
++	case F_PD_SAMEFILE: {
++		/* like Linux's kcmp: 0 if the descriptors are of the same open file, otherwise their order */
++		struct fileproc *fp2;
++		int fd2 = CAST_DOWN_EXPLICIT(int, uap->arg);
++
++		if ((error = fp_lookup(p, fd2, &fp2, 1))) {
++			goto out;
++		}
++		*retval = fp->fp_glob == fp2->fp_glob ? 0 :
++		    VM_KERNEL_ADDRHASH(fp->fp_glob) < VM_KERNEL_ADDRHASH(fp2->fp_glob) ? 1 : 2;
++		fp_drop(p, fd2, fp2, 1);
++		goto out;
++	}
++
+ 	case F_GETFD:
+ 		*retval = (fp->fp_flags & FP_CLOEXEC) ? FD_CLOEXEC : 0;
+ 		error = 0;
+@@ -5733,6 +5748,12 @@ fstat(proc_t p, int fd, user_addr_t ub,
+ 		error = kqueue_stat((void *)data, sbptr, isstat64, p);
+ 		break;
+ 
++	case DTYPE_PDLFILE: {
++		extern int pd_lfile_stat(void *obj, void *ub, int isstat64);
++		error = pd_lfile_stat((void *)data, sbptr, isstat64);
++		break;
++	}
++
+ 	default:
+ 		error = EBADF;
+ 		goto out;
+--- a/bsd/kern/kern_event.c
++++ b/bsd/kern/kern_event.c
+@@ -286,6 +286,7 @@ extern const struct filterops machport_attach_filtops;
+ extern const struct filterops mach_port_filtops;
+ extern const struct filterops mach_port_set_filtops;
+ extern const struct filterops pipe_nfiltops;
++extern const struct filterops pd_lfile_filtops;
+ extern const struct filterops pipe_rfiltops;
+ extern const struct filterops pipe_wfiltops;
+ extern const struct filterops ptsd_kqops;
+@@ -394,6 +395,7 @@ static const struct filterops * const sysfilt_ops[EVFILTID_MAX] = {
+ 	[EVFILTID_PTMX]                 = &ptmx_kqops,
+ 	[EVFILTID_MACH_PORT]            = &mach_port_filtops,
+ 	[EVFILTID_MACH_PORT_SET]        = &mach_port_set_filtops,
++	[EVFILTID_PDLFILE]              = &pd_lfile_filtops,
+ 
+ 	/* fake filter for detached knotes, keep last */
+ 	[EVFILTID_DETACHED]             = &bad_filtops,
+--- a/bsd/kern/kern_mman.c
++++ b/bsd/kern/kern_mman.c
+@@ -275,6 +275,134 @@ mmap_sanitize(
+  * XXX usage is PROT_* from an interface perspective.  Thus the values of
+  * XXX VM_PROT_* and PROT_* need to correspond.
+  */
++/*
++ * Character devices whose memory user space maps, /dev/dri first.
++ * A driver registers a handler per major. At mmap time the handler lists the
++ * physical pages behind [offset, offset + size) and their cache mode, and the
++ * range is mapped shared through a device pager populated with those pages.
++ */
++#include <device/device_port.h>
++#include <vm/vm_iokit.h>
++#include <vm/vm_memory_entry_xnu.h>
++
++typedef int pd_cdev_mmap_fn(dev_t dev, off_t offset, vm_size_t size, int prot,
++    uint64_t *pages, unsigned int *wimg, void (**release)(void *), void **release_arg);
++
++extern kern_return_t mach_memory_object_memory_entry_64(host_t host, boolean_t internal,
++    vm_object_size_ut size, vm_prot_ut permission, memory_object_t pager,
++    ipc_port_t *entry_handle);
++
++#define PD_CDEV_MMAP_MAJORS     256
++static pd_cdev_mmap_fn *pd_cdev_mmap_fns[PD_CDEV_MMAP_MAJORS];
++
++int pd_cdev_mmap_register(int major, pd_cdev_mmap_fn *fn);
++
++int
++pd_cdev_mmap_register(int major, pd_cdev_mmap_fn *fn)
++{
++	if (major < 0 || major >= PD_CDEV_MMAP_MAJORS) {
++		return EINVAL;
++	}
++	pd_cdev_mmap_fns[major] = fn;
++	return 0;
++}
++
++static pd_cdev_mmap_fn *
++pd_cdev_mmap_lookup(vnode_t vp)
++{
++	int major_num = major(vnode_specrdev(vp));
++
++	if (vp->v_type != VCHR || major_num < 0 || major_num >= PD_CDEV_MMAP_MAJORS) {
++		return NULL;
++	}
++	return pd_cdev_mmap_fns[major_num];
++}
++
++/* a named memory entry over a device pager filled with the device's pages */
++static int
++pd_cdev_mmap_entry(vnode_t vp, pd_cdev_mmap_fn *fn, off_t offset, vm_size_t size,
++    vm_prot_t prot, ipc_port_t *entry, memory_object_t *pager_ref)
++{
++	unsigned int npages = (unsigned int)(size >> PAGE_SHIFT);
++	unsigned int wimg = VM_WIMG_DEFAULT;
++	void (*release)(void *) = NULL;
++	void *release_arg = NULL;
++	memory_object_t pager;
++	uint64_t *pages;
++	bool contiguous = true, high = false;
++	kern_return_t kr;
++	int error;
++
++	if (size == 0 || (size & PAGE_MASK) != 0 || (offset & PAGE_MASK) != 0) {
++		return EINVAL;
++	}
++	pages = kalloc_data(npages * sizeof(uint64_t), Z_WAITOK | Z_ZERO);
++	if (pages == NULL) {
++		return ENOMEM;
++	}
++	error = fn(vnode_specrdev(vp), offset, size, prot, pages, &wimg, &release, &release_arg);
++	if (error != 0) {
++		printf("pd_cdev_mmap: driver refused 0x%llx bytes at 0x%llx (%d)\n", (uint64_t)size, (uint64_t)offset, error);
++		kfree_data(pages, npages * sizeof(uint64_t));
++		return error;
++	}
++
++	/*
++	 * a page number past 32 bits, device memory above 16 TiB, only fits a contiguous pager,
++	 * which keeps its base as a whole address. A BAR mapping always is contiguous
++	 */
++	for (unsigned int i = 0; i < npages; i++) {
++		contiguous = contiguous && pages[i] == pages[0] + i;
++		high = high || pages[i] > UINT32_MAX;
++	}
++	if (high && !contiguous) {
++		printf("pd_cdev_mmap: scattered pages past 16 TiB at 0x%llx can't be mapped\n", (uint64_t)offset);
++		kfree_data(pages, npages * sizeof(uint64_t));
++		if (release != NULL) {
++			release(release_arg);
++		}
++		return EINVAL;
++	}
++
++	/* a cached mapping keeps each page's own attributes, setting them per page flushes the tlb every time */
++	if (wimg == VM_WIMG_DEFAULT) {
++		wimg = VM_WIMG_USE_DEFAULT;
++	}
++	/* no device handle: device_pager_deallocate hands a non-null one to IOKit's device_close */
++	pager = device_pager_setup(MEMORY_OBJECT_NULL, 0, size,
++	    (int)(wimg & VM_WIMG_MASK) | DEVICE_PAGER_NOPHYSCACHE | (high ? DEVICE_PAGER_CONTIGUOUS : 0));
++	/* the driver's hold on the pages ends with the pager, failures below included */
++	if (release != NULL) {
++		device_pager_set_release(pager, release, release_arg);
++	}
++	for (unsigned int i = 0; i < npages; i++) {
++		kr = device_pager_populate_object_addr(pager, (memory_object_offset_t)i << PAGE_SHIFT,
++		    ptoa_64(pages[i]), high ? size : PAGE_SIZE);
++		if (high && kr == KERN_SUCCESS) {
++			break;
++		}
++		if (kr != KERN_SUCCESS) {
++			printf("pd_cdev_mmap: page %u (0x%llx) not populated (%d)\n", i, pages[i], kr);
++			kfree_data(pages, npages * sizeof(uint64_t));
++			memory_object_deallocate(pager);
++			return EINVAL;
++		}
++	}
++	kfree_data(pages, npages * sizeof(uint64_t));
++
++	kr = mach_memory_object_memory_entry_64((host_t)1, FALSE,
++	    vm_sanitize_wrap_size(size), vm_sanitize_wrap_prot(prot | VM_PROT_READ),
++	    pager, entry);
++	/* on success the caller drops setup's reference once the range is mapped */
++	if (kr != KERN_SUCCESS) {
++		memory_object_deallocate(pager);
++		printf("pd_cdev_mmap: memory entry for 0x%llx bytes failed (%d)\n", (uint64_t)size, kr);
++		return ENOMEM;
++	}
++	*pager_ref = pager;
++	return 0;
++}
++
+ int
+ mmap(proc_t p, struct mmap_args *uap, user_addr_t *retval)
+ {
+@@ -481,6 +609,22 @@ mmap(proc_t p, struct mmap_args *uap, user_addr_t *retval)
+ 		return EPERM;
+ 	}
+ 
++	if (flags & MAP_FIXED) {
++		/*
++		 * mmap(MAP_FIXED) will replace any existing mappings in the
++		 * specified range, if the new mapping is successful.
++		 * If we just deallocate the specified address range here,
++		 * another thread might jump in and allocate memory in that
++		 * range before we get a chance to establish the new mapping,
++		 * and we won't have a chance to restore the old mappings.
++		 * So we use VM_FLAGS_OVERWRITE to let Mach VM know that it
++		 * has to deallocate the existing mappings and establish the
++		 * new ones atomically.
++		 */
++		vmk_flags.vmf_fixed = true;
++		vmk_flags.vmf_overwrite = true;
++	}
++
+ 	if (flags & MAP_ANON) {
+ 		maxprot = VM_PROT_ALL;
+ #if CONFIG_MACF
+@@ -518,8 +662,8 @@ mmap(proc_t p, struct mmap_args *uap, user_addr_t *retval)
+ 			 * the full set of VM flags are passed, which is
+ 			 * problematic for FIXED/ANYWHERE.
+ 			 *
+-			 * The block handling MAP_FIXED below will do the same
+-			 * thing again which is fine because it's idempotent.
++			 * Preserve the placement flags set above when replacing
++			 * the VM flags for the anonymous mapping.
+ 			 */
+ 			if (flags & MAP_FIXED) {
+ 				vm_flags |= VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE;
+@@ -603,6 +747,27 @@ mmap(proc_t p, struct mmap_args *uap, user_addr_t *retval)
+ 		 * XXX hack to handle use of /dev/zero to map anon memory (ala
+ 		 * SunOS).
+ 		 */
++		if (vp->v_type == VCHR && (flags & MAP_SHARED) && pd_cdev_mmap_lookup(vp) != NULL) {
++			ipc_port_t entry = IPC_PORT_NULL;
++			memory_object_t pager_ref = MEMORY_OBJECT_NULL;
++
++			error = pd_cdev_mmap_entry(vp, pd_cdev_mmap_lookup(vp), (off_t)file_pos,
++			    (vm_size_t)user_size, prot, &entry, &pager_ref);
++			(void)vnode_put(vp);
++			if (error != 0) {
++				goto bad;
++			}
++			maxprot = prot | VM_PROT_READ;
++			result = mach_vm_map_kernel(user_map,
++			    vm_sanitize_wrap_addr_ref(&user_addr), user_size, 0, vmk_flags,
++			    entry, 0, FALSE, prot, maxprot, VM_INHERIT_SHARE);
++			mach_memory_entry_port_release(entry);
++			/* setup's pager reference, which IOKit drops itself: a mapping holds its own, a failed one frees it */
++			memory_object_deallocate(pager_ref);
++			mapanon = 1;
++			file_pos = 0;
++			goto pd_cdev_mapped;
++		}
+ 		if (vp->v_type == VCHR || vp->v_type == VSTR) {
+ 			(void)vnode_put(vp);
+ 			error = ENODEV;
+@@ -718,22 +883,6 @@ mmap(proc_t p, struct mmap_args *uap, user_addr_t *retval)
+ 		goto bad;
+ 	}
+ 
+-	if (flags & MAP_FIXED) {
+-		/*
+-		 * mmap(MAP_FIXED) will replace any existing mappings in the
+-		 * specified range, if the new mapping is successful.
+-		 * If we just deallocate the specified address range here,
+-		 * another thread might jump in and allocate memory in that
+-		 * range before we get a chance to establish the new mapping,
+-		 * and we won't have a chance to restore the old mappings.
+-		 * So we use VM_FLAGS_OVERWRITE to let Mach VM know that it
+-		 * has to deallocate the existing mappings and establish the
+-		 * new ones atomically.
+-		 */
+-		vmk_flags.vmf_fixed = true;
+-		vmk_flags.vmf_overwrite = true;
+-	}
+-
+ 	if (flags & MAP_NOCACHE) {
+ 		vmk_flags.vmf_no_cache = true;
+ 	}
+@@ -920,6 +1069,7 @@ map_file_retry:
+ 		(void)vnode_put(vp);
+ 	}
+ 
++pd_cdev_mapped:
+ 	switch (result) {
+ 	case KERN_SUCCESS:
+ 		*retval = user_addr + (file_pos & user_mask);
+--- /dev/null
++++ b/bsd/kern/pd_lfile.c
+@@ -0,0 +1,440 @@
++// SPDX-License-Identifier: MIT
++// file descriptors for objects the linuxkpi side owns (dma-bufs, sync_files, drm syncobjs)
++// the descriptor holds one reference on the object, taken and dropped by the registered ops.
++// select, poll and kevent (EVFILT_READ, EVFILT_WRITE) ask the object's poll op; an object with a
++// wait queue (pd_lfile_waitq_alloc) wakes its waiters with pd_lfile_wakeup, one without is only
++// ever asked once per call
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <sys/file_internal.h>
++#include <sys/filedesc.h>
++#include <sys/ioctl.h>
++#include <sys/kauth.h>
++#include <sys/proc_internal.h>
++#include <sys/stat.h>
++#include <sys/uio_internal.h>
++#include <sys/unistd.h>
++#include <sys/vnode.h>
++#include <libkern/section_keywords.h>
++#include <vm/vm_kern.h>
++#include <sys/select.h>
++#include <sys/event_private.h>
++#include <kern/locks.h>
++#include <kern/kalloc.h>
++
++#define f_flag fp_glob->fg_flag
++#define f_ops fp_glob->fg_ops
++
++struct pd_lfile_ops {
++	void (*hold)(void *obj);
++	void (*release)(void *obj);
++	// nonzero when ready, which is a direction from select
++	int (*poll)(void *obj, int which);
++	// data is the kernel copy of the argument, len its size
++	int (*ioctl)(void *obj, unsigned int cmd, void *data, size_t len);
++	// a negative errno or the bytes read
++	long (*read)(void *obj, void *buffer, size_t size, int nonblock);
++	// the new offset or a negative errno, like linux llseek
++	long long (*seek)(void *obj, long long offset, int whence);
++	// the object's wait queue, or NULL when it has none
++	struct pd_lfile_waitq *(*waitq)(void *obj);
++};
++
++// what waits on one object: select's waiters and kevent's knotes, under lock. gen counts the
++// wakeups, so a select that asked the object and found it not ready can tell whether it missed one
++struct pd_lfile_waitq {
++	lck_mtx_t	lock;
++	struct selinfo	sel;
++	uint64_t	gen;
++};
++
++struct pd_lfile_waitq *pd_lfile_waitq_alloc(void);
++void pd_lfile_waitq_free(struct pd_lfile_waitq *wq);
++void pd_lfile_wakeup(struct pd_lfile_waitq *wq);
++
++int pd_lfile_register(const struct pd_lfile_ops *ops);
++int pd_lfile_reserve(int cloexec, int *fdp);
++void pd_lfile_unreserve(int fd);
++void pd_lfile_install(int fd, void *obj);
++void *pd_lfile_get(int fd);
++
++static const struct pd_lfile_ops *pd_lfile_ops;
++static const struct fileops pd_lfileops;
++static LCK_GRP_DECLARE(pd_lfile_lck_grp, "pd_lfile");
++
++struct pd_lfile_waitq *
++pd_lfile_waitq_alloc(void)
++{
++	struct pd_lfile_waitq *wq = kalloc_type(struct pd_lfile_waitq, Z_WAITOK | Z_ZERO | Z_NOFAIL);
++
++	lck_mtx_init(&wq->lock, &pd_lfile_lck_grp, LCK_ATTR_NULL);
++	return wq;
++}
++
++// once the object is gone: no descriptor is left, so no knote is attached
++void
++pd_lfile_waitq_free(struct pd_lfile_waitq *wq)
++{
++	if (wq == NULL) {
++		return;
++	}
++	lck_mtx_lock(&wq->lock);
++	selthreadclear(&wq->sel);
++	lck_mtx_unlock(&wq->lock);
++	lck_mtx_destroy(&wq->lock, &pd_lfile_lck_grp);
++	kfree_type(struct pd_lfile_waitq, wq);
++}
++
++// the object's state changed (a fence signalled): wake select and fire the knotes. Any thread,
++// with the object's own locks held, so the knotes' event does not ask the object again
++void
++pd_lfile_wakeup(struct pd_lfile_waitq *wq)
++{
++	if (wq == NULL) {
++		return;
++	}
++	lck_mtx_lock(&wq->lock);
++	wq->gen++;
++	selwakeup(&wq->sel);
++	KNOTE(&wq->sel.si_note, 1);
++	lck_mtx_unlock(&wq->lock);
++}
++
++static struct pd_lfile_waitq *
++pd_lfile_waitq_of(void *obj)
++{
++	return obj != NULL && pd_lfile_ops->waitq != NULL ? pd_lfile_ops->waitq(obj) : NULL;
++}
++
++// a descriptor still reserved by pd_lfile_reserve, with the proc fd lock held
++static struct fileproc *
++pd_lfile_reserved_locked(proc_t p, int fd)
++{
++	struct filedesc *fdp = &p->p_fd;
++	struct fileproc *fp;
++
++	if (fd < 0 || fd >= fdp->fd_nfiles ||
++	    (fdp->fd_ofileflags[fd] & UF_RESERVED) == 0 ||
++	    (fp = fdp->fd_ofiles[fd]) == NULL || fp->f_ops != &pd_lfileops) {
++		return NULL;
++	}
++	return fp;
++}
++
++static int
++pd_lfile_read(struct fileproc *fp, struct uio *uio, __unused int flags,
++    __unused vfs_context_t ctx)
++{
++	char buffer[256];
++	long got;
++
++	if (pd_lfile_ops->read == NULL) {
++		return ENXIO;
++	}
++	got = pd_lfile_ops->read(fp_get_data(fp), buffer,
++	    MIN((size_t)uio_resid(uio), sizeof(buffer)), (fp->f_flag & FNONBLOCK) != 0);
++	if (got < 0) {
++		return (int)-got;
++	}
++	return uiomove(buffer, (int)got, uio);
++}
++
++static int
++pd_lfile_ioctl(struct fileproc *fp, u_long cmd, caddr_t data, __unused vfs_context_t ctx)
++{
++	switch (cmd) {
++	case FIONBIO:
++	case FIOASYNC:
++		return 0;
++	}
++	if (pd_lfile_ops->ioctl == NULL) {
++		return ENOTTY;
++	}
++	return pd_lfile_ops->ioctl(fp_get_data(fp), (unsigned int)cmd, data, IOCPARM_LEN(cmd));
++}
++
++// the object is asked without wq's lock held (its poll may signal a fence, whose callbacks take it),
++// then the wait is recorded unless a wakeup came in between
++static int
++pd_lfile_select(struct fileproc *fp, int which, void *wql, vfs_context_t ctx)
++{
++	void *obj = fp_get_data(fp);
++	struct pd_lfile_waitq *wq;
++	uint64_t gen;
++
++	if (pd_lfile_ops->poll == NULL || obj == NULL) {
++		return 1;
++	}
++	if ((wq = pd_lfile_waitq_of(obj)) == NULL) {
++		return pd_lfile_ops->poll(obj, which);
++	}
++	for (;;) {
++		lck_mtx_lock(&wq->lock);
++		gen = wq->gen;
++		lck_mtx_unlock(&wq->lock);
++		if (pd_lfile_ops->poll(obj, which)) {
++			return 1;
++		}
++		lck_mtx_lock(&wq->lock);
++		if (wq->gen == gen) {
++			selrecord(vfs_context_proc(ctx), &wq->sel, wql);
++			lck_mtx_unlock(&wq->lock);
++			return 0;
++		}
++		lck_mtx_unlock(&wq->lock);
++	}
++}
++
++// MARK: - kevent, and through it poll
++
++static int
++pd_lfile_kn_ready(struct knote *kn)
++{
++	void *obj = fp_get_data(kn->kn_fp);
++
++	if (obj == NULL) {
++		return 0;
++	}
++	if (pd_lfile_ops->poll == NULL) {
++		return 1;
++	}
++	return pd_lfile_ops->poll(obj, kn->kn_filter == EVFILT_WRITE ? FWRITE : FREAD);
++}
++
++static void
++filt_pdlfiledetach(struct knote *kn)
++{
++	struct pd_lfile_waitq *wq = knote_kn_hook_get_raw(kn);
++
++	if (wq != NULL) {
++		lck_mtx_lock(&wq->lock);
++		KNOTE_DETACH(&wq->sel.si_note, kn);
++		lck_mtx_unlock(&wq->lock);
++	}
++}
++
++// from pd_lfile_wakeup's KNOTE, wq's lock held: the hint says the state changed
++static int
++filt_pdlfileevent(struct knote *kn, long hint)
++{
++#pragma unused(kn)
++	return hint != 0;
++}
++
++static int
++filt_pdlfiletouch(struct knote *kn, struct kevent_qos_s *kev)
++{
++	kn->kn_sdata = kev->data;
++	kn->kn_sfflags = kev->fflags;
++	return pd_lfile_kn_ready(kn);
++}
++
++static int
++filt_pdlfileprocess(struct knote *kn, struct kevent_qos_s *kev)
++{
++	int ready = pd_lfile_kn_ready(kn);
++
++	if (ready) {
++		knote_fill_kevent(kn, kev, 1);
++	}
++	return ready;
++}
++
++SECURITY_READ_ONLY_EARLY(struct filterops) pd_lfile_filtops = {
++	.f_isfd    = 1,
++	.f_detach  = filt_pdlfiledetach,
++	.f_event   = filt_pdlfileevent,
++	.f_touch   = filt_pdlfiletouch,
++	.f_process = filt_pdlfileprocess,
++};
++
++// attached before the object is asked, so a wakeup after this cannot be missed
++static int
++pd_lfile_kqfilter(struct fileproc *fp, struct knote *kn, __unused struct kevent_qos_s *kev)
++{
++	struct pd_lfile_waitq *wq;
++
++	if (kn->kn_filter != EVFILT_READ && kn->kn_filter != EVFILT_WRITE) {
++		knote_set_error(kn, EINVAL);
++		return 0;
++	}
++	wq = pd_lfile_waitq_of(fp_get_data(fp));
++	kn->kn_filtid = EVFILTID_PDLFILE;
++	knote_kn_hook_set_raw(kn, wq);
++	if (wq != NULL) {
++		lck_mtx_lock(&wq->lock);
++		KNOTE_ATTACH(&wq->sel.si_note, kn);
++		lck_mtx_unlock(&wq->lock);
++	}
++	return pd_lfile_kn_ready(kn);
++}
++
++static int
++pd_lfile_close(struct fileglob *fg, __unused vfs_context_t ctx)
++{
++	void *obj = fg_get_data(fg);
++
++	if (obj != NULL) {
++		fg_set_data(fg, NULL);
++		pd_lfile_ops->release(obj);
++	}
++	return 0;
++}
++
++static const struct fileops pd_lfileops = {
++	.fo_type     = DTYPE_PDLFILE,
++	.fo_read     = pd_lfile_read,
++	.fo_write    = fo_no_write,
++	.fo_ioctl    = pd_lfile_ioctl,
++	.fo_select   = pd_lfile_select,
++	.fo_close    = pd_lfile_close,
++	.fo_drain    = fo_no_drain,
++	.fo_kqfilter = pd_lfile_kqfilter,
++};
++
++int
++pd_lfile_register(const struct pd_lfile_ops *ops)
++{
++	if (ops == NULL || ops->hold == NULL || ops->release == NULL) {
++		return EINVAL;
++	}
++	pd_lfile_ops = ops;
++	return 0;
++}
++
++// a descriptor reserved for the current process, filled in by pd_lfile_install
++int
++pd_lfile_reserve(int cloexec, int *fdp)
++{
++	proc_t p = current_proc();
++	struct fileproc *fp;
++	int error;
++
++	if (pd_lfile_ops == NULL) {
++		return ENXIO;
++	}
++	error = falloc_withinit(p, current_cached_proc_cred(p), vfs_context_current(),
++	    &fp, fdp, NULL, NULL);
++	if (error != 0) {
++		return error;
++	}
++	if (cloexec) {
++		fp->fp_flags |= FP_CLOEXEC;
++	}
++	fp->f_flag = FREAD | FWRITE;
++	fp->f_ops = &pd_lfileops;
++	fp_set_data(fp, NULL);
++	return 0;
++}
++
++void
++pd_lfile_unreserve(int fd)
++{
++	proc_t p = current_proc();
++	struct fileproc *fp;
++
++	proc_fdlock(p);
++	fp = pd_lfile_reserved_locked(p, fd);
++	proc_fdunlock(p);
++	if (fp != NULL) {
++		fp_free(p, fd, fp);
++	}
++}
++
++// the descriptor takes over one reference the caller holds on obj
++void
++pd_lfile_install(int fd, void *obj)
++{
++	proc_t p = current_proc();
++	struct fileproc *fp;
++
++	proc_fdlock(p);
++	fp = pd_lfile_reserved_locked(p, fd);
++	if (fp == NULL) {
++		proc_fdunlock(p);
++		pd_lfile_ops->release(obj);
++		return;
++	}
++	fp_set_data(fp, obj);
++	procfdtbl_releasefd(p, fd, NULL);
++	fp_drop(p, fd, fp, 1);
++	proc_fdunlock(p);
++}
++
++// the object behind one of our descriptors, with a reference for the caller
++void *
++pd_lfile_get(int fd)
++{
++	proc_t p = current_proc();
++	struct fileproc *fp;
++	void *obj = NULL;
++
++	if (fp_lookup(p, fd, &fp, 0) != 0) {
++		return NULL;
++	}
++	if (fp->f_ops == &pd_lfileops && fp_get_data(fp) != NULL) {
++		obj = fp_get_data(fp);
++		pd_lfile_ops->hold(obj);
++	}
++	fp_drop(p, fd, fp, 0);
++	return obj;
++}
++
++// lseek on a linux file, ESPIPE for any other descriptor
++int
++pd_lfile_lseek(proc_t p, int fd, off_t offset, int whence, off_t *retval)
++{
++	struct fileproc *fp;
++	long long ret;
++	int error;
++
++	if ((error = fp_lookup(p, fd, &fp, 0)))
++		return error;
++	if (fp->f_ops != &pd_lfileops || pd_lfile_ops == NULL || pd_lfile_ops->seek == NULL) {
++		fp_drop(p, fd, fp, 0);
++		return ESPIPE;
++	}
++	ret = pd_lfile_ops->seek(fp_get_data(fp), offset, whence);
++	fp_drop(p, fd, fp, 0);
++	if (ret < 0)
++		return (int)-ret;
++	*retval = ret;
++	return 0;
++}
++
++int
++pd_lfile_stat(void *obj, void *ub, int isstat64)
++{
++	off_t size = 0;
++
++	if (obj == NULL)
++		return EBADF;
++	if (pd_lfile_ops != NULL && pd_lfile_ops->seek != NULL) {
++		long long ret = pd_lfile_ops->seek(obj, 0, SEEK_END);
++
++		if (ret > 0)
++			size = (off_t)ret;
++	}
++	if (isstat64 != 0) {
++		struct stat64 *sb64 = (struct stat64 *)ub;
++
++		bzero(sb64, sizeof(*sb64));
++		sb64->st_mode = S_IFREG | 0600;
++		sb64->st_nlink = 1;
++		sb64->st_ino = (ino64_t)VM_KERNEL_ADDRHASH(obj);
++		sb64->st_size = size;
++		sb64->st_blksize = PAGE_SIZE;
++		sb64->st_blocks = (size + 511) >> 9;
++	} else {
++		struct stat *sb = (struct stat *)ub;
++
++		bzero(sb, sizeof(*sb));
++		sb->st_mode = S_IFREG | 0600;
++		sb->st_nlink = 1;
++		sb->st_ino = (ino_t)VM_KERNEL_ADDRHASH(obj);
++		sb->st_size = size;
++		sb->st_blksize = PAGE_SIZE;
++		sb->st_blocks = (size + 511) >> 9;
++	}
++	return 0;
++}
+--- a/bsd/miscfs/devfs/devfs_tree.c
++++ b/bsd/miscfs/devfs/devfs_tree.c
+@@ -166,6 +166,12 @@ static uint32_t devfs_nmountplanes = 0; /* The first plane is not used for a mou
+ #define DEVFS_NOCREATE  FALSE
+ #define DEVFS_CREATE    TRUE
+ 
++int
++devfs_is_ready(void)
++{
++	return devfs_ready;
++}
++
+ /*
+  * Set up the root directory node in the backing plane
+  * This is happenning before the vfs system has been
+@@ -1274,6 +1280,16 @@ retry:
+ 
+ 			n_minor = (*dnp->dn_clone)(dnp->dn_typeinfo.dev, DEVFS_CLONE_ALLOC);
+ 			if (n_minor == -1) {
++				/*
++				 * PureDarwin: drop DN_CREATE and wake the waiters, as the end of
++				 * the create does. Leaving it set parked every later lookup of
++				 * this node in the msleep above, unkillable, for good.
++				 */
++				dnp->dn_lflags &= ~DN_CREATE;
++				if (dnp->dn_lflags & DN_CREATEWAIT) {
++					dnp->dn_lflags &= ~DN_CREATEWAIT;
++					wakeup(&dnp->dn_lflags);
++				}
+ 				error = ENOMEM;
+ 				goto out;
+ 			}
+@@ -1337,7 +1353,7 @@ retry:
+ 		 * assumed that any state to be released will be released when
+ 		 * the vnode is dropped, instead.
+ 		 */
+-		(void)(*dnp->dn_clone)(dnp->dn_typeinfo.dev, DEVFS_CLONE_FREE);
++		(void)(*dnp->dn_clone)(vfsp.vnfs_rdev, DEVFS_CLONE_FREE);
+ 	}
+ 
+ 	dnp->dn_lflags &= ~DN_CREATE;
+--- a/bsd/sys/event_private.h
++++ b/bsd/sys/event_private.h
+@@ -197,9 +197,10 @@ typedef uint64_t kqueue_id_t;
+ #define EVFILTID_PTMX              (EVFILT_SYSCOUNT + 18)
+ #define EVFILTID_MACH_PORT         (EVFILT_SYSCOUNT + 19)
+ #define EVFILTID_MACH_PORT_SET     (EVFILT_SYSCOUNT + 20)
++#define EVFILTID_PDLFILE           (EVFILT_SYSCOUNT + 21)   /* PureDarwin: pd_lfile.c */
+ 
+-#define EVFILTID_DETACHED          (EVFILT_SYSCOUNT + 21)
+-#define EVFILTID_MAX               (EVFILT_SYSCOUNT + 22)
++#define EVFILTID_DETACHED          (EVFILT_SYSCOUNT + 22)
++#define EVFILTID_MAX               (EVFILT_SYSCOUNT + 23)
+ 
+ #endif /* defined(XNU_KERNEL_PRIVATE) */
+ 
+--- a/bsd/sys/fcntl.h
++++ b/bsd/sys/fcntl.h
+@@ -393,6 +393,8 @@
+ #define F_DIRLSEEK              114      /* Move a directory's fd offset to the given dirent name */
+ #endif // PRIVATE
+ 
++#define F_PD_SAMEFILE           0x5044  /* PureDarwin: compare the open files of two descriptors */
++
+ // FS-specific fcntl()'s numbers begin at 0x00010000 and go up
+ #define FCNTL_FS_SPECIFIC_BASE  0x00010000
+ 
+--- a/bsd/sys/file_internal.h
++++ b/bsd/sys/file_internal.h
+@@ -143,7 +143,8 @@ typedef enum {
+ 	DTYPE_ATALK,            /* (obsolete) */
+ 	DTYPE_NETPOLICY,        /* networking policy */
+ 	DTYPE_CHANNEL,          /* Skywalk Channel */
+-	DTYPE_NEXUS             /* Skywalk Nexus */
++	DTYPE_NEXUS,            /* Skywalk Nexus */
++	DTYPE_PDLFILE           /* PureDarwin: a linuxkpi object, see pd_lfile.c */
+ } file_type_t;
+ 
+ /* defines for fg_lflags */
+--- a/bsd/sys/select.h
++++ b/bsd/sys/select.h
+@@ -117,6 +117,8 @@
+  * notified when I/O becomes possible.
+  */
+ #ifdef KERNEL_PRIVATE
++#include <mach/vm_param.h>
++#include <sys/event_private.h>
+ struct selinfo {
+ 	union {
+ 		struct  waitq si_waitq; /* waitq for wait/wakeup */
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -248,6 +248,7 @@ static int __attribute__ ((noinline)) snapshot_root(int dirfd, user_addr_t name,
+ 
+ __private_extern__
+ int sync_internal(void);
++int pd_lfile_lseek(proc_t p, int fd, off_t offset, int whence, off_t *retval);
+ 
+ __private_extern__
+ int unlink1(vfs_context_t, vnode_t, user_addr_t, enum uio_seg, int);
+@@ -6805,7 +6806,8 @@ lseek(proc_t p, struct lseek_args *uap, off_t *retval)
+ 
+ 	if ((error = fp_getfvp(p, uap->fd, &fp, &vp))) {
+ 		if (error == ENOTSUP) {
+-			return ESPIPE;
++			// dma-bufs answer SEEK_END with their size
++			return pd_lfile_lseek(p, uap->fd, uap->offset, uap->whence, retval);
+ 		}
+ 		return error;
+ 	}
+--- a/config/BSDKernel.exports
++++ b/config/BSDKernel.exports
+@@ -134,6 +134,7 @@ _current_cached_proc_label_get
+ _current_proc
+ _current_thread_cred_label_get
+ _desiredvnodes
++_devfs_is_ready
+ _devfs_make_node
+ _devfs_make_node_clone
+ _devfs_remove
+@@ -855,3 +856,12 @@ _wakeup
+ _wakeup_one
+ _xattr_protected
+ _xattr_validatename
++_pd_cdev_mmap_register
++_pd_lfile_get
++_pd_lfile_install
++_pd_lfile_register
++_pd_lfile_reserve
++_pd_lfile_unreserve
++_pd_lfile_waitq_alloc
++_pd_lfile_waitq_free
++_pd_lfile_wakeup
+--- a/osfmk/vm/device_vm.c
++++ b/osfmk/vm/device_vm.c
+@@ -100,6 +100,9 @@ typedef struct device_pager {
+ #endif
+ 	int             flags;
+ 	boolean_t       is_mapped;
++	/* PureDarwin: called when the last mapping goes, see device_pager_set_release */
++	void            (*pd_release)(void *);
++	void            *pd_release_arg;
+ } *device_pager_t;
+ 
+ __header_always_inline os_ref_count_t
+@@ -173,6 +176,18 @@ device_pager_setup(
+ 	return (memory_object_t)device_object;
+ }
+ 
++/* PureDarwin: a callback for when the pager's named reference is dropped */
++void
++device_pager_set_release(memory_object_t device, void (*fn)(void *), void *arg)
++{
++	device_pager_t device_object = device_pager_lookup(device);
++
++	if (device_object != DEVICE_PAGER_NULL) {
++		device_object->pd_release = fn;
++		device_object->pd_release_arg = arg;
++	}
++}
++
+ /*
+  *
+  */
+@@ -226,6 +241,36 @@ device_pager_populate_object(
+ 	return kr;
+ }
+ 
++// pd: a contiguous pager takes the whole address, so it reaches device memory past 16 TiB.
++// A scattered one still keeps a page number per page
++kern_return_t
++device_pager_populate_object_addr(
++	memory_object_t         device,
++	memory_object_offset_t  offset,
++	uint64_t                pa,
++	vm_size_t               size)
++{
++	device_pager_t  device_object;
++	vm_object_t     vm_object;
++
++	device_object = device_pager_lookup(device);
++	if (device_object == DEVICE_PAGER_NULL) {
++		return KERN_FAILURE;
++	}
++	vm_object = (vm_object_t)memory_object_control_to_vm_object(
++		device_object->dev_pgr_hdr.mo_control);
++	if (vm_object == NULL) {
++		return KERN_FAILURE;
++	}
++	if (vm_object->phys_contiguous) {
++		return vm_object_populate_contiguous_addr(vm_object, (vm_object_offset_t)pa, size);
++	}
++	if (atop_64(pa) > UINT32_MAX) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	return device_pager_populate_object(device, offset, (ppnum_t)atop_64(pa), size);
++}
++
+ /*
+  *
+  */
+@@ -325,6 +370,12 @@ device_pager_data_action(
+ 		return KERN_INVALID_VALUE;
+ 	}
+ 
++	// pd: a pager without a device handle (pd_cdev_mmap) has all its memory set when it is made, a
++	// contiguous one still comes here on each first touch and has nothing more to fetch
++	if (device_object->device_handle == 0) {
++		return (device_object->flags & DEVICE_PAGER_CONTIGUOUS) ? KERN_SUCCESS : KERN_MEMORY_ERROR;
++	}
++
+ 	__IGNORE_WCASTALIGN(kr = device_data_action(device_object->device_handle,
+ 	    (ipc_port_t) device_object, protection, offset, length));
+ 
+@@ -410,6 +461,10 @@ device_pager_deallocate(
+ 		    unsigned int, device_pager_get_refcount(device_object));
+ 
+ 		assert(device_object->is_mapped == FALSE);
++		if (device_object->pd_release != NULL) {
++			device_object->pd_release(device_object->pd_release_arg);
++			device_object->pd_release = NULL;
++		}
+ 		if (device_object->device_handle != (device_port_t) NULL) {
+ 			device_close(device_object->device_handle);
+ 			device_object->device_handle = (device_port_t) NULL;
+--- a/osfmk/vm/vm_fault.c
++++ b/osfmk/vm/vm_fault.c
+@@ -3684,6 +3684,11 @@ pmap_enter_object_options_check(
+ 	if (obj->internal) {
+ 		extra_options |= PMAP_OPTIONS_INTERNAL;
+ 	}
++	// a device pager over ram keeps its cache mode, as a contiguous one does through pmap_map_block;
++	// otherwise the pmap falls back to the page's default and the mapping comes out cacheable
++	if (obj->private && !HAS_DEFAULT_CACHEABILITY(obj->wimg_bits & VM_WIMG_MASK)) {
++		flags |= obj->wimg_bits & VM_WIMG_MASK;
++	}
+ 	pmap_paddr_t physical_address = (pmap_paddr_t)ptoa(pn) + fault_phys_offset;
+ 
+ #if HAS_MTE
+--- a/osfmk/vm/vm_iokit.h
++++ b/osfmk/vm/vm_iokit.h
+@@ -86,11 +86,19 @@ extern kern_return_t device_close(
+ 
+ extern boolean_t vm_swap_files_pinned(void);
+ 
++extern void device_pager_set_release(memory_object_t device,
++    void (*fn)(void *), void *arg);
+ extern kern_return_t device_pager_populate_object(
+ 	memory_object_t         device,
+ 	memory_object_offset_t  offset,
+ 	ppnum_t                 page_num,
+ 	vm_size_t               size);
++// pd: the same with the whole physical address, past what a 32-bit page number reaches
++extern kern_return_t device_pager_populate_object_addr(
++	memory_object_t         device,
++	memory_object_offset_t  offset,
++	uint64_t                pa,
++	vm_size_t               size);
+ extern memory_object_t device_pager_setup(
+ 	memory_object_t,
+ 	uintptr_t,
+--- a/osfmk/vm/vm_kern_xnu.h
++++ b/osfmk/vm/vm_kern_xnu.h
+@@ -1769,6 +1769,8 @@ extern memory_object_t device_pager_setup(memory_object_t, uintptr_t, vm_size_t,
+ 
+ extern kern_return_t device_pager_populate_object( memory_object_t device,
+     memory_object_offset_t offset, ppnum_t page_num, vm_size_t size);
++extern kern_return_t device_pager_populate_object_addr( memory_object_t device,
++    memory_object_offset_t offset, uint64_t pa, vm_size_t size);
+ 
+ #endif /* XNU_KERNEL_PRIVATE */
+ __exported_pop
+--- a/osfmk/vm/vm_object.c
++++ b/osfmk/vm/vm_object.c
+@@ -5853,6 +5853,25 @@ vm_object_populate_with_private(
+ 	return KERN_SUCCESS;
+ }
+ 
++// pd: a contiguous private object's base as a whole address. Its vo_shadow_offset already holds
++// one, only the page number vm_object_populate_with_private takes ends at 16 TiB
++__private_extern__ kern_return_t
++vm_object_populate_contiguous_addr(
++	vm_object_t             object,
++	vm_object_offset_t      pa,
++	vm_size_t               size)
++{
++	if (!object->private || !object->phys_contiguous || !page_aligned(pa) || !page_aligned(size)) {
++		return KERN_FAILURE;
++	}
++	vm_object_lock(object);
++	object->vo_shadow_offset = pa;
++	object->vo_size = size;
++	vm_object_unlock(object);
++
++	return KERN_SUCCESS;
++}
++
+ 
+ kern_return_t
+ memory_object_create_named(
+--- a/osfmk/vm/vm_object_internal.h
++++ b/osfmk/vm/vm_object_internal.h
+@@ -532,6 +532,10 @@ __private_extern__ kern_return_t vm_object_populate_with_private(
+ 	vm_object_offset_t      offset,
+ 	ppnum_t                 phys_page,
+ 	vm_size_t               size);
++__private_extern__ kern_return_t vm_object_populate_contiguous_addr(
++	vm_object_t             object,
++	vm_object_offset_t      pa,
++	vm_size_t               size);
+ 
+ __private_extern__ void vm_object_change_wimg_mode(
+ 	vm_object_t             object,
