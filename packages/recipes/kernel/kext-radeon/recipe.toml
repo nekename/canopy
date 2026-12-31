@@ -1,7 +1,7 @@
 [package]
 description = "Linux's driver for older AMD and ATI graphics"
 version = "0.1"
-dependencies = ["kernel", "kext-drm"]
+dependencies = ["firmware-radeon", "kernel", "kext-drm"]
 
 [source]
 path = "/build/kexts/System/Library/Extensions/PDDRMradeon.kext"

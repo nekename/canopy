@@ -1,7 +1,7 @@
 [package]
 description = "Linux's driver for NVIDIA graphics"
 version = "0.1"
-dependencies = ["kernel", "kext-drm"]
+dependencies = ["firmware-nouveau", "kernel", "kext-drm"]
 
 [source]
 path = "/build/kexts/System/Library/Extensions/PDDRMnouveau.kext"

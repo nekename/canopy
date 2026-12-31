@@ -1,0 +1,15 @@
+[package]
+description = "Firmware for older AMD and ATI graphics"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p radeon/ "${COOKBOOK_STAGE}/Library/Firmware"
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-radeon"
+cp LICENSES/LICENSE.radeon "${COOKBOOK_STAGE}/usr/share/licenses/firmware-radeon/"
+"""

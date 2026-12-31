@@ -1,0 +1,15 @@
+[package]
+description = "Firmware for AMD graphics since GCN 2"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p amdgpu/ "${COOKBOOK_STAGE}/Library/Firmware"
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-amdgpu"
+cp LICENSES/LICENSE.amdgpu "${COOKBOOK_STAGE}/usr/share/licenses/firmware-amdgpu/"
+"""

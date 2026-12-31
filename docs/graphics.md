@@ -22,6 +22,8 @@ All drivers are offered each card, and the tables in Linux's drivers decide. Tho
 
 `Graphics/virtio` connects Linux's virtio driver to FreeBSD's virtio bus. Linux's own virtio and helpers for buffers in ordinary memory are under the GPL, so `Graphics/virtio/linux` and `Graphics/shmem` replace what the driver uses of them. FirmwareDisplay shares the latter.
 
+Most cards need firmware from [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware), which is in a `firmware-` package for each driver, in `/Library/Firmware`. It may be distributed, but not modified, and its licences are in `/usr/share/licenses`. Drivers that need it start once the root filesystem is mounted.
+
 ## Boot arguments
 
 | Argument | Effect |

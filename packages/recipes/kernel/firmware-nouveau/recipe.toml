@@ -1,0 +1,19 @@
+[package]
+description = "Firmware for NVIDIA graphics"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p nvidia/ "${COOKBOOK_STAGE}/Library/Firmware"
+# Leave out what the driver does not ask for: the firmware for newer versions of it, including all of that for newer chips,
+# and for chips that are not on cards.
+find "${COOKBOOK_STAGE}/Library/Firmware/nvidia" -name "*-570.*" -delete
+rm -r "${COOKBOOK_STAGE}/Library/Firmware/nvidia"/{g[bh],gk20a,gm20b,gp10b,gv11b,tegra}*
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-nouveau"
+cp LICENSES/LICENCE.nvidia "${COOKBOOK_STAGE}/usr/share/licenses/firmware-nouveau/"
+"""

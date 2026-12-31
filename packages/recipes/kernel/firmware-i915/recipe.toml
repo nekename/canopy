@@ -1,0 +1,15 @@
+[package]
+description = "Firmware for Intel graphics"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p i915/ "${COOKBOOK_STAGE}/Library/Firmware"
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-i915"
+cp LICENSES/LICENSE.i915 "${COOKBOOK_STAGE}/usr/share/licenses/firmware-i915/"
+"""
