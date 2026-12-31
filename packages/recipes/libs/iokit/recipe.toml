@@ -14,13 +14,15 @@ DYNAMIC_INIT
 framework="${COOKBOOK_STAGE}/System/Library/Frameworks/IOKit.framework"
 headers="$framework/Versions/A/Headers"
 kernel=/build/dst/System/Library/Frameworks/IOKit.framework/Versions/A
-mkdir -p "$headers/storage" include/IOKit
+mkdir -p "$headers/storage" "$framework/Versions/A/PrivateHeaders" include/IOKit
 ln -s A "$framework/Versions/Current"
 ln -s Versions/Current/Headers "$framework/Headers"
+ln -s Versions/Current/PrivateHeaders "$framework/PrivateHeaders"
 ln -s Versions/Current/IOKit "$framework/IOKit"
 cp -r $kernel/Headers/. "$headers/"
 cp "${COOKBOOK_SOURCE}"/{IOKitLib,IOCFSerialize,IOCFUnserialize,IOCFPlugIn,IODataQueueClient}.h "$headers/"
 cp /canopy/upstream/IOStorageFamily/*.h "$headers/storage/"
+cp $kernel/PrivateHeaders/IOKitKeysPrivate.h "${COOKBOOK_SOURCE}/IOKitLibPrivate.h" "$framework/Versions/A/PrivateHeaders/"
 rsync -a $kernel/PrivateHeaders/ "${COOKBOOK_SOURCE}"/*.h include/IOKit/
 
 MIGCC="${CC}" MIGCOM=/opt/toolchain/bin/migcom /opt/toolchain/bin/mig -arch x86_64 -isysroot "${SDKROOT}" -novouchers \
@@ -37,4 +39,4 @@ ${CC} -dynamiclib -w -Wno-error=int-conversion -Os -fblocks -DIOKIT=1 -DDISPATCH
 
 [[optional-packages]]
 name = "dev"
-files = ["System/Library/Frameworks/**/Headers", "System/Library/Frameworks/**/Headers/**"]
+files = ["System/Library/Frameworks/**/*Headers", "System/Library/Frameworks/**/*Headers/**"]

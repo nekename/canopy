@@ -1,0 +1,17 @@
+[package]
+description = "Apple's tool that lists devices and their drivers"
+version = "125"
+
+[source]
+path = "/build/src/IOKitTools"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu", "iokit", "iokit.dev", "ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}/usr/sbin"
+${CC} -w -Os ${CPPFLAGS} -I"${COOKBOOK_SYSROOT}/usr/include" "${COOKBOOK_SOURCE}/ioreg.tproj/ioreg.c" ${LDFLAGS} \
+    -L"${COOKBOOK_SYSROOT}/usr/lib" -framework CoreFoundation -framework IOKit -lncursesw \
+    -o "${COOKBOOK_STAGE}/usr/sbin/ioreg"
+"""

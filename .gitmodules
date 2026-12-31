@@ -272,3 +272,7 @@
 	path = upstream/IOKitUser
 	url = https://github.com/apple-oss-distributions/IOKitUser
 	shallow = true
+[submodule "upstream/IOKitTools"]
+	path = upstream/IOKitTools
+	url = https://github.com/apple-oss-distributions/IOKitTools
+	shallow = true

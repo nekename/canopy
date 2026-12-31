@@ -8,6 +8,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
 | `sysctl` | Apple's system_cmds |
+| `ioreg` | Apple's IOKitTools |
 | `mount`, `umount` | Apple's diskdev_cmds |
 | `mount_msdos`, `newfs_msdos`, `fsck_msdos` | Apple's msdosfs, as the [driver](extensions.md) |
 | IOKit, which finds devices, and libutil | Apple's IOKitUser and libutil, which the FAT tools use |
