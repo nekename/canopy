@@ -17,6 +17,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0009 | Pass on non-ASCII characters typed and printed on the console |
 | 0010 | Identify users and groups in the kernel, as on iOS, instead of waiting for macOS's opendirectoryd |
 | 0011 | Let graphics drivers share memory and files with programs: `mmap` of character devices, and file descriptors for buffers and fences, and `F_PD_SAMEFILE` to compare what two descriptors refer to (from PureDarwin) |
+| 0012 | Map the memory of devices above 16 TiB, where firmware may put that of graphics cards (from PureDarwin) |
 
 ## Differences from Apple's kernel
 

@@ -1,0 +1,465 @@
+Map device memory above 16 TiB
+
+From PureDarwin. Firmware can put large PCI devices such as graphics cards at addresses whose page
+numbers do not fit the 32 bits that XNU keeps them in on x86_64. Pass on whole addresses instead.
+
+Device memory that is mapped as cached now is cached. This is how virtual machines share the host's
+memory for graphics.
+---
+--- a/config/Unsupported.x86_64.exports
++++ b/config/Unsupported.x86_64.exports
+@@ -30,3 +30,4 @@ _PE_state
+ _vm_map
+ __ZN5IORTC15getUTCTimeOfDayEPmPj
+ __ZN5IORTC15setUTCTimeOfDayEmj
++_pmap_find_pa
+--- a/iokit/Kernel/IOMemoryDescriptor.cpp
++++ b/iokit/Kernel/IOMemoryDescriptor.cpp
+@@ -892,6 +892,40 @@ IOMemoryDescriptorMapDealloc(IOOptionBits options, vm_map_t map,
+ 	return kr;
+ }
+ 
++#if defined(__x86_64__)
++// from osfmk/i386/machine_routines.h, which IOKit does not see
++extern "C" vm_offset_t ml_io_map_high(vm_offset_t phys_addr, vm_size_t size, unsigned int flags);
++
++/*
++ * The device pager and vm_page keep 32-bit page numbers, which end at 16 TiB, and firmware can
++ * put a 64-bit BAR higher than that. A kernel mapping of one physical range that reaches past
++ * there goes straight into the kernel pmap (ml_io_map_high) and is freed with kmem_free.
++ */
++static bool
++IOMemoryDescriptorIsHighPhysical(IOOptionBits type, vm_map_t map, bool contiguous,
++    mach_vm_address_t addr, mach_vm_size_t len)
++{
++	return ((kIOMemoryTypePhysical == type) || (kIOMemoryTypePhysical64 == type))
++	       && (map == kernel_map) && contiguous && len
++	       && ((addr + len - 1) >> PAGE_SHIFT) > UINT32_MAX;
++}
++
++// the same for a mapping that exists: one physical segment from the start has to cover the descriptor
++static bool
++IOMemoryDescriptorIsMappedHigh(IOMemoryDescriptor * md, IOOptionBits type, vm_map_t map)
++{
++	IOByteCount segLen = 0;
++	addr64_t addr;
++
++	// only device memory may be asked, getPhysicalSegment panics for RAM that is no longer wired
++	if (((kIOMemoryTypePhysical != type) && (kIOMemoryTypePhysical64 != type)) || (map != kernel_map)) {
++		return false;
++	}
++	addr = md->getPhysicalSegment(0, &segLen, kIOMemoryMapperNone);
++	return addr && IOMemoryDescriptorIsHighPhysical(type, map, segLen >= md->getLength(), addr, md->getLength());
++}
++#endif /* __x86_64__ */
++
+ kern_return_t
+ IOMemoryDescriptorMapAlloc(vm_map_t map, void * _ref)
+ {
+@@ -2401,7 +2435,13 @@ IOGeneralMemoryDescriptor::initWithOptions(void *       buffers,
+ 				if (os_add3_overflow(addr, len, PAGE_MASK, &endAddr)) {
+ 					break;
+ 				}
+-				if (!(kIOMemoryRemote & options) && (atop_64(endAddr) > UINT_MAX)) {
++				if (!(kIOMemoryRemote & options) && (atop_64(endAddr) > UINT_MAX)
++#if defined(__x86_64__)
++				    // pd: device memory past 16 TiB, a 64-bit BAR the firmware put up there, maps by its
++				    // whole address (IOMemoryDescriptorIsHighPhysical), so only RAM keeps this limit
++				    && (kIOMemoryTypePhysical != type) && (kIOMemoryTypePhysical64 != type)
++#endif /* __x86_64__ */
++				    ) {
+ 					break;
+ 				}
+ 				if (os_add_overflow(pages, (atop_64(endAddr) - atop_64(addr)), &pages)) {
+@@ -5311,6 +5351,38 @@ IOGeneralMemoryDescriptor::doMap(
+ 		return kIOReturnSuccess;
+ 	}
+ 
++#if defined(__x86_64__)
++	if (IOMemoryDescriptorIsHighPhysical(type, mapping->fAddressMap, 1 == _rangesCount, range0Addr, range0Len)) {
++		unsigned int wimg;
++
++		if (!(kIOMapAnywhere & options) || (kIOMapGuardedMask & options) || (kIOMapReference & options)) {
++			traceInterval.setEndArg1(kIOReturnUnsupported);
++			return kIOReturnUnsupported;
++		}
++		switch (options & kIOMapCacheMask) {
++		case kIOMapWriteCombineCache:
++			wimg = VM_WIMG_WCOMB;
++			break;
++		case kIOMapWriteThruCache:
++			wimg = VM_WIMG_WTHRU;
++			break;
++		case kIOMapCopybackCache:
++			wimg = VM_WIMG_COPYBACK;
++			break;
++		default:
++			// device memory, uncached as the device pager would leave it
++			wimg = VM_WIMG_IO;
++			break;
++		}
++		mapping->fAddress = ml_io_map_high((vm_offset_t)(range0Addr + offset), (vm_size_t) length, wimg);
++		if (!mapping->fAddress) {
++			traceInterval.setEndArg1(kIOReturnVMError);
++			return kIOReturnVMError;
++		}
++		return kIOReturnSuccess;
++	}
++#endif /* __x86_64__ */
++
+ 	if (!_memRef) {
+ 		err = memoryReferenceCreate(memoryReferenceCreateOptions(options, mapping), &_memRef);
+ 		if (kIOReturnSuccess != err) {
+@@ -5613,8 +5685,8 @@ IOMemoryDescriptor::populateDevicePager(
+ 		for (page = 0;
+ 		    (page < segLen) && (KERN_SUCCESS == err);
+ 		    page += chunk) {
+-			err = device_pager_populate_object(pager, pagerOffset,
+-			    (ppnum_t)(atop_64(physAddr + page)), chunk);
++			err = device_pager_populate_object_addr(pager, pagerOffset,
++			    physAddr + page, chunk);
+ 			pagerOffset += chunk;
+ 		}
+ 
+@@ -5674,7 +5746,17 @@ IOMemoryDescriptor::doUnmap(
+ 
+ 	if (kIOMapOverwrite & mapping->fOptions) {
+ 		err = KERN_SUCCESS;
+-	} else {
++	}
++#if defined(__x86_64__)
++	else if (IOMemoryDescriptorIsMappedHigh(this, _flags & kIOMemoryTypeMask, addressMap)) {
++		// made by ml_io_map_high in doMap
++		vm_map_offset_t start = trunc_page(address);
++
++		kmem_free(kernel_map, start, round_page(address + length) - start);
++		err = KERN_SUCCESS;
++	}
++#endif /* __x86_64__ */
++	else {
+ 		if ((addressMap == kernel_map) && (kIOMemoryBufferPageable & _flags)) {
+ 			addressMap = IOPageableMapForAddress( address );
+ 		}
+@@ -5770,6 +5852,12 @@ IOMemoryMap::redirect( task_t safeTask, bool doRedirect )
+ 				break;
+ 			}
+ 
++#if defined(__x86_64__)
++			// a high physical mapping isn't backed by the device pager, so it can't be redirected
++			if (IOMemoryDescriptorIsMappedHigh(fMemory.get(), fMemory->_flags & kIOMemoryTypeMask, fAddressMap)) {
++				break;
++			}
++#endif /* __x86_64__ */
+ 			if ((!safeTask || (get_task_map(safeTask) != fAddressMap))
+ 			    && (0 == (fOptions & kIOMapStatic))) {
+ 				IOUnmapPages( fAddressMap, fAddress, fLength );
+@@ -6175,6 +6263,12 @@ IOMemoryMap::redirect(IOMemoryDescriptor * newBackingMemory,
+ 
+ 	if (fAddress && fAddressMap) {
+ 		do{
++#if defined(__x86_64__)
++			if (IOMemoryDescriptorIsMappedHigh(fMemory.get(), fMemory->_flags & kIOMemoryTypeMask, fAddressMap)) {
++				err = kIOReturnUnsupported;
++				break;
++			}
++#endif /* __x86_64__ */
+ 			if (((fMemory->_flags & kIOMemoryTypeMask) == kIOMemoryTypePhysical)
+ 			    || ((fMemory->_flags & kIOMemoryTypeMask) == kIOMemoryTypePhysical64)) {
+ 				physMem = fMemory;
+--- a/osfmk/i386/io_map.c
++++ b/osfmk/i386/io_map.c
+@@ -106,3 +106,26 @@ io_map(
+ 	}
+ 	return start + start_offset;
+ }
++
++/*
++ * A kernel mapping of device memory past 16 TiB, which the device pager can't reach. The kmem IO
++ * range is 1 GiB in all, too small for a large BAR (virtio-gpu host memory is 1 GiB itself), so the
++ * address space comes from the shared data range, and running out fails the map instead of panicking.
++ */
++vm_offset_t
++ml_io_map_high(
++	vm_offset_t             phys_addr,
++	vm_size_t               size,
++	unsigned int            flags)
++{
++	vm_offset_t start_offset = phys_addr - trunc_page(phys_addr);
++	vm_offset_t alloc_size   = round_page(size + start_offset);
++	vm_offset_t start;
++
++	if (kmem_alloc(kernel_map, &start, alloc_size, KMA_PAGEABLE | KMA_DATA_SHARED,
++	    VM_KERN_MEMORY_IOKIT) != KERN_SUCCESS) {
++		return 0;
++	}
++	pmap_map(start, trunc_page(phys_addr), trunc_page(phys_addr) + alloc_size, VM_PROT_DEFAULT, flags);
++	return start + start_offset;
++}
+--- a/osfmk/i386/machine_routines.h
++++ b/osfmk/i386/machine_routines.h
+@@ -195,6 +195,11 @@ vm_offset_t ml_io_map_unmappable(
+ 	vm_size_t size,
+ 	unsigned int flags);
+ 
++vm_offset_t ml_io_map_high(
++	vm_offset_t phys_addr,
++	vm_size_t size,
++	unsigned int flags);
++
+ void    ml_get_bouncepool_info(
+ 	vm_offset_t *phys_addr,
+ 	vm_size_t   *size);
+--- a/osfmk/i386/pmap_internal.h
++++ b/osfmk/i386/pmap_internal.h
+@@ -404,7 +404,13 @@ pmap_pv_throttle(__unused pmap_t p)
+  *	Index into pv_head table, its lock bits, and the modify/reference and managed bits
+  */
+ 
+-#define pa_index(pa)            (i386_btop(pa))
++/*
++ * A physical address past what a 32-bit page number holds, like a 64-bit BAR the firmware put above
++ * 16 TiB, is never a managed page. It indexes as UINT32_MAX, past last_managed_page, rather than
++ * wrapping onto a page of RAM.
++ */
++// i386_btop casts to ppnum_t itself, so the page number is taken in 64 bits for the check
++#define pa_index(pa)            ((ppnum_t)(((uint64_t)(pa) >> I386_PGSHIFT) > UINT32_MAX ? UINT32_MAX : ((uint64_t)(pa) >> I386_PGSHIFT)))
+ #define ppn_to_pai(ppn)         ((int)ppn)
+ 
+ #define pai_to_pvh(pai)         (&pv_head_table[pai])
+--- a/osfmk/i386/pmap_x86_common.c
++++ b/osfmk/i386/pmap_x86_common.c
+@@ -407,6 +407,11 @@ pmap_find_phys(pmap_t pmap, addr64_t va)
+ 	pmap_paddr_t    pa = 0;
+ 
+ 	pa = pmap_find_pa(pmap, va);
++	// a page past 16 TiB (a high BAR) has no 32-bit number, cut short it would name a page of RAM,
++	// so it reads as unmapped here and pmap_find_pa gives its whole address
++	if (((uint64_t)pa >> I386_PGSHIFT) > UINT32_MAX) {
++		return 0;
++	}
+ 	ppn = (ppnum_t) i386_btop(pa);
+ 
+ 	return ppn;
+@@ -593,6 +598,19 @@ x86_filter_TLB_coherency_interrupts(boolean_t dofilter)
+  *	insert this page into the given map NOW.
+  */
+ 
++
++// a page outside managed RAM (a PCI BAR) is uncached unless the mapping asks for copyback. virtio-gpu's host-visible window
++// is ordinary host memory behind a BAR, and mapped uncached every CPU access to it went at a few MB/s.
++static pt_entry_t
++pmap_enter_cache_attributes(pmap_paddr_t pa, unsigned int flags, boolean_t is_ept)
++{
++	if (last_managed_page != 0 && !IS_MANAGED_PAGE(ppn_to_pai(pa_index(pa))) &&
++	    (flags & (VM_WIMG_USE_DEFAULT | VM_WIMG_MASK)) == VM_WIMG_COPYBACK) {
++		return is_ept ? INTEL_EPT_WB : 0;
++	}
++	return pmap_get_cache_attributes(pa_index(pa), is_ept);
++}
++
+ kern_return_t
+ pmap_enter(
+ 	pmap_t          pmap,
+@@ -634,26 +652,38 @@ PTE_LOCK_UNLOCK(pt_entry_t *lpte)
+ }
+ 
+ kern_return_t
+-pmap_enter_options_addr(
+-	pmap_t pmap,
+-	vm_map_address_t v,
+-	pmap_paddr_t pa,
+-	vm_prot_t prot,
+-	vm_prot_t fault_type,
+-	unsigned int flags,
+-	boolean_t wired,
+-	unsigned int options,
+-	__unused void   *arg,
+-	pmap_mapping_type_t mapping_type)
++pmap_enter_options(
++	pmap_t          pmap,
++	vm_map_offset_t         vaddr,
++	ppnum_t                 pn,
++	vm_prot_t               prot,
++	vm_prot_t               fault_type,
++	unsigned int            flags,
++	boolean_t               wired,
++	unsigned int            options,
++	void                    *arg,
++	pmap_mapping_type_t     mapping_type)
+ {
+-	return pmap_enter_options(pmap, v, intel_btop(pa), prot, fault_type, flags, wired, options, arg, mapping_type);
++	if (__improbable(pn == vm_page_guard_addr)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	/* N.B. We can be supplied a zero page frame in the NOENTER case, it's an
++	 * unused value for that scenario.
++	 */
++	assert(pn != vm_page_fictitious_addr);
++	return pmap_enter_options_addr(pmap, vaddr, (pmap_paddr_t) i386_ptob(pn), prot, fault_type, flags, wired,
++	           options, arg, mapping_type);
+ }
+ 
++/*
++ * The physical address goes in whole, so device memory past what a 32-bit page number holds
++ * maps where it is, a 64-bit BAR above 16 TiB among it.
++ */
+ kern_return_t
+-pmap_enter_options(
++pmap_enter_options_addr(
+ 	pmap_t          pmap,
+-	vm_map_offset_t         vaddr,
+-	ppnum_t                 pn,
++	vm_map_address_t        vaddr,
++	pmap_paddr_t            pa,
+ 	vm_prot_t               prot,
+ 	__unused vm_prot_t      fault_type,
+ 	unsigned int            flags,
+@@ -669,7 +699,6 @@ pmap_enter_options(
+ 	pv_hashed_entry_t       pvh_new;
+ 	pt_entry_t              template;
+ 	pmap_paddr_t            old_pa;
+-	pmap_paddr_t            pa = (pmap_paddr_t) i386_ptob(pn);
+ 	boolean_t               need_tlbflush = FALSE;
+ 	boolean_t               set_NX;
+ 	char                    oattr;
+@@ -689,20 +718,14 @@ pmap_enter_options(
+ 	if (__improbable(pmap == PMAP_NULL)) {
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+-	if (__improbable(pn == vm_page_guard_addr)) {
++	if (__improbable((pa & PAGE_MASK) != 0 || pa > PG_FRAME)) {
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+ 
+ 	is_ept = is_ept_pmap(pmap);
+ 
+-	/* N.B. We can be supplied a zero page frame in the NOENTER case, it's an
+-	 * unused value for that scenario.
+-	 */
+-	assert(pn != vm_page_fictitious_addr);
+-
+-
+ 	PMAP_TRACE(PMAP_CODE(PMAP__ENTER) | DBG_FUNC_START,
+-	    VM_KERNEL_ADDRHIDE(pmap), VM_KERNEL_ADDRHIDE(vaddr), pn,
++	    VM_KERNEL_ADDRHIDE(pmap), VM_KERNEL_ADDRHIDE(vaddr), i386_btop(pa),
+ 	    prot);
+ 
+ 	if ((prot & VM_PROT_EXECUTE) || __improbable(is_ept && (prot & VM_PROT_UEXEC))) {
+@@ -843,7 +866,7 @@ Retry:
+ 			template |= INTEL_EPT_IPAT;
+ 		}
+ 
+-		template |= pmap_get_cache_attributes(pa_index(pa), is_ept);
++		template |= pmap_enter_cache_attributes(pa, flags, is_ept);
+ 
+ 		/*
+ 		 * We don't support passing VM_MEM_NOT_CACHEABLE flags for EPT PTEs
+@@ -1123,7 +1146,7 @@ dont_update_pte:
+ 
+ 			pvh_e->va_and_flags = vaddr;
+ 			pvh_e->pmap = pmap;
+-			pvh_e->ppn = pn;
++			pvh_e->ppn = pai;
+ 			if ((options & PMAP_OPTIONS_ALT_ACCT) &&
+ 			    IS_INTERNAL_PAGE(pai)) {
+ 				pvh_e->va_and_flags |= PVE_IS_ALTACCT;
+@@ -1200,7 +1223,7 @@ dont_update_pte:
+ 	 * from the existing physical page attributes.
+ 	 */
+ 
+-	template |= pmap_get_cache_attributes(pa_index(pa), is_ept);
++	template |= pmap_enter_cache_attributes(pa, flags, is_ept);
+ 
+ 	/*
+ 	 * We don't support passing VM_MEM_NOT_CACHEABLE flags for EPT PTEs
+--- a/osfmk/x86_64/pmap.c
++++ b/osfmk/x86_64/pmap.c
+@@ -281,8 +281,10 @@ pmap_map(
+ 
+ 	ps = PAGE_SIZE;
+ 	while (start_addr < end_addr) {
+-		kr = pmap_enter(kernel_pmap, (vm_map_offset_t)virt,
+-		    (ppnum_t) i386_btop(start_addr), prot, VM_PROT_NONE, flags, TRUE, PMAP_MAPPING_TYPE_INFER);
++		// the whole address, a page number cut to 32 bits would map some other page past 16 TiB
++		kr = pmap_enter_options_addr(kernel_pmap, (vm_map_offset_t)virt,
++		    (pmap_paddr_t) start_addr, prot, VM_PROT_NONE, flags, TRUE, PMAP_EXPAND_OPTIONS_NONE, NULL,
++		    PMAP_MAPPING_TYPE_INFER);
+ 
+ 		if (kr != KERN_SUCCESS) {
+ 			panic("%s: failed pmap_enter, "
+@@ -2033,55 +2035,42 @@ pmap_map_block_addr(
+ 	vm_prot_t       prot,
+ 	int             attr,
+ 	unsigned int    flags)
+-{
+-	return pmap_map_block(pmap, va, intel_btop(pa), size, prot, attr, flags);
+-}
+-
+-kern_return_t
+-pmap_map_block(
+-	pmap_t          pmap,
+-	addr64_t        va,
+-	ppnum_t         pa,
+-	uint32_t        size,
+-	vm_prot_t       prot,
+-	int             attr,
+-	__unused unsigned int   flags)
+ {
+ 	kern_return_t   kr;
+ 	addr64_t        original_va = va;
+ 	uint32_t        page;
+ 	int             cur_page_size;
+ 
+-	if (attr & VM_MEM_SUPERPAGE) {
+-		cur_page_size =  SUPERPAGE_SIZE;
+-	} else {
+-		cur_page_size =  PAGE_SIZE;
+-	}
+-
++	// the whole address, pmap_map_block's page number ends at 16 TiB, past which firmware puts BARs
++	cur_page_size = (attr & VM_MEM_SUPERPAGE) ? SUPERPAGE_SIZE : PAGE_SIZE;
+ 	for (page = 0; page < size; page += cur_page_size / PAGE_SIZE) {
+-		kr = pmap_enter(pmap, va, pa, prot, VM_PROT_NONE, attr, TRUE, PMAP_MAPPING_TYPE_INFER);
+-
++		kr = pmap_enter_options_addr(pmap, va, pa, prot, VM_PROT_NONE, attr, TRUE,
++		    PMAP_EXPAND_OPTIONS_NONE, NULL, PMAP_MAPPING_TYPE_INFER);
+ 		if (kr != KERN_SUCCESS) {
+-			/*
+-			 * This will panic for now, as it is unclear that
+-			 * removing the mappings is correct.
+-			 */
+-			panic("%s: failed pmap_enter, "
+-			    "pmap=%p, va=%#llx, pa=%u, size=%u, prot=%#x, flags=%#x",
+-			    __FUNCTION__,
+-			    pmap, va, pa, size, prot, flags);
+-
++			panic("%s: failed pmap_enter, pmap=%p, va=%#llx, pa=%#llx, size=%u, prot=%#x, flags=%#x",
++			    __FUNCTION__, pmap, va, (uint64_t)pa, size, prot, flags);
+ 			pmap_remove(pmap, original_va, va - original_va);
+ 			return kr;
+ 		}
+-
+ 		va += cur_page_size;
+-		pa += cur_page_size / PAGE_SIZE;
++		pa += cur_page_size;
+ 	}
+-
+ 	return KERN_SUCCESS;
+ }
+ 
++kern_return_t
++pmap_map_block(
++	pmap_t          pmap,
++	addr64_t        va,
++	ppnum_t         pa,
++	uint32_t        size,
++	vm_prot_t       prot,
++	int             attr,
++	__unused unsigned int   flags)
++{
++	return pmap_map_block_addr(pmap, va, (pmap_paddr_t)i386_ptob(pa), size, prot, attr, flags);
++}
++
+ kern_return_t
+ pmap_expand_pml4(
+ 	pmap_t          map,
