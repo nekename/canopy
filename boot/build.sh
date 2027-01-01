@@ -8,7 +8,7 @@ obj=/build/obj/boot
 config=${1:-canopy}
 image=$root/out/${1:-boot}.img
 # The size of the root filesystem in GiB
-size=$([ $config = desktop ] && echo 6 || echo 1)
+size=$([ $config = desktop ] && echo 6 || echo 2)
 mkdir -p $obj
 
 $root/boot/grub.sh

@@ -39,7 +39,7 @@ elftrans keeps the low 4 GB of memory free for programs, which the linker only d
 - `tcflush` on a pseudoterminal does not discard the same data as on Linux.
 - Each system call costs a trap, so programs that make many are slower than on Linux.
 - `/dev/tty` cannot be waited for with `poll`. The terminal itself can.
-- A Linux system takes at least 400 MB and 100 MB more while it is downloaded, which the small image does not have. The desktop image has room for one; otherwise, mount another file system on `/var/linux` first.
+- A Linux system takes at least 400 MB, which both images have room for. For one with many programs, mount another file system on `/var/linux` first.
 - Graphical programs have not been tried.
 
 ## Tests
