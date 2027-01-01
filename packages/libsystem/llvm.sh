@@ -20,6 +20,7 @@ cmake -S $src/runtimes -B $obj/runtimes "${flags[@]}" -DCMAKE_INSTALL_PREFIX=$ob
     -DLIBCXX_ENABLE_SHARED=OFF -DLIBCXXABI_ENABLE_SHARED=OFF -DLIBUNWIND_ENABLE_SHARED=OFF \
     -DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF -DLIBUNWIND_INCLUDE_TESTS=OFF
 ninja -C $obj/runtimes install
-cmake -S $src/compiler-rt/lib/builtins -B $obj/builtins "${flags[@]}" -DCOMPILER_RT_ENABLE_IOS=OFF
+cmake -S $src/compiler-rt/lib/builtins -B $obj/builtins "${flags[@]}" -DCOMPILER_RT_ENABLE_IOS=OFF \
+    -DCOMPILER_RT_EXCLUDE_ATOMIC_BUILTIN=OFF
 ninja -C $obj/builtins clang_rt.builtins_x86_64_osx
 find $obj/builtins -name libclang_rt.builtins_x86_64_osx.a -exec cp {} $obj/install/lib/libbuiltins.a ';'

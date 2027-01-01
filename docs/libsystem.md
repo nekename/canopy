@@ -17,7 +17,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | --- | --- |
 | libxpc, libsystem_trace, libsystem_sandbox, CrashReporterClient | PureDarwin |
 | corecrypto | See [corecrypto.md](corecrypto.md) |
-| libm | openlibm, with additions from PureDarwin |
+| libm | openlibm, with additions from PureDarwin and `packages/libsystem/math.c` |
 | libmacho | cctools-port |
 | libsystem_coreservices | `packages/libsystem/coreservices.c` |
 | Hooks for starting and forking a process | `packages/libsystem/hooks.c`, which does nothing |
@@ -45,6 +45,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 ## Limitations
 
 - There is no Objective-C runtime. Blocks, dispatch objects and XPC objects are not Objective-C objects.
+- Compared with macOS, libm lacks the variants for `#pragma STDC FENV_ACCESS`, half precision and the geometric functions of `<simd/simd.h>`. Most functions that no public header declares are missing throughout libSystem.
 - CommonCrypto has no public-key cryptography, big numbers or SHA-3.
 - There is no shared cache, so dyld loads each library from its own file, and the kernel logs two messages about it for every program that starts, unless `vm.shared_region_trace_level` is 0, which the init system sets.
 - Users have no directories of their own for temporary and cached files, as nothing creates them. Programs that ask for one get the shared directory for temporary files.

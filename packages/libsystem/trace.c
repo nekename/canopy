@@ -26,3 +26,10 @@ os_log_with_args_4syslog(os_log_t log, os_log_type_t type, const char *format, v
 {
 	os_log_with_args(log, type, format, args, addr);
 }
+
+/* What the macros of Apple's newer and older headers call */
+os_log_t _os_log_create(void *image, const char *subsystem, const char *category) { return (os_log_create)(subsystem, category); }
+#undef os_log_is_enabled
+#undef os_log_is_debug_enabled
+bool os_log_is_enabled(os_log_t log) { return os_log_type_enabled(log, OS_LOG_TYPE_DEFAULT); }
+bool os_log_is_debug_enabled(os_log_t log) { return os_log_type_enabled(log, OS_LOG_TYPE_DEBUG); }

@@ -70,7 +70,9 @@ crash_reporter=CR_LDFLAGS=-lCrashReporterClient
 system_c() { project_library Libc libsystem_c.dylib system_c; }
 
 all_libraries() {
-    project_library xnu/libsyscall Libsyscall_dynamic system_kernel
+    # xcbuild does not see the setting for x86_64 that adds the first versions of select and pselect.
+    project_library xnu/libsyscall Libsyscall_dynamic system_kernel \
+        GCC_PREPROCESSOR_DEFINITIONS='CF_OPEN_SOURCE CF_EXCLUDE_CSTD_HEADERS DEBUG _FORTIFY_SOURCE=0 SYSCALL_PRE1050'
     project_library libpthread libsystem_pthread system_pthread $crash_reporter
     project_library libmalloc libsystem_malloc system_malloc $crash_reporter LIBFEATUREFLAGS_LDFLAGS=
     project_library Libc libsystem_darwin.dylib system_darwin
@@ -83,16 +85,20 @@ all_libraries() {
     project_library syslog libsystem_asl system_asl
     project_library copyfile copyfile copyfile
     project_library removefile removefile removefile
-    library compiler_rt -Wl,-force_load,$llvm/libbuiltins.a
+    library compiler_rt -Wl,-force_load,$llvm/libbuiltins.a -Wl,-alias,____chkstk_darwin,___chkstk_darwin
     library unwind -Wl,-force_load,$llvm/libunwind.a
-    library system_m -Wl,-force_load,$cmake/openlibm/libopenlibm.a
+    library system_m -Wl,-force_load,$cmake/openlibm/libopenlibm.a -Wl,-unexported_symbol,'_openlibm_*'
     library system_platform -Wl,-alias_list,/build/src/libplatform/xcodeconfig/libplatform.aliases
     library dispatch -Wl,-alias_list,/build/src/libdispatch/xcodeconfig/libdispatch.aliases
     library dyld -Wl,-no_inits,-data_const,-dead_strip,-fixup_chains -Wl,-unexported_symbol,'__ZNSt3*' \
         -Wl,-load_hidden,$llvm/libc++abi.a -Wl,-load_hidden,$llvm/libc++.a
-    for name in commonCrypto corecrypto macho system_configuration system_coreservices system_dnssd system_sandbox system_trace xpc; do
+    for name in commonCrypto corecrypto macho system_configuration system_dnssd system_sandbox xpc; do
         library $name
     done
+    library system_coreservices -Wl,-alias,_sysdir_start_search_path_enumeration,_NSStartSearchPathEnumeration \
+        -Wl,-alias,_sysdir_get_next_search_path_enumeration,_NSGetNextSearchPathEnumeration
+    # PureDarwin writes the names of these functions as they are in C, with one underscore too many.
+    library system_trace -Wl,-alias,___os_signpost_emit_with_name_impl,__os_signpost_emit_with_name_impl
 }
 
 # The first round links every library without the others, for the second one to link with.

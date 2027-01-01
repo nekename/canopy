@@ -106,8 +106,12 @@ endforeach()
 set(OPENLIBM_SUPPRESS_WARNINGS ON)
 set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(${UPSTREAM}/openlibm openlibm)
+# Its functions for the floating-point environment use another layout than macOS, so it keeps them to itself.
+foreach(name clearexcept getexceptflag setexceptflag raiseexcept testexcept getround setround getenv holdexcept setenv updateenv)
+    target_compile_definitions(openlibm PRIVATE fe${name}=openlibm_fe${name})
+endforeach()
 file(GLOB LIBM_EXTRAS ${PUREDARWIN}/libSystem/libc/libm/pd_libm_*.c)
-add_library(system_m_objects OBJECT ${LIBM_EXTRAS})
+add_library(system_m_objects OBJECT ${LIBM_EXTRAS} math.c)
 
 # libxpc
 set(X ${PUREDARWIN}/XPC)
