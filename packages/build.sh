@@ -18,6 +18,11 @@ unset CARGO_TARGET_DIR
 mkdir -p $cookbook/recipes
 rsync -a --delete --exclude=/*/*/{source,target,ctrlc} $root/packages/recipes/ $cookbook/recipes/
 for project in $(sed -n 's|^path = "/build/src/\(.*\)"|\1|p' $cookbook/recipes/*/*/recipe.toml); do
+# The cookbook only looks at when recipe.toml changed, and not at the files that go with it.
+for recipe in $cookbook/recipes/*/*/recipe.toml; do
+    newest=$(find "${recipe%/*}" \( -name source -o -name target \) -prune -o -type f -printf '%T@ %p\n' | sort -n | tail -1)
+    touch -r "${newest#* }" "$recipe"
+done
     [ -d $root/upstream/$project ] || project=cosmic-epoch/$project
     $root/patches/apply.sh "$project"
     src=/build/src/$(basename "$project")
