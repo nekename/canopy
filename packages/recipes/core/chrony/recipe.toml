@@ -1,0 +1,38 @@
+[package]
+description = "Sets the clock from the network"
+version = "4.9"
+dependencies = ["init"]
+
+[source]
+path = "/build/src/chrony"
+
+[build]
+template = "custom"
+dependencies = ["libresolv"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+CC="${CC}" CFLAGS="-Os -w" ./configure --host-system=Darwin --host-release=25.5.0 --host-machine=x86_64 --prefix=/usr \\
+    --sysconfdir=/etc --localstatedir=/var --chronyrundir=/run/chrony --without-editline --without-nettle --without-nss \\
+    --without-tomcrypt --without-gnutls --disable-privdrop
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+rm -rf "${COOKBOOK_STAGE}"/var
+cat > "${COOKBOOK_STAGE}/etc/chrony.conf" <<'X'
+# See chrony.conf(5).
+pool pool.ntp.org iburst
+driftfile /var/db/chrony.drift
+# Set the clock at once if it is wrong by more than a second in the first three updates, and turn it slowly otherwise.
+makestep 1 3
+X
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/{chronyd/dependencies.d,default/contents.d}
+touch "$services/default/contents.d/chronyd" "$services/chronyd/dependencies.d/mdnsd"
+echo longrun > "$services/chronyd/type"
+cat > "$services/chronyd/run" <<'X'
+#!/usr/bin/execlineb -P
+# Sets the clock. It waits for the network by itself.
+fdmove -c 2 1
+/usr/sbin/chronyd -d
+X
+"""

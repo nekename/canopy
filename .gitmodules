@@ -423,6 +423,10 @@
 	shallow = true
 
 # Network
+[submodule "upstream/chrony"]
+	path = upstream/chrony
+	url = https://gitlab.com/chrony/chrony.git
+	shallow = true
 [submodule "upstream/dhcpcd"]
 	path = upstream/dhcpcd
 	url = https://github.com/NetworkConfiguration/dhcpcd
