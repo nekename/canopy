@@ -1,6 +1,6 @@
 # Linux programs
 
-Canopy runs existing command-line programs for Linux on x86-64 with PureDarwin's [elftrans](https://github.com/PureDarwin/PureDarwin/tree/main/src/Tools/elftrans), which translates their system calls. There is no virtual machine and no Linux kernel: they are ordinary processes of Canopy, next to its own.
+Canopy runs existing programs for Linux on x86-64 with PureDarwin's [elftrans](https://github.com/PureDarwin/PureDarwin/tree/main/src/Tools/elftrans), which translates their system calls. There is no virtual machine and no Linux kernel: they are ordinary processes of Canopy, next to its own.
 
 ```
 sudo elftrans-bootstrap       # downloads Debian 13 to /var/linux/debian
@@ -10,6 +10,13 @@ elftrans-shell python3 script.py
 ```
 
 `elftrans-bootstrap` also takes the name of another distribution. It creates an account there for the user that runs it with `sudo`.
+
+On the [desktop](desktop.md), programs started from a terminal this way show their windows through Wayland or X11, and play sound through PipeWire:
+
+```
+elftrans-shell -s apt install firefox-esr
+elftrans-shell firefox-esr
+```
 
 | Part | Purpose |
 | --- | --- |
@@ -31,6 +38,7 @@ elftrans keeps the low 4 GB of memory free for programs, which the linker only d
 | 0005 | Keep a signal at the start of a system call from overwriting the program's registers, which made programs in Go crash |
 | 0006 | Clear memory that programs give back (`MADV_DONTNEED`), which allocators rely on |
 | 0007 | Report that there are no files without a name (`O_TMPFILE`), so that programs make one with a name |
+| 0008 | Find the sockets for X11 in `/tmp`, and pass on the one for Wayland |
 
 ## Limitations
 
@@ -40,7 +48,9 @@ elftrans keeps the low 4 GB of memory free for programs, which the linker only d
 - Each system call costs a trap, so programs that make many are slower than on Linux.
 - `/dev/tty` cannot be waited for with `poll`. The terminal itself can.
 - A Linux system takes at least 400 MB, which both images have room for. For one with many programs, mount another file system on `/var/linux` first.
-- Graphical programs have not been tried.
+- Graphical programs are not in the desktop's list of programs, and the dock shows a general icon for them. They have a D-Bus session of their own, so they do not reach Canopy's portals.
+- Programs that only use OpenGL through GLX do not work, as with [X11 programs of Canopy's own](desktop.md#limitations). Chromium draws without OpenGL by default.
+- OpenGL and Vulkan have only been tried without acceleration, as QEMU has none to offer here.
 
 ## Tests
 
@@ -51,3 +61,4 @@ Tested in QEMU:
 - As an ordinary user, also on the desktop image: a fresh Debian from `elftrans-bootstrap`.
 - At the console: Bash with job control, vim, less, pipes and exit codes.
 - Python's own tests: 426 of 442 files pass. Of the other 16, `test_ensurepip`, `test_posix` and `test_socket` also fail on Debian itself, though not always for the same reasons. Most of the rest is due to the limitations above.
+- On the desktop: Firefox and Chromium with websites and H.264 video with sound (Chromium started 30 times in a row), LibreOffice Writer, GTK 3 and 4, KDE and GNOME programs, the terminal foot, xeyes, and EGL and Vulkan through Mesa's software renderers. A tone played with PulseAudio's tools comes out complete.

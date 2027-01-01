@@ -1,0 +1,26 @@
+Show windows on Canopy's desktop
+
+/tmp is no link to /private/tmp, so the sockets for X11 were not found. Pass on the one for Wayland too, which macOS
+does not have.
+---
+--- a/ns.c
++++ b/ns.c
+@@ -1082,7 +1082,7 @@
+     for (int i = 0, dev = m->id; i < ns.count; i++)
+         if (!strncmp(ns.mounts[i].at, "/dev/", 5))
+             ns.mounts[i].parent = dev;
+-    if (!stat("/tmp/.X11-unix", &st) && !add_mount(top, "/tmp/.X11-unix", "/private/tmp/.X11-unix", 0, 0, "ext4", "x11"))
++    if (!stat("/tmp/.X11-unix", &st) && !add_mount(top, "/tmp/.X11-unix", "/tmp/.X11-unix", 0, 0, "ext4", "x11"))
+         return -1;
+     snprintf(at, sizeof(at), "/run/user/%u", (unsigned)getuid());
+     if (run && realpath(run, host) && !add_mount(top, at, host, 0, M_NOSUID | M_NODEV, "tmpfs", "tmpfs"))
+--- a/elftrans-shell
++++ b/elftrans-shell
+@@ -61,6 +61,6 @@
+ # nothing of this system's own settings, they name programs and folders Linux doesn't have
+ exec env -i USER="$USER" LOGNAME="$USER" HOME="$HOME" SHELL="$shell" TERM="${TERM:-dumb}" LANG=C.UTF-8 \
+ 	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games \
+-	${DISPLAY:+DISPLAY="$DISPLAY"} ${COLORTERM:+COLORTERM="$COLORTERM"} \
++	${DISPLAY:+DISPLAY="$DISPLAY"} ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} ${COLORTERM:+COLORTERM="$COLORTERM"} \
+ 	XDG_RUNTIME_DIR="/var/run/user/$uid" ELFTRANS_CACHE_DIR="$root/var/cache/elftrans" \
+ 	/usr/bin/elftrans --root "$root" /bin/sh -c "$start" sh "$@"
