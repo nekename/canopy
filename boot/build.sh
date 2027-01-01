@@ -54,9 +54,9 @@ for bar in track:17462f progress:45d65f; do
 done
 for font in open-sans/OpenSans-Regular:14 open-sans/OpenSans-Regular:18 \
     noto/NotoSansMono-Regular:16; do
-    IFS=: read -r file size <<< $font
-    /build/grub/bin/grub-mkfont -s $size -r 0x20-0x7e,0xa0-0xff,0x2190-0x2193,0x2500-0x257f \
-        -o $theme/$(basename $file)-$size.pf2 /usr/share/fonts/truetype/$file.ttf
+    IFS=: read -r file points <<< $font
+    /build/grub/bin/grub-mkfont -s $points -r 0x20-0x7e,0xa0-0xff,0x2190-0x2193,0x2500-0x257f \
+        -o $theme/$(basename $file)-$points.pf2 /usr/share/fonts/truetype/$file.ttf
 done
 mcopy -s -i $efi $theme ::EFI/BOOT/
 
