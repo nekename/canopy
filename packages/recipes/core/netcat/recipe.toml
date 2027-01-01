@@ -1,0 +1,27 @@
+[package]
+description = "Apple's netcat, which sends and receives over the network"
+version = "56"
+
+[source]
+path = "/build/src/netcat"
+
+# The header stands in for one that Apple does not publish, which describes connections over several interfaces.
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+mkdir -p include/network
+cat > include/network/conninfo.h <<'X'
+#include <errno.h>
+typedef struct {
+    uint32_t ci_flags, ci_ifindex, ci_aux_type;
+    struct sockaddr *ci_src, *ci_dst;
+    void *ci_aux_data;
+} conninfo_t;
+static int copyconninfo(int s, sae_connid_t cid, conninfo_t **info) { errno = ENOTSUP; return -1; }
+static void freeconninfo(conninfo_t *info) {}
+X
+ln -s "${COOKBOOK_SOURCE}" nc
+COOKBOOK_SOURCE=. tool nc -Iinclude -isystem "${SDKROOT}/System/Library/Frameworks/System.framework/PrivateHeaders"
+"""

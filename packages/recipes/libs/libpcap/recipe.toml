@@ -1,0 +1,18 @@
+[package]
+description = "Library that captures packets from the network"
+version = "1.11.1"
+
+[source]
+path = "/build/src/libpcap"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DCMAKE_OSX_ARCHITECTURES=x86_64 -DPCAP_TYPE=bpf -DDISABLE_{DBUS,RDMA,BLUETOOTH,USB,DPDK,AIRPCAP,NETMAP,SNF,DAG}=ON -DENABLE_REMOTE=OFF -DUSE_STATIC_RT=OFF
+rm -f "${COOKBOOK_STAGE}/usr/lib/libpcap.a"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/bin/pcap-config", "usr/lib/pkgconfig/**", "usr/share/man/man3/**"]

@@ -1,0 +1,14 @@
+[package]
+description = "Shows packets on the network"
+version = "4.99.7"
+
+[source]
+path = "/build/src/tcpdump"
+
+[build]
+template = "custom"
+dependencies = ["libpcap", "libpcap.dev", "openssl", "openssl.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DWITH_SMI=OFF -DWITH_CAP_NG=OFF
+"""

@@ -1,0 +1,21 @@
+[package]
+description = "Downloads and sends files over HTTP and other protocols, with the library behind it"
+version = "8.24.0"
+dependencies = ["ca-certificates"]
+
+[source]
+path = "/build/src/curl"
+
+[build]
+template = "custom"
+dependencies = ["nghttp2", "nghttp2.dev", "openssl", "openssl.dev", "zlib", "zlib.dev", "zstd", "zstd.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON -DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBSSH2=OFF \\
+    -DUSE_LIBIDN2=OFF -DCURL_BROTLI=OFF -DUSE_NGHTTP2=ON -DUSE_APPLE_SECTRUST=OFF -DENABLE_CURL_MANUAL=OFF \\
+    -DCURL_CA_BUNDLE=/etc/ssl/cert.pem -DCURL_CA_PATH=none
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/bin/curl-config", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

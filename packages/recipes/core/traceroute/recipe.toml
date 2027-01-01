@@ -1,0 +1,24 @@
+[package]
+description = "Apple's tools that show the way of packets through the network"
+version = "741.100.2"
+
+[source]
+path = "/build/src/network_cmds"
+
+[build]
+template = "custom"
+dependencies = ["libpcap", "libpcap.dev"]
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}"
+mkdir -p "${COOKBOOK_STAGE}/usr/sbin"
+for name in traceroute traceroute6; do
+    [ $name = traceroute ] || extra="$s/traceroute.tproj/as.c -DIPV6_PKTOPTIONS=IPV6_2292PKTOPTIONS"
+    ${CC} -w -Os -Wno-error={int-conversion,implicit-function-declaration} -DHAVE_SOCKADDR_SA_LEN=1 -DHAVE_RAW_OPTIONS=1 -DPRIVATE=1 \\
+        -D__APPLE_USE_RFC_3542=1 ${CPPFLAGS} -I"$s"/{network_cmds_lib,traceroute.tproj} -idirafter "${SDKROOT}/usr/local/include" \\
+        -isystem "${SDKROOT}/System/Library/Frameworks/System.framework/PrivateHeaders" "$s/$name.tproj"/*.c $extra \\
+        "$s"/network_cmds_lib/network_cmds_lib.c ${LDFLAGS} -lpcap -o "${COOKBOOK_STAGE}/usr/sbin/$name"
+    chmod 4755 "${COOKBOOK_STAGE}/usr/sbin/$name"
+    install -Dm644 "$s/$name.tproj/$name.8" -t "${COOKBOOK_STAGE}/usr/share/man/man8"
+done
+"""

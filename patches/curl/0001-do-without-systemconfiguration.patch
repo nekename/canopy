@@ -1,0 +1,26 @@
+Do not ask macOS's SystemConfiguration for proxies, which Canopy does not have
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -697,7 +697,7 @@
+       set(ENABLE_IPV6 OFF CACHE BOOL "Enable IPv6 support" FORCE)  # Force the feature off as we use this name as guard macro
+     endif()
+ 
+-    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT ENABLE_ARES)
++    if(FALSE)
+       set(_use_core_foundation_and_core_services ON)
+ 
+       find_library(SYSTEMCONFIGURATION_FRAMEWORK NAMES "SystemConfiguration")
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -347,10 +347,6 @@
+  */
+ #if defined(__APPLE__) && !defined(USE_ARES)
+ #  define USE_RESOLVE_ON_IPS 1
+-#  if TARGET_OS_MAC && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) && \
+-     defined(USE_IPV6)
+-#    define CURL_MACOS_CALL_COPYPROXIES 1
+-#  endif
+ #endif
+ 
+ #ifdef USE_ARES

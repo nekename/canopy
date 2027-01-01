@@ -1,0 +1,17 @@
+[package]
+description = "Copies files that have changed, also to other machines"
+version = "3.5.3"
+
+[source]
+path = "/build/src/rsync"
+
+[build]
+template = "custom"
+dependencies = ["lz4", "lz4.dev", "openssl", "openssl.dev", "zstd", "zstd.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+./prepare-source
+COOKBOOK_CONFIGURE=./configure cookbook_configure --disable-idn --disable-xxhash --disable-md2man --with-included-popt --with-included-zlib \\
+    rsync_cv_HAVE_SOCKETPAIR=yes rsync_cv_can_hardlink_symlink=yes rsync_cv_can_hardlink_special=yes
+"""

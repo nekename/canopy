@@ -1,0 +1,11 @@
+[package]
+description = "The certificate authorities that Mozilla trusts"
+
+# Debian's package is in the container.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/etc/ssl" "${COOKBOOK_STAGE}/usr/share/licenses/ca-certificates"
+cat /usr/share/ca-certificates/mozilla/*.crt > "${COOKBOOK_STAGE}/etc/ssl/cert.pem"
+cp /usr/share/doc/ca-certificates/copyright "${COOKBOOK_STAGE}/usr/share/licenses/ca-certificates/"
+"""

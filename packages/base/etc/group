@@ -9,6 +9,7 @@ operator:*:5:root
 staff:*:20:root
 admin:*:80:root,canopy
 _dhcpcd:*:300:
+_sshd:*:75:
 _dbus:*:301:
 _seat:*:302:canopy,cosmic-greeter
 cosmic-greeter:*:303:

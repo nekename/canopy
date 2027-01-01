@@ -1,0 +1,42 @@
+[package]
+description = "Logs in to other machines and copies files to them, and the server for it"
+version = "10.7p2"
+dependencies = ["openpam", "pam_modules"]
+
+[source]
+path = "/build/src/openssh"
+
+# The server only starts once somebody adds sshd to the services.
+[build]
+template = "custom"
+dependencies = ["libresolv", "openpam", "openpam.dev", "openssl", "openssl.dev", "zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+autoreconf -fi
+./configure --host=x86_64-apple-darwin25 --prefix=/usr --sysconfdir=/etc/ssh --libexecdir=/usr/libexec \\
+    --with-pam --with-privsep-path=/var/empty --with-privsep-user=_sshd --with-pid-dir=/run --with-mantype=doc \\
+    --with-default-path=/usr/bin:/bin:/usr/sbin:/sbin --without-keychain --with-sandbox=no --disable-strip --disable-security-key
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install-nokeys DESTDIR="${COOKBOOK_STAGE}"
+sed -i 's/^#UsePAM no/UsePAM yes/; s/^#KbdInteractiveAuthentication yes/KbdInteractiveAuthentication no/' \\
+    "${COOKBOOK_STAGE}/etc/ssh/sshd_config"
+mkdir -p "${COOKBOOK_STAGE}"/etc/{pam.d,s6/services/sshd/dependencies.d}
+cat > "${COOKBOOK_STAGE}/etc/pam.d/sshd" <<'X'
+# sshd: auth account password session
+auth       required       pam_unix.so
+account    required       pam_nologin.so
+account    required       pam_unix.so
+password   required       pam_deny.so
+session    required       pam_permit.so
+X
+echo longrun > "${COOKBOOK_STAGE}/etc/s6/services/sshd/type"
+touch "${COOKBOOK_STAGE}/etc/s6/services/sshd/dependencies.d/loopback"
+cat > "${COOKBOOK_STAGE}/etc/s6/services/sshd/run" <<'X'
+#!/usr/bin/execlineb -P
+# Logs people in over the network, once the file /etc/s6/services/default/contents.d/sshd exists.
+fdmove -c 2 1
+if { ssh-keygen -A }
+/usr/sbin/sshd -D -e
+X
+"""

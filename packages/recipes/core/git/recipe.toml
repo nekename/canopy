@@ -1,0 +1,27 @@
+[package]
+description = "Keeps track of changes to files"
+version = "2.56.1"
+dependencies = ["ca-certificates", "less", "openssh"]
+
+[source]
+path = "/build/src/git"
+
+# Without the few commands that are written in Perl, Tcl or Python.
+[build]
+template = "custom"
+dependencies = [
+    "curl", "curl.dev", "expat", "expat.dev", "libiconv", "libiconv.dev", "openssl", "openssl.dev", "pcre2", "pcre2.dev",
+    "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+sed -i "/framework CoreServices/d" config.mak.uname
+flags=(uname_S=Darwin uname_R=25.5.0 uname_M=x86_64 prefix=/usr sysconfdir=/etc gitexecdir=libexec/git-core CC="${CC}" AR="${AR}"
+    CFLAGS="-Os -w ${CPPFLAGS}" LDFLAGS="${LDFLAGS}" CURL_LDFLAGS=-lcurl CURL_CONFIG=true USE_LIBPCRE2=1 NO_GETTEXT=1 NO_PERL=1
+    NO_PYTHON=1 NO_TCLTK=1 NO_FINK=1 NO_DARWIN_PORTS=1 NO_APPLE_COMMON_CRYPTO=1 NO_RUST=1 USE_HOMEBREW_LIBICONV= INSTALL_SYMLINKS=1
+    FSMONITOR_DAEMON_BACKEND= FSMONITOR_OS_SETTINGS=)
+make -j "${COOKBOOK_MAKE_JOBS}" "${flags[@]}"
+make install DESTDIR="${COOKBOOK_STAGE}" "${flags[@]}"
+install -Dm644 contrib/completion/git-completion.bash "${COOKBOOK_STAGE}/usr/share/bash-completion/completions/git"
+"""
