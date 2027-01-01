@@ -1,0 +1,21 @@
+[package]
+description = "COSMIC's media player"
+version = "1.12.0"
+dependencies = [
+    "cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland",
+    "gstreamer",
+]
+
+[source]
+path = "/build/src/cosmic-player"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev",
+    "glib", "glib.dev", "gstreamer", "gstreamer.dev", "libintl",
+]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

@@ -12,7 +12,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | cosmic-comp | The compositor, which draws the windows |
 | cosmic-panel, cosmic-applets, cosmic-app-library, cosmic-launcher, pop-launcher, cosmic-workspaces | Panel and dock with what is in them, and the overviews of programs and windows |
 | cosmic-bg, cosmic-notifications, cosmic-osd, cosmic-idle, cosmic-randr, cosmic-settings-daemon | Wallpaper, notifications, dialogs, turning off the display, displays and settings |
-| cosmic-edit, cosmic-files, cosmic-settings, cosmic-term | Programs |
+| cosmic-edit, cosmic-files, cosmic-monitor, cosmic-player, cosmic-settings, cosmic-term, cosmic-viewer | Programs |
 | cosmic-greeter | Login and lock screens |
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
@@ -106,9 +106,11 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
+- COSMIC's store, initial setup, and its portal, which takes screenshots, are not included.
 - Links in programs do not open, as there is no `xdg-open` and no web browser.
 - There is no Bluetooth, Wi-Fi or suspending.
+- The media player does not play H.264 and HEVC, as in most MP4 files, see [libraries.md](libraries.md#limitations).
+- The system monitor does not show disks and what programs read and write.
 - Network settings show wired connections and turn them on and off. Fixed addresses are set in `/etc/dhcpcd.conf`, see [network.md](network.md).
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use OpenGL through GLX do not work.

@@ -12,6 +12,7 @@ dirs
 dirs-sys
 dnd
 fontdb
+gilrs-core openbsd
 iced
 iced_core
 iced_runtime

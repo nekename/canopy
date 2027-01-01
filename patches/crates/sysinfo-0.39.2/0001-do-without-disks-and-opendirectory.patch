@@ -1,0 +1,78 @@
+Do not look for disks, for which Canopy's CoreFoundation does not have the functions, and read users from /etc/passwd
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -146,7 +146,6 @@
+     "windows/Win32_Security_Authorization",
+     "dep:objc2-core-foundation",
+     "objc2-core-foundation/CFString",
+-    "dep:objc2-open-directory",
+ ]
+ 
+ [lib]
+--- a/src/unix/apple/disk.rs
++++ b/src/unix/apple/disk.rs
+@@ -105,7 +105,7 @@
+         self.refresh_kind(refresh_kind);
+         self.refresh_io(refresh_kind);
+ 
+-        if refresh_kind.storage() {
++        if false && refresh_kind.storage() {
+             unsafe {
+                 if let Some(requested_properties) = build_requested_properties(&[
+                     kCFURLVolumeTotalCapacityKey,
+@@ -208,13 +208,7 @@
+         remove_not_listed_disks: bool,
+         refresh_kind: DiskRefreshKind,
+     ) {
+-        unsafe {
+-            // SAFETY: We don't keep any Objective-C objects around because we
+-            // don't make any direct Objective-C calls in this code.
+-            with_autorelease(|| {
+-                get_list(&mut self.disks, refresh_kind);
+-            })
+-        }
++        let _ = refresh_kind;
+ 
+         if remove_not_listed_disks {
+             self.disks.retain_mut(|disk| {
+--- a/src/unix/apple/ffi.rs
++++ b/src/unix/apple/ffi.rs
+@@ -1,7 +1,6 @@
+ // Take a look at the license at the top of the repository in the LICENSE file.
+ 
+ #[cfg(feature = "disk")]
+-#[link(name = "objc", kind = "dylib")]
+ unsafe extern "C" {
+     pub fn objc_autoreleasePoolPop(pool: *mut libc::c_void);
+     pub fn objc_autoreleasePoolPush() -> *mut libc::c_void;
+--- a/src/unix/apple/mod.rs
++++ b/src/unix/apple/mod.rs
+@@ -64,8 +64,6 @@
+         // `users.rs` binds OpenDirectory, which is macOS-only. On iOS the
+         // framework does not exist, so we reuse the `app_store` stub the
+         // same way `component` and `process` do.
+-        #[cfg(target_os = "macos")]
+-        pub mod users;
+         #[cfg(target_os = "ios")]
+         pub use crate::sys::app_store::users;
+ 
+@@ -74,7 +72,7 @@
+         pub(crate) use crate::unix::users::UserInner;
+         #[cfg(target_os = "ios")]
+         pub(crate) use self::users::UserInner;
+-        pub(crate) use self::users::get_users;
++        pub(crate) use crate::unix::users::get_users;
+     }
+     _ => {}
+ }
+--- a/src/unix/users.rs
++++ b/src/unix/users.rs
+@@ -114,7 +114,6 @@
+     }
+ }
+ 
+-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+ pub(crate) fn get_users(users: &mut Vec<crate::User>) {
+     use std::io::{BufRead, BufReader};
+     use std::str::FromStr;

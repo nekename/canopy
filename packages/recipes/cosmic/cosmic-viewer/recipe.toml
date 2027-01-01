@@ -1,0 +1,25 @@
+[package]
+description = "COSMIC's image viewer"
+version = "1.12.0"
+dependencies = ["cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+
+[source]
+path = "/build/src/cosmic-viewer"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev", "dav1d", "dav1d.dev",
+    "libjpeg-turbo", "libjpeg-turbo.dev",
+]
+script = """
+DYNAMIC_INIT
+# It builds libheif, where pkg-config then looks for it in the sysroot.
+ln -sfn /build "${COOKBOOK_SYSROOT}/build"
+# CMake has to archive it with these.
+mkdir -p "${COOKBOOK_SYSROOT}/tools"
+ln -sfn "$(command -v llvm-ar)" "${COOKBOOK_SYSROOT}/tools/ar"
+ln -sfn "$(command -v llvm-ranlib)" "${COOKBOOK_SYSROOT}/tools/ranlib"
+export PATH="${COOKBOOK_SYSROOT}/tools:${PATH}" TURBOJPEG_SOURCE=pkg-config
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""
