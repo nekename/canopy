@@ -1,0 +1,33 @@
+[package]
+description = "PureDarwin's translator that runs programs for Linux"
+version = "0.1"
+dependencies = ["curl", "kext-eventfd", "libarchive", "sudo"]
+
+[build]
+template = "custom"
+dependencies = ["libelf.dev"]
+script = """
+DYNAMIC_INIT
+/canopy/patches/apply.sh PureDarwin/src/Tools/elftrans
+source=/build/src/elftrans
+capstone=/canopy/upstream/capstone
+bin="${COOKBOOK_STAGE}/usr/bin"
+mkdir -p "$bin" capstone include
+
+# elfaot replaces the system calls in a program, and finds them with Capstone.
+(cd capstone && ${CC} -w -Os -DCAPSTONE_HAS_X86 -DCAPSTONE_USE_SYS_DYN_MEM -I$capstone/include -c $capstone/*.c $capstone/arch/X86/*.c)
+printf '%s\\n' '#include <sys/elfdefinitions.h>' '#define ELFMAG "\\177ELF"' '#define SELFMAG 4' > include/elf.h
+${CC} -Os -Iinclude ${CPPFLAGS} -I$capstone/include $source/elfaot.c capstone/*.o -o "$bin/elfaot"
+
+# elftrans runs the result. Programs for Linux get the low 4 GB, which __GUEST reserves for them, so elftrans itself is
+# further up. The linker would ignore the addresses with chained fixups, and move __GUEST elsewhere for its size.
+MIGCC="${CC}" MIGCOM=/opt/toolchain/bin/migcom /opt/toolchain/bin/mig -arch x86_64 -isysroot "${SDKROOT}" -novouchers \\
+    -user /dev/null -server mach_exc.c -sheader include/mach_exc_server.h -header include/mach_exc.h \\
+    "${SDKROOT}/usr/include/mach/mach_exc.defs"
+${CC} -w -O2 -Iinclude mach_exc.c \\
+    $source/{elftrans,syscalls,signals,procfs,procpeer,events,net,futex,fds,tty,process,inotify}.c \\
+    $source/{sysv,procnet,netlink,ns,vdso,follow,compat32,compat32_calls}.c \\
+    -Wl,-pagezero_size,0x1000 -Wl,-image_base,0x100000000000 -Wl,-no_pie -Wl,-segaddr,__GUEST,0x10000 \\
+    -Wl,-no_fixup_chains -Wl,-no_huge -o "$bin/elftrans"
+cp $source/elftrans-{bootstrap,shell} "$bin/"
+"""

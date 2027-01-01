@@ -22,7 +22,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0014 | Show [Canopy's logo](design.md) and XNU's progress bar over the messages on the console while starting. The init system [takes over](init.md) through `kern.progressmeter` (up to 1024) and `kern.progressmeterenable` |
 | 0015 | Leave out messages that say nothing is wrong |
 | 0016 | Do not wait 30 seconds for NVRAM, which the boot loader does not provide |
-| 0017 | Let programs set the base address of the FS segment, which those for Linux need (from PureDarwin) |
+| 0017 | Let programs set the base address of the FS segment, which [those for Linux](linux.md) need (from PureDarwin) |
 | 0018 | Wait for input on `/dev/console` with `poll` and kqueue, not only with `select` |
 | 0019 | Keep sockets that wait in the queue of another socket, instead of dropping their data as garbage once the sender has closed them (from PureDarwin) |
 

@@ -1,0 +1,55 @@
+Resolve links in /proc/self/exe
+
+It had the name that the program was started by, such as /usr/bin/java on Debian. Java and others look for their files
+next to the program, so they need the name of the file that this links to.
+---
+--- a/elftrans.h
++++ b/elftrans.h
+@@ -509,6 +509,7 @@
+ const char *procpeer_dir(void);
+ int procfs_dir_name(int fd, char *out);
+ long procpeer_memory(pid_t pid, int write, uint64_t remote, void *local, size_t n);
++const char *procfs_exe(void);
+ int procfs_readlink(const char *path, char *buf, size_t size, long *result);
+ struct stat;
+ int procfs_stat(const char *path, int follow, struct stat *st, long *result);
+--- a/procfs.c
++++ b/procfs.c
+@@ -25,6 +25,17 @@
+ extern char **environ;
+ 
+ char guest_exe[PATH_MAX];
++
++// what /proc/self/exe names: the program's file as the guest knows it, without links on the way there
++const char *
++procfs_exe(void)
++{
++    static __thread char name[PATH_MAX];
++
++    strlcpy(name, guest_exe, sizeof(name));
++    ns_guest_name(name, sizeof(name));
++    return name;
++}
+ const char *const *guest_argv;
+ int guest_argc;
+ 
+@@ -1733,7 +1744,7 @@
+         return 0;
+     }
+     if (!strcmp(key, "self/exe"))
+-        return snprintf(out, size, "%s", ns_exe() ? ns_exe() : guest_exe) < (int)size ? 0 : -36;
++        return snprintf(out, size, "%s", procfs_exe()) < (int)size ? 0 : -36;
+     if (!strcmp(key, "self/root"))
+         return snprintf(out, size, "/") < (int)size ? 0 : -36;
+     if (!strncmp(key, "self/ns/", 8))
+--- a/syscalls.c
++++ b/syscalls.c
+@@ -2409,7 +2409,7 @@
+         link[target] = 0;
+         name = strcpy(called, link);
+         // the link says what the guest calls it
+-        if (ns_active() && (ns_fd_link(path, host) || !strcmp(link, ns_exe() ? ns_exe() : ""))) {
++        if (ns_active() && (ns_fd_link(path, host) || !strcmp(link, procfs_exe()))) {
+             if (!ns_fd_link(path, host))
+                 strcpy(host, guest_exe);
+             path = host;

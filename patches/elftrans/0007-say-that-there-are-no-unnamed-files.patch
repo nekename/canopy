@@ -1,0 +1,17 @@
+Say that there are no unnamed files
+
+Programs that ask for a temporary file without a name make one with a name if the file system does not have them, but
+took the error for an invalid request as final. KDE's programs could not save their settings.
+---
+--- a/syscalls.c
++++ b/syscalls.c
+@@ -1533,7 +1533,8 @@
+         if (fd >= 0) tty_opened(fd, path, (flags & O_NOCTTY) != 0), ns_opened(fd, path);
+         result = fd < 0 ? -linux_error(errno) : fd;
+     } else {
+-        result = -22;
++        // programs make a file with a name instead of one without (O_TMPFILE) if the file system has none
++        result = linux_flags & 0x400000 ? -95 : -22;
+     }
+     return result;
+ }

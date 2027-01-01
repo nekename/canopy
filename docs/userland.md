@@ -30,6 +30,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | `mount_msdos`, `newfs_msdos`, `fsck_msdos` | Apple's msdosfs, as the [driver](extensions.md) |
 | IOKit, which finds devices, and libutil | Apple's IOKitUser and libutil, which the FAT tools use |
 | `pkg` | Redox's pkgutils (see [packages.md](packages.md)) |
+| `elftrans`, `elftrans-bootstrap`, `elftrans-shell` | PureDarwin's, which run [programs for Linux](linux.md) |
 
 `/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the [accounts](accounts.md), the shell's settings and `/etc/hosts`.
 

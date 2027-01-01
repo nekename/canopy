@@ -1,0 +1,15 @@
+Check the download with sha256sum
+
+Canopy does not have shasum, which is part of Perl.
+---
+--- a/elftrans-bootstrap
++++ b/elftrans-bootstrap
+@@ -76,7 +76,7 @@
+ echo "Downloading $distro $release for $arch"
+ curl -fL --progress-bar -o "$new.tar.xz" "$site/$build/rootfs.tar.xz" || die "the download failed"
+ want=$(curl -fsSL "$site/$build/SHA256SUMS" | awk '$2 == "rootfs.tar.xz" || $2 == "*rootfs.tar.xz" {print $1}')
+-have=$(shasum -a 256 "$new.tar.xz" | awk '{print $1}')
++have=$(sha256sum "$new.tar.xz" | awk '{print $1}')
+ [ -n "$want" ] && [ "$want" = "$have" ] || die "the download is damaged, its checksum is wrong"
+ 
+ echo "Unpacking"

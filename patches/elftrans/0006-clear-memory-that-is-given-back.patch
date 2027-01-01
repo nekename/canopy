@@ -1,0 +1,25 @@
+Clear memory that programs give back
+
+Memory after MADV_DONTNEED reads as zeros on Linux, which allocators rely on. elftrans only replaces memory that belongs to
+no file, but the function it asked names the next file further up, so it never did. Chromium crashed at random.
+---
+--- a/process.c
++++ b/process.c
+@@ -321,13 +321,15 @@
+         vm_region_basic_info_data_64_t info;
+         mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+         mach_port_t object = MACH_PORT_NULL;
+-        char name[MAXPATHLEN];
++        struct proc_regionwithpathinfo file;
+ 
+         if (mach_vm_region(mach_task_self(), &region, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &count,
+                 &object) != KERN_SUCCESS || region > at)
+             return -12;
+         uintptr_t stop = region + size < end ? region + size : end;
+-        if (info.inheritance != VM_INHERIT_SHARE && proc_regionfilename(getpid(), at, name, sizeof(name)) <= 0) {
++        // proc_regionfilename would name the next file above, if there is none here
++        if (info.inheritance != VM_INHERIT_SHARE && (proc_pidinfo(getpid(), PROC_PIDREGIONPATHINFO, at, &file,
++                sizeof(file)) != (int)sizeof(file) || !file.prp_vip.vip_path[0])) {
+             int prot = (info.protection & VM_PROT_READ ? PROT_READ : 0) |
+                 (info.protection & VM_PROT_WRITE ? PROT_WRITE : 0) | (info.protection & VM_PROT_EXECUTE ? PROT_EXEC : 0);
+             if (mmap((void *)at, stop - at, prot, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) == MAP_FAILED)

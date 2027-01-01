@@ -1,0 +1,26 @@
+Know that a thread is in elftrans before it is
+
+elftrans_dispatch sets guest_in_host, but looking the variable up calls libSystem first. A signal there was taken for one
+in the program, and its registers saved over the ones of the system call. Set it where they are saved, with signals
+still blocked.
+---
+--- a/compat32.c
++++ b/compat32.c
+@@ -672,6 +672,7 @@
+     _STRUCT_X86_THREAD_FULL_STATE64 *f = (_STRUCT_X86_THREAD_FULL_STATE64 *)&uc->uc_mcontext->__ss;
+     _STRUCT_X86_THREAD_STATE64 *s = &f->__ss64;
+     GuestRegs *g = frame;
++    guest_in_host = 1;
+     uintptr_t area = ((uintptr_t)g - xsave_size) & ~(uintptr_t)63;
+ 
+     memset(g, 0, sizeof(*g));
+--- a/syscalls.c
++++ b/syscalls.c
+@@ -5163,6 +5163,7 @@
+     memset((void *)(area + 512), 0, 64);
+     g->xsave = area, g->kind = kind, g->orig_rax = g->rax, g->gs = gs_block;
+     *(GuestRegs *)regs = *g;
++    guest_in_host = 1;
+     return regs;
+ }
+ 

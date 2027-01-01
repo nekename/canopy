@@ -21,7 +21,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | PDLinuxKPI, PDDRM and drivers | [Graphics](graphics.md) | Linux and FreeBSD, ported by PureDarwin |
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 | msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |
-| PDEventFD | Event counters for Linux programs, at `/dev/eventfd` | PureDarwin |
+| PDEventFD | Event counters for [Linux programs](linux.md), at `/dev/eventfd` | PureDarwin |
 
 macOS loads msdosfs through a daemon when it is first needed. On Canopy, `packages/kexts/msdosfs/CMakeLists.txt` adds an entry to its property list that makes the kernel start it at boot.
 

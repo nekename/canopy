@@ -1,0 +1,43 @@
+Read monotonic time as the system does
+
+Programs for Linux read the clocks without a system call from a page that elftrans makes, which has to give the same
+time as the system call does. On Canopy, monotonic time is mach_continuous_time (see patches/Libc).
+---
+--- a/vdso.c
++++ b/vdso.c
+@@ -19,7 +19,7 @@
+ #define NT_SHIFT      COMM(uint32_t, 0x05c)
+ #define NT_NS_BASE    COMM(uint64_t, 0x060)
+ #define NT_GENERATION COMM(uint32_t, 0x068)
+-#define BOOTTIME_USEC COMM(uint64_t, 0x0c8)
++#define CONT_BASE     COMM(uint64_t, 0x0c0)
+ #define TOD_TICK      COMM(uint64_t, 0x0d0)
+ #define TOD_SEC       COMM(uint64_t, 0x0d8)
+ #define TOD_FRAC      COMM(uint64_t, 0x0e0)
+@@ -68,13 +68,19 @@
+     unsigned id = (unsigned)clock;
+     int real = id == 0 || id == 5, monotonic = id == 1 || id == 6 || id == 7;
+     if (real | monotonic) {
+-        uint64_t boot, usec;
+-        do {
+-            boot = BOOTTIME_USEC;
+-            usec = now_usec();
+-        } while (boot != BOOTTIME_USEC);
+-        if (usec && (real || boot)) {
+-            if (monotonic) usec -= boot;
++        uint64_t base, ns, usec;
++        if (monotonic) {
++            // mach_continuous_time, which Canopy's CLOCK_MONOTONIC is
++            do {
++                base = CONT_BASE;
++                ns = now_ns() + base;
++            } while (base != CONT_BASE);
++            out[0] = (int64_t)(ns / 1000000000);
++            out[1] = (int64_t)(ns % 1000000000);
++            return 0;
++        }
++        usec = now_usec();
++        if (usec) {
+             out[0] = (int64_t)(usec / 1000000);
+             out[1] = (int64_t)(usec % 1000000 * 1000);
+             return 0;

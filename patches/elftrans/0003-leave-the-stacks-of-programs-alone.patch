@@ -1,0 +1,100 @@
+Leave the stacks of programs alone
+
+elftrans saved the registers on the stack of the program for every system call, which takes about 2.5 KB. Linux does not
+touch it. Go's stacks often have less than that left, so programs in Go crashed.
+---
+--- a/syscalls.c
++++ b/syscalls.c
+@@ -4811,12 +4811,12 @@
+ #endif
+ );
+ 
+-// the saved registers stay on the guest's stack, only the work is done elsewhere
++// the work is done on the host's stack, where the saved registers are already on x86-64
+ void
+ elftrans_dispatch(GuestRegs *r)
+ {
+     guest_in_host = 1;
+-    if (host_stack)
++    if (host_stack && host_stack - (uintptr_t)r > HOST_STACK_SIZE)
+         elftrans_on_stack(r, host_stack, dispatch);
+     else
+         dispatch(r);
+@@ -5149,12 +5149,14 @@
+     "    movq 40(%rdi), %rdi\n"
+     "    jmpq *%rcx\n");
+ 
+-// below the red zone, room for a Linux signal frame, then the saved registers and their FP area: the caller
+-// starts the thread at elftrans_entry with rbx at the registers and rsp at the FP area
++// the saved registers and their FP area, at the top of the thread's host stack: a Linux syscall leaves the guest's alone,
++// and a goroutine's has only a few hundred bytes left. The caller starts the thread at elftrans_entry with rbx at the
++// registers and rsp at the FP area
+ uintptr_t
+ push_frame(GuestRegs *g, uint64_t kind)
+ {
+-    uintptr_t regs = (g->rsp - 128 - signal_reserve - sizeof(GuestRegs)) & ~(uintptr_t)63;
++    uintptr_t top = host_stack ? host_stack : g->rsp - 128 - signal_reserve;
++    uintptr_t regs = (top - sizeof(GuestRegs)) & ~(uintptr_t)63;
+     uintptr_t area = (regs - xsave_size) & ~(uintptr_t)63;
+ 
+     // XRSTOR wants the reserved header bytes zero, XSAVE leaves them
+@@ -5172,6 +5174,10 @@
+     (g)->rip = (s)->__rip, (g)->rflags = (s)->__rflags; \
+ } while (0)
+ 
++// where the exception server sends a thread whose syscall is not converted, with the address after it in rcx
++extern const char elftrans_late_site[];
++__asm__(".text\n.globl _elftrans_late_site\n_elftrans_late_site:\n    int3\n    nop\n");
++
+ // a converted site: int3 then nop where the syscall was, the guest resumes after the nop
+ void trap(int sig, siginfo_t *info, void *context);
+ void
+@@ -5184,12 +5190,13 @@
+ 
+     (void)sig, (void)info;
+     // a breakpoint of the guest's own, how many programs end themselves
+-    if (!is_syscall_site(rip - 1) || ((unsigned char *)rip)[-1] != 0xcc || ((unsigned char *)rip)[0] != 0x90) {
++    int late = rip - 1 == (uintptr_t)elftrans_late_site;
++    if (!late && (!is_syscall_site(rip - 1) || ((unsigned char *)rip)[-1] != 0xcc || ((unsigned char *)rip)[0] != 0x90)) {
+         signals_trap(sig, info, context);
+         return;
+     }
+     FROM_STATE(&g, s);
+-    g.rip = rip + 1;
++    g.rip = late ? g.rcx : rip + 1;
+     s->__rbx = push_frame(&g, FRAME_SYSCALL);
+     s->__rsp = g.xsave;
+     s->__rip = (uint64_t)(uintptr_t)elftrans_entry;
+@@ -5198,14 +5205,14 @@
+ ELFTRANS_GS_HANDLER(elftrans_trap_gs, trap)
+ 
+ // anything the converter never saw, JIT code included, issues a real syscall: Linux numbers have no Darwin
+-// class, so the kernel raises EXC_SYSCALL and the thread is sent to elftrans_entry like a converted site
++// class, so the kernel raises EXC_SYSCALL and the thread is sent to a converted site, as only the thread itself knows its
++// host stack. rcx is free for the way back, a syscall leaves that address there anyway
+ kern_return_t
+ catch_mach_exception_raise_state(mach_port_t port, exception_type_t exception, const mach_exception_data_t code,
+     mach_msg_type_number_t code_count, int *flavor, const thread_state_t old_state, mach_msg_type_number_t old_count,
+     thread_state_t new_state, mach_msg_type_number_t *new_count)
+ {
+     x86_thread_state64_t s;
+-    GuestRegs g;
+ 
+     (void)port, (void)code, (void)code_count;
+     if (exception == EXC_BAD_ACCESS && *flavor == x86_THREAD_STATE64 && old_count >= x86_THREAD_STATE64_COUNT) {
+@@ -5218,13 +5225,11 @@
+     if (exception != EXC_SYSCALL || *flavor != x86_THREAD_STATE64 || old_count < x86_THREAD_STATE64_COUNT)
+         return KERN_FAILURE;
+     memcpy(&s, old_state, sizeof(s));
+-    FROM_STATE(&g, &s);
+     // the saved rip is the instruction after the syscall, the one the guest resumes at
+     if (((unsigned char *)(uintptr_t)s.__rip)[-2] != 0x0f || ((unsigned char *)(uintptr_t)s.__rip)[-1] != 0x05)
+         return KERN_FAILURE;
+-    s.__rbx = push_frame(&g, FRAME_SYSCALL);
+-    s.__rsp = g.xsave;
+-    s.__rip = (uint64_t)(uintptr_t)elftrans_entry;
++    s.__rcx = s.__rip;
++    s.__rip = (uint64_t)(uintptr_t)elftrans_late_site;
+     memcpy(new_state, &s, sizeof(s));
+     *new_count = x86_THREAD_STATE64_COUNT;
+     return KERN_SUCCESS;
