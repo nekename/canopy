@@ -26,7 +26,8 @@ target_include_directories(xnu_kernel_private_headers INTERFACE
     ${UPSTREAM}/xnu/EXTERNAL_HEADERS)
 
 add_compile_definitions(XNU_PLATFORM_MacOSX=1)
-add_compile_options(-mkernel -O2 -fdefine-target-os-macros -include ${CMAKE_CURRENT_SOURCE_DIR}/../kernel/apple-builtins.h
+# Linux and FreeBSD rely on -fwrapv and -fno-strict-aliasing, and Linux also on -fno-delete-null-pointer-checks.
+add_compile_options(-mkernel -O2 -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks -fdefine-target-os-macros -include ${CMAKE_CURRENT_SOURCE_DIR}/../kernel/apple-builtins.h
     "$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-mllvm -disable-atexit-based-global-dtor-lowering>")
 link_directories(${CMAKE_BINARY_DIR})
 
