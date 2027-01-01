@@ -26,6 +26,9 @@ void *compat_controller(void *pci);
 void *storage_disk_found(const struct storage_disk *info);
 void storage_disk_changed(void *handle, const struct storage_disk *info);
 void storage_disk_gone(void *handle);
+// The interface is a struct ifnet. This gives the controller that presents it, which network_gone waits for.
+void *network_found(void *interface, void *provider);
+void network_gone(void *controller);
 int compat_ps2_interrupt(int irq, void (*handler)(void *), void *arg);
 
 // The PS/2 controller, while it is being attached

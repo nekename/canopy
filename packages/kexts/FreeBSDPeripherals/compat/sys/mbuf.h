@@ -1,5 +1,8 @@
-// Scatter lists support network buffers too. The drivers here have none.
+// Scatter lists support network buffers too. Only network adapters have any.
 #pragma once
+#ifdef NETWORK
+#include_next <sys/mbuf.h>
+#else
 #include <sys/param.h>
 
 struct mbuf {
@@ -15,3 +18,4 @@ struct mbuf {
 #define M_EXTPG 1
 #define M_ASSERTEXTPG(m)
 #define m_epg_pagelen(m, page, offset) PAGE_SIZE
+#endif

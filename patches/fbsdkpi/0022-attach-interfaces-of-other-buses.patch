@@ -1,0 +1,107 @@
+Let drivers provide interfaces on buses of their own, such as USB. Interfaces without a list of media are connected
+unless their driver says otherwise.
+---
+--- a/pd/pd_driver.c
++++ b/pd/pd_driver.c
+@@ -683,6 +683,17 @@ pd_fbsd_claim_slot(struct ifnet *ifp)
+ 		sSlotDriver[slot] = pd_fbsd_current;
+ }
+ 
++void
++pd_fbsd_claim_interface(void *ifp, struct pd_fbsd_driver *driver)
++{
++	int slot = cookie_slot(ifp);
++
++	if (slot >= 0) {
++		sCookies[slot] = NULL;
++		sSlotDriver[slot] = driver;
++	}
++}
++
+ void
+ pd_fbsd_set_cookie(void *cookie_ifp, void *cookie)
+ {
+@@ -836,8 +847,12 @@ pd_fbsd_get_link(void *cookie, int *up, uint64_t *baudrate)
+ 	IFF_LOCKGIANT(ifp);
+ 	int status = ifp->if_ioctl(ifp, SIOCGIFMEDIA, (caddr_t)&mediareq);
+ 	IFF_UNLOCKGIANT(ifp);
+-	if (status != 0)
+-		return status;
++	if (status != 0) {
++		// drivers without media only report changes, if anything
++		*up = ifp->if_link_state != LINK_STATE_DOWN;
++		*baudrate = ifp->if_baudrate;
++		return 0;
++	}
+ 	*up = (mediareq.ifm_status & IFM_ACTIVE) != 0;
+ 	*baudrate = ifmedia_baudrate(mediareq.ifm_active);
+ 	return 0;
+--- a/pd/pd_fbsd_attach.h
++++ b/pd/pd_fbsd_attach.h
+@@ -22,6 +22,9 @@ void *pd_fbsd_attach_usb(void *usbdev);
+ // installs the usb shim in the layer, before the first pd_fbsd_attach_usb
+ void pd_fbsd_usb_install(void);
+ void pd_fbsd_detach(void *ifp);
++// for an interface that a driver makes on a bus of its own, outside of these. The driver detaches it.
++struct pd_fbsd_driver;
++void pd_fbsd_claim_interface(void *ifp, struct pd_fbsd_driver *driver);
+ 
+ // the same for drivers that create no ifnet, returns the attached device_t
+ void *pd_fbsd_attach_pci_device(void *pcidev);
+--- a/xnu/PDFBSDEthernet.cpp
++++ b/xnu/PDFBSDEthernet.cpp
+@@ -37,7 +37,9 @@ PDFBSD_CLASS::start(IOService *provider)
+ 	}
+ 	IOLog(PDFBSD_STR(PDFBSD_CLASS) ": %s started\n", PDFBSD_STR(PDFBSD_BASE));
+ 
+-#ifdef PDFBSD_USB
++#if defined(PDFBSD_INTERFACE)
++	// the provider's driver has the device
++#elif defined(PDFBSD_USB)
+ 	fUSBInterface = OSDynamicCast(IOUSBInterface, provider);
+ 	if (fUSBInterface == NULL)
+ 		return false;
+@@ -109,6 +111,7 @@ PDFBSD_CLASS::start(IOService *provider)
+ 	if (sTxLock == NULL)
+ 		sTxLock = IOLockAlloc();
+ 
++#ifndef PDFBSD_INTERFACE
+ 	IOLog(PDFBSD_STR(PDFBSD_CLASS) ": attaching the FreeBSD driver\n");
+ 
+ 	// attaching runs the whole FreeBSD probe and attach, one device at a time across every driver
+@@ -124,9 +127,11 @@ PDFBSD_CLASS::start(IOService *provider)
+ 	fIfp = pd_fbsd_attach_pci(fPCI);
+ #endif
+ 	pd_fbsd_driver_leave();
++#endif
+ 	if (fIfp == NULL) {
+ 		IOLog(PDFBSD_STR(PDFBSD_CLASS) ": the FreeBSD driver did not attach\n");
+-#ifdef PDFBSD_USB
++#if defined(PDFBSD_INTERFACE)
++#elif defined(PDFBSD_USB)
+ 		pdusb_close(fUSBDev);
+ 		fUSBDev = NULL;
+ 		fUSBInterface->close(this);
+@@ -200,7 +205,9 @@ PDFBSD_CLASS::stop(IOService *provider)
+ 	}
+ 	if (fIfp != NULL) {
+ 		pd_fbsd_set_cookie(fIfp, NULL);
++#ifndef PDFBSD_INTERFACE
+ 		pd_fbsd_detach(fIfp);
++#endif
+ 		fIfp = NULL;
+ 	}
+ 	if (fPCI != NULL) {
+--- a/xnu/PDFBSDEthernet.h
++++ b/xnu/PDFBSDEthernet.h
+@@ -29,6 +29,10 @@ class PDFBSD_CLASS : public PDFBSD_BASE
+ 
+ public:
+ 	bool start(IOService *provider) override;
++#ifdef PDFBSD_INTERFACE
++	// the interface, which a driver of the provider made
++	void setInterface(void *ifp) { fIfp = ifp; }
++#endif
+ 	void stop(IOService *provider) override;
+ 
+ 	IOReturn enable(IONetworkInterface *interface) override;

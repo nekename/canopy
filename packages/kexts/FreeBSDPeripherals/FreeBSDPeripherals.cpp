@@ -1,4 +1,5 @@
-// Presents FreeBSD's drivers to I/O Kit: gives them the machine's controllers and publishes the disks that they find.
+// Presents FreeBSD's drivers to I/O Kit: gives them the machine's controllers and publishes the disks and network
+// interfaces that they find.
 #include <IOKit/IOKitKeys.h>
 #include <IOKit/IOInterruptEventSource.h>
 #include <IOKit/IOLib.h>
@@ -10,6 +11,7 @@
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <sys/sysctl.h>
 
+#include "PDFBSDEthernet.h"
 #include "pd_fbsd_attach.h"
 #include "pd_fbsd_driver.h"
 #include "pd_fbsd_xnu.h"
@@ -342,6 +344,28 @@ void storage_disk_gone(void *handle)
 
 	disk->terminate();
 	disk->release();
+}
+
+void *network_found(void *interface, void *provider)
+{
+	FreeBSDUSBNetworkController *controller = OSTypeAlloc(FreeBSDUSBNetworkController);
+
+	if (!controller->init(nullptr) || !controller->attach((IOService *)provider))
+		panic("FreeBSDPeripherals: cannot publish a network interface");
+	controller->setInterface(interface);
+	if (!controller->start((IOService *)provider)) {
+		controller->detach((IOService *)provider);
+		OSSafeReleaseNULL(controller);
+	}
+	return controller;
+}
+
+void network_gone(void *handle)
+{
+	IOService *controller = (IOService *)handle;
+
+	controller->terminate(kIOServiceSynchronous);
+	controller->release();
 }
 
 void compat_time(long *seconds, long *nanoseconds)

@@ -18,7 +18,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | PDFreeBSDKPI | [FreeBSD's kernel interfaces](freebsd.md) for its drivers | [Haiku](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network), ported by PureDarwin |
 | FreeBSDNetwork | [Wired network cards](freebsd.md#network), including virtual ones | FreeBSD, unmodified |
 | FreeBSDWireless | [Wi-Fi cards](freebsd.md#wi-fi) from Intel and Realtek | Linux, ported by FreeBSD, with a small patch |
-| FreeBSDPeripherals | [Storage controllers](freebsd.md#storage): NVMe, SATA, SCSI, SAS, RAID, SD, USB and virtio, with their CD drives. Also [input devices](freebsd.md#input) and [sound cards](freebsd.md#sound) | [FreeBSD](https://github.com/freebsd/freebsd-src), with two small patches |
+| FreeBSDPeripherals | [Storage controllers](freebsd.md#storage): NVMe, SATA, SCSI, SAS, RAID, SD, USB and virtio, with their CD drives. Also [USB network adapters](freebsd.md#usb-network-adapters), [input devices](freebsd.md#input) and [sound cards](freebsd.md#sound) | [FreeBSD](https://github.com/freebsd/freebsd-src), with two small patches |
 | PDLinuxKPI, PDDRM and drivers | [Graphics](graphics.md) | Linux and FreeBSD, ported by PureDarwin |
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 | msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |

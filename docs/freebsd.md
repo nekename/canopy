@@ -6,7 +6,7 @@ PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility lay
 
 ## Peripherals
 
-`packages/kexts/FreeBSDPeripherals` has the drivers for storage, USB, [input devices](#input) and [sound cards](#sound). They are in one extension because they share FreeBSD's USB stack. It adds what they need beyond the layer:
+`packages/kexts/FreeBSDPeripherals` has the drivers for storage, USB, [USB network adapters](#usb-network-adapters), [input devices](#input) and [sound cards](#sound). They are in one extension because they share FreeBSD's USB stack. It adds what they need beyond the layer:
 
 - `compat/` fills in definitions that the layer lacks, and corrects its error numbers, which are Haiku's. FreeBSD's own headers are searched last.
 - `disk.c` stands in for GEOM. Every FreeBSD disk driver publishes its disks through `disk_create`, so this is the only connection that further drivers need. Each disk is opened on a thread of its own, as FreeBSD learns the size of many only then.
@@ -20,7 +20,7 @@ Drivers can call each other's methods, as virtio's do. FreeBSD generates the fun
 
 SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. So do USB disks.
 
-USB comes with FreeBSD's whole USB stack, but only with its drivers for disks, input devices and sound cards. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
+USB comes with FreeBSD's whole USB stack, but only with its drivers for disks, network adapters, input devices and sound cards. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
 
 ## Input
 
@@ -103,7 +103,26 @@ Tested in QEMU with four CPUs, by sending and receiving 128 MB each over four TC
 - Packets are limited to 1500 bytes, without jumbo frames.
 - Only one port of a card with two msk or sk ports is available.
 - Virtual functions cannot be created.
-- FreeBSD's drivers for server cards that need its Linux layer or firmware files, such as bnxt, ice and mlx5, are left out, and so are USB adapters.
+- FreeBSD's drivers for server cards that need its Linux layer or firmware files, such as bnxt, ice and mlx5, are left out.
+
+### USB network adapters
+
+These are in FreeBSDPeripherals, with the USB stack. They create their interfaces through FreeBSD's `usb_ethernet.c`, and `network.c` has PureDarwin's Ethernet class present each of them. Patch 0022 for the layer lets that class take an interface that exists already.
+
+| Drivers | Hardware | State |
+| --- | --- | --- |
+| urndis | Android phones that share their connection, and other devices with Microsoft's RNDIS | Works with QEMU's adapter |
+| cdce | Devices with the standard protocols CDC Ethernet and NCM | Works with QEMU's adapter, for CDC Ethernet |
+| ure | Realtek RTL8152 to RTL8156, as in most docks and adapters | Only built |
+| axge, axe | ASIX, 1 Gb/s and 100 Mb/s | Only built |
+| muge, smsc | Microchip and SMSC LAN7800 and LAN9500 | Only built |
+| ipheth | iPhones that share their connection | Only built |
+| aue, cdceem, cue, kue, mos, rue, udav | Older adapters, and CDC EEM | Only built |
+
+Tested in QEMU: transferring 60 MB and comparing the checksum, unplugging and plugging in an adapter 12 times during transfers, changing it from RNDIS to CDC Ethernet, and two adapters next to a PCI card.
+
+- iPhones only share their connection with computers that they trust, and Canopy lacks the program that asks them to.
+- Mobile broadband modems work only if they act as a network adapter. FreeBSD's drivers for others, umb, uhso and usie, are left out, as their interfaces are not Ethernet.
 
 ## Wi-Fi
 

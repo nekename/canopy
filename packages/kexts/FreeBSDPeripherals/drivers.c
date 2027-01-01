@@ -9,12 +9,27 @@
 	DRIVER(aacp, aac) \
 	DRIVER(aacraid, pci) \
 	DRIVER(aacraidp, aacraid) \
+	DRIVER(acphy, miibus) \
 	DRIVER(ahci, pci) \
 	DRIVER(ahcich, ahci) \
+	DRIVER(amphy, miibus) \
 	DRIVER(atkbd, atkbdc) \
+	DRIVER(atphy, miibus) \
+	DRIVER(aue, uhub) \
+	DRIVER(axe, uhub) \
+	DRIVER(axge, uhub) \
+	DRIVER(axphy, miibus) \
 	DRIVER(bcm5974, hidbus) \
+	DRIVER(bmtphy, miibus) \
+	DRIVER(brgphy, miibus) \
+	DRIVER(cdce, uhub) \
+	DRIVER(cdceem, uhub) \
+	DRIVER(ciphy, miibus) \
 	DRIVER(ciss, pci) \
+	DRIVER(cue, uhub) \
+	DRIVER(e1000phy, miibus) \
 	DRIVER(ehci, pci) \
+	DRIVER(gentbi, miibus) \
 	DRIVER(hconf, hidbus) \
 	DRIVER(hcons, hidbus) \
 	DRIVER(hgame, hidbus) \
@@ -25,21 +40,42 @@
 	DRIVER(hmt, hidbus) \
 	DRIVER(hpen, hidbus) \
 	DRIVER(hsctrl, hidbus) \
+	DRIVER(icsphy, miibus) \
+	DRIVER(ip1000phy, miibus) \
+	DRIVER(ipheth, uhub) \
+	DRIVER(jmphy, miibus) \
+	DRIVER(kue, uhub) \
+	DRIVER(lxtphy, miibus) \
 	DRIVER(mfi, pci) \
 	DRIVER(mfid, mfi) \
 	DRIVER(mfip, mfi) \
 	DRIVER(mfisyspd, mfi) \
+	DRIVER(miibus, aue) \
+	DRIVER(miibus, axe) \
+	DRIVER(miibus, axge) \
+	DRIVER(miibus, mos) \
+	DRIVER(miibus, muge) \
+	DRIVER(miibus, rue) \
+	DRIVER(miibus, smsc) \
+	DRIVER(miibus, udav) \
+	DRIVER(miibus, ure) \
 	DRIVER(mmc, sdhci_pci) \
 	DRIVER(mmcsd, mmc) \
+	DRIVER(mos, uhub) \
 	DRIVER(mpi3mr, pci) \
 	DRIVER(mpr, pci) \
 	DRIVER(mps, pci) \
 	DRIVER(mpt, pci) \
 	DRIVER(mrsas, pci) \
+	DRIVER(muge, uhub) \
 	DRIVER(mvs, pci) \
 	DRIVER(mvsch, mvs) \
+	DRIVER(nsgphy, miibus) \
+	DRIVER(nsphy, miibus) \
+	DRIVER(nsphyter, miibus) \
 	DRIVER(nvme, pci) \
 	DRIVER(ohci, pci) \
+	DRIVER(pnaphy, miibus) \
 	DRIVER(ps4dsacc, hidbus) \
 	DRIVER(ps4dshead, hidbus) \
 	DRIVER(ps4dshock, hidbus) \
@@ -47,10 +83,20 @@
 	DRIVER(ps5dsense, hidbus) \
 	DRIVER(psm, atkbdc) \
 	DRIVER(pvscsi, pci) \
+	DRIVER(qsphy, miibus) \
+	DRIVER(rdcphy, miibus) \
+	DRIVER(rgephy, miibus) \
+	DRIVER(rlphy, miibus) \
+	DRIVER(rlswitch, miibus) \
+	DRIVER(rue, uhub) \
+	DRIVER(ruephy, miibus) \
 	DRIVER(sdhci_pci, pci) \
 	DRIVER(siis, pci) \
 	DRIVER(siisch, siis) \
 	DRIVER(smartpqi, pci) \
+	DRIVER(smcphy, miibus) \
+	DRIVER(smsc, uhub) \
+	DRIVER(smscphy, miibus) \
 	DRIVER(snd_als4000, pci) \
 	DRIVER(snd_atiixp, pci) \
 	DRIVER(snd_cmi, pci) \
@@ -82,12 +128,18 @@
 	DRIVER(snd_via82c686, pci) \
 	DRIVER(snd_vibes, pci) \
 	DRIVER(sym, pci) \
+	DRIVER(tdkphy, miibus) \
+	DRIVER(truephy, miibus) \
 	DRIVER(u2f, hidbus) \
 	DRIVER(ua_pcm, uaudio) \
+	DRIVER(udav, uhub) \
 	DRIVER(uhci, pci) \
 	DRIVER(uhub, uhub) \
 	DRIVER(uhub, usbus) \
+	DRIVER(ukphy, miibus) \
 	DRIVER(umass, uhub) \
+	DRIVER(ure, uhub) \
+	DRIVER(urndis, uhub) \
 	DRIVER(usbhid, uhub) \
 	DRIVER(usbus, ehci) \
 	DRIVER(usbus, ohci) \
@@ -98,7 +150,8 @@
 	DRIVER(virtio_pci_modern, pci) \
 	DRIVER(virtio_scsi, virtio_pci) \
 	DRIVER(xb360gp, hidbus) \
-	DRIVER(xhci, pci)
+	DRIVER(xhci, pci) \
+	DRIVER(xmphy, miibus)
 
 #define DECLARE(name, bus) extern driver_t *DRIVER_MODULE_NAME(name, bus);
 DRIVERS(DECLARE)

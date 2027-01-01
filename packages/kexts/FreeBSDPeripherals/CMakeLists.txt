@@ -1,4 +1,4 @@
-# FreeBSD's drivers for storage, USB, input devices and sound cards, on the FreeBSD compatibility layer in PureDarwin.
+# FreeBSD's drivers for storage, USB and its network adapters, input devices and sound cards, on the FreeBSD compatibility layer in PureDarwin.
 include(/build/src/fbsdkpi/fbsdkpi.cmake)
 
 set(FREEBSD /build/src/freebsd/sys)
@@ -6,10 +6,29 @@ set(FREEBSD /build/src/freebsd/sys)
 # The layer has USB headers of its own, for network drivers on another USB stack. Search FreeBSD's first.
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include/dev)
 file(CREATE_LINK ${FREEBSD}/dev/usb ${CMAKE_CURRENT_BINARY_DIR}/include/dev/usb SYMBOLIC)
+# FreeBSD generates this from the kernel's configuration.
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/opt_platform.h CONTENT "")
+
+# Network adapters on USB, and the transceivers that they may have
+foreach(name aue axe axge cdce cdceem cue ipheth kue mos muge rue smsc udav ure urndis)
+    list(APPEND NETWORK ${FREEBSD}/dev/usb/net/if_${name}.c)
+endforeach()
+foreach(name acphy amphy atphy axphy bmtphy brgphy ciphy e1000phy gentbi icsphy ip1000phy jmphy lxtphy nsgphy nsphy
+    nsphyter pnaphy qsphy rdcphy rgephy rlphy rlswitch smcphy smscphy tdkphy truephy xmphy)
+    list(APPEND NETWORK ${FREEBSD}/dev/mii/${name}.c)
+endforeach()
+foreach(name miibus dev/mii/mii dev/mii/mii_physubr dev/mii/ukphy dev/mii/ukphy_subr)
+    list(APPEND NETWORK ${FBSDKPI_DIR}/haiku/freebsd_network/${name}.c)
+endforeach()
+list(APPEND NETWORK
+    ${CMAKE_CURRENT_SOURCE_DIR}/network.c
+    ${FREEBSD}/dev/usb/net/ruephy.c
+    ${FREEBSD}/dev/usb/net/usb_ethernet.c
+    ${FREEBSD}/dev/usb/usb_busdma.c)
 
 add_fbsdkpi_driver(FreeBSDPeripherals
     SHARED
-    CLASS FreeBSDPeripheralController
+    CLASS FreeBSDUSBNetworkController # the layer's class for network interfaces
     BUNDLE_IDENTIFIER org.canopy.driver.FreeBSDPeripherals
     INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
     INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/compat ${CMAKE_CURRENT_BINARY_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}
@@ -17,7 +36,9 @@ add_fbsdkpi_driver(FreeBSDPeripherals
     XNU_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDPeripherals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/nodes.cpp
+        ${FBSDKPI_DIR}/xnu/PDFBSDEthernet.cpp
     SOURCES
+        ${NETWORK}
         ${CMAKE_CURRENT_SOURCE_DIR}/console.c
         ${CMAKE_CURRENT_SOURCE_DIR}/disk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/drivers.c
@@ -226,7 +247,6 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/sound/usb/uaudio.c
         ${FREEBSD}/dev/sound/usb/uaudio_pcm.c
         ${FREEBSD}/dev/sym/sym_hipd.c
-        ${FREEBSD}/dev/usb/usb_busdma.c
         ${FREEBSD}/dev/usb/usb_core.c
         ${FREEBSD}/dev/usb/usb_debug.c
         ${FREEBSD}/dev/usb/usb_dev.c
@@ -291,8 +311,13 @@ target_compile_options(FreeBSDPeripherals_driver PRIVATE
 set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
 set_property(SOURCE ${FREEBSD}/dev/evdev/evdev.c APPEND PROPERTY
     COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/evdev-sysctl.h)
+set_property(SOURCE ${NETWORK} APPEND PROPERTY COMPILE_OPTIONS
+    -DNETWORK -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/network.h -iquote ${FREEBSD}/dev/mii)
+set_property(SOURCE ${FREEBSD}/dev/usb/net/usb_ethernet.c APPEND PROPERTY
+    COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/usb_ethernet.h)
 get_target_property(sources FreeBSDPeripherals_driver SOURCES)
 list(FILTER sources INCLUDE REGEX "/sound|/libnv/")
 set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/sound.h)
+target_compile_definitions(FreeBSDPeripherals.kext PRIVATE PDFBSD_INTERFACE)
 target_include_directories(FreeBSDPeripherals.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(FreeBSDPeripherals.kext PRIVATE IOStorageFamilyHeaders)
