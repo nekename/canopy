@@ -1,0 +1,18 @@
+Start without waiting for NVRAM
+
+The kernel waited 30 seconds for it at every start before setting the time, which does not need it. The boot loader does not
+provide any that lasts.
+---
+--- a/iokit/Kernel/IOStartIOKit.cpp
++++ b/iokit/Kernel/IOStartIOKit.cpp
+@@ -79,10 +79,6 @@
+ 
+ 	IOService::waitForService(
+ 		IOService::resourceMatching("IORTC"), &t );
+-#if defined(__i386__) || defined(__x86_64__)
+-	IOService::waitForService(
+-		IOService::resourceMatching("IONVRAM"), &t );
+-#endif
+ 
+ 	clock_initialize_calendar();
+ }
