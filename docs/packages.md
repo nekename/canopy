@@ -23,6 +23,16 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 `libsystem` and `locales` only pack what the scripts in `packages/libsystem` have built, as every other package needs the SDK first. In the same way, `kernel` and the `kext-` packages pack the results of `packages/kernel/build.sh` and `packages/kexts/build.sh`.
 
+## Rust crates
+
+COSMIC and the projects around it share hundreds of crates, some of which Cargo downloads from Git. `packages/recipes/cosmic/cosmic.sh`, which their recipes call, downloads the ones that a project's lock file names with `patches/crates.sh` and changes them before it builds:
+
+- Most crates with parts for macOS expect its frameworks there, such as AppKit and Metal, and Wayland and D-Bus on other systems. `patches/crates/unix` lists the ones that should treat Canopy like one of those, by changing the names of systems in their conditions.
+- Libraries that are loaded by name get the names that they have on Darwin.
+- `patches/crates/<crate>-<version>` has patches for one crate. They have to be renewed when a project moves to another version.
+
+A change to any of these rebuilds the projects that use it. COSMIC's wallpapers are in Git LFS, from which the recipe downloads them.
+
 ## Kernel
 
 XNU starts from a single file, the kernel collection, which contains the kernel and its extensions. Packages cannot contain it, as it depends on which extensions are installed, so it is linked on the machine:

@@ -1,0 +1,99 @@
+Support Darwin, which has no eventfd, /proc or SOCK_CLOEXEC
+---
+--- a/src/utils/fd.rs
++++ b/src/utils/fd.rs
+@@ -63,8 +63,14 @@
+ 
+ impl<A: AsFd> DevPath for A {
+     fn dev_path(&self) -> Option<PathBuf> {
+-        use std::fs;
++        #[cfg(target_vendor = "apple")]
++        {
++            use std::os::unix::ffi::OsStringExt;
+ 
+-        fs::read_link(format!("/proc/self/fd/{:?}", self.as_fd().as_raw_fd())).ok()
++            let path = rustix::fs::getpath(self.as_fd()).ok()?;
++            Some(std::ffi::OsString::from_vec(path.into_bytes()).into())
++        }
++        #[cfg(not(target_vendor = "apple"))]
++        std::fs::read_link(format!("/proc/self/fd/{:?}", self.as_fd().as_raw_fd())).ok()
+     }
+ }
+--- a/src/utils/sealed_file.rs
++++ b/src/utils/sealed_file.rs
+@@ -51,7 +51,24 @@
+     }
+ 
+     /// Create a `[SealedFile]` with the given binary data.
+-    #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android")))]
++    #[cfg(target_vendor = "apple")]
++    pub fn with_data(_name: &CStr, data: &[u8]) -> Result<Self, std::io::Error> {
++        // Shared memory can neither be written to nor mapped privately, so use a file.
++        let mut file = tempfile::NamedTempFile::new()?;
++        file.write_all(data)?;
++        Ok(Self {
++            file: File::open(file.path())?,
++            size: data.len(),
++        })
++    }
++
++    /// Create a `[SealedFile]` with the given binary data.
++    #[cfg(not(any(
++        target_vendor = "apple",
++        target_os = "linux",
++        target_os = "freebsd",
++        target_os = "android"
++    )))]
+     pub fn with_data(name: &CStr, data: &[u8]) -> Result<Self, std::io::Error> {
+         use rand::{Rng, distr::Alphanumeric};
+         use rustix::{
+--- a/src/wayland/drm_syncobj/mod.rs
++++ b/src/wayland/drm_syncobj/mod.rs
+@@ -69,6 +69,9 @@
+ /// Test if DRM device supports `syncobj_eventfd`.
+ // Similar to test used in Mutter
+ pub fn supports_syncobj_eventfd(device: &DrmDeviceFd) -> bool {
++    if cfg!(target_vendor = "apple") {
++        return false;
++    }
+     // Pass device as placeholder for eventfd as well, since `drm_ffi` requires
+     // a valid fd.
+     match drm_ffi::syncobj::eventfd(device.as_fd(), 0, 0, device.as_fd(), false) {
+--- a/src/wayland/drm_syncobj/sync_point.rs
++++ b/src/wayland/drm_syncobj/sync_point.rs
+@@ -124,6 +124,13 @@
+     }
+ 
+     /// Create an eventfd that will be signaled by the syncpoint
++    #[cfg(target_vendor = "apple")]
++    pub fn eventfd(&self) -> io::Result<Arc<OwnedFd>> {
++        Err(io::ErrorKind::Unsupported.into())
++    }
++
++    /// Create an eventfd that will be signaled by the syncpoint
++    #[cfg(not(target_vendor = "apple"))]
+     pub fn eventfd(&self) -> io::Result<Arc<OwnedFd>> {
+         let fd = rustix::event::eventfd(
+             0,
+--- a/src/xwayland/x11_sockets.rs
++++ b/src/xwayland/x11_sockets.rs
+@@ -171,12 +171,18 @@
+ /// Open an unix socket for listening and bind it to given path
+ fn open_socket(addr: SocketAddrUnix) -> rustix::io::Result<UnixStream> {
+     // create an unix stream socket
++    #[cfg(target_vendor = "apple")]
++    let flags = rustix::net::SocketFlags::empty();
++    #[cfg(not(target_vendor = "apple"))]
++    let flags = rustix::net::SocketFlags::CLOEXEC;
+     let fd = rustix::net::socket_with(
+         rustix::net::AddressFamily::UNIX,
+         rustix::net::SocketType::STREAM,
+-        rustix::net::SocketFlags::CLOEXEC,
++        flags,
+         None,
+     )?;
++    #[cfg(target_vendor = "apple")]
++    rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
+     // bind it to requested address
+     rustix::net::bind(&fd, &addr)?;
+     rustix::net::listen(&fd, 1)?;

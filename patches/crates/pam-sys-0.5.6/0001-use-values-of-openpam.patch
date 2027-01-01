@@ -1,0 +1,179 @@
+Use the values that OpenPAM gives to results and flags, some of which are the same, and only link with its library
+---
+--- a/build.rs
++++ b/build.rs
+@@ -1,7 +1,4 @@
+ fn main() {
+     //TODO: expand this
+     println!("cargo:rustc-link-lib=pam");
+-    if cfg!(target_os = "linux") {
+-        println!("cargo:rustc-link-lib=pam_misc");
+-    }
+ }
+--- a/src/types.rs
++++ b/src/types.rs
+@@ -120,49 +120,49 @@
+     BUF_ERR = 5,
+ 
+     /// Permission denied
+-    PERM_DENIED = 6,
++    PERM_DENIED = 7,
+ 
+     /// Authentication failure
+-    AUTH_ERR = 7,
++    AUTH_ERR = 9,
+ 
+     /// Can not access authentication data due to insufficient credentials
+-    CRED_INSUFFICIENT = 8,
++    CRED_INSUFFICIENT = 11,
+ 
+     /// Underlying authentication service can not retrieve authentication information
+-    AUTHINFO_UNAVAIL = 9,
++    AUTHINFO_UNAVAIL = 12,
+ 
+     /// User not known to the underlying authentication module
+-    USER_UNKNOWN = 10,
++    USER_UNKNOWN = 13,
+ 
+     /// An authentication service has maintained a retry count which has been reached.
+     /// No further retries should be attempted
+-    MAXTRIES = 11,
++    MAXTRIES = 8,
+ 
+     /// New authentication token required.
+     /// This is normally returned if the machine security policies require
+     /// that the password should be changed beccause the password is NULL or it has aged
+-    NEW_AUTHTOK_REQD = 12,
++    NEW_AUTHTOK_REQD = 10,
+ 
+     /// User account has expired
+-    ACCT_EXPIRED = 13,
++    ACCT_EXPIRED = 17,
+ 
+     /// Can not make/remove an entry for the specified session
+-    SESSION_ERR = 14,
++    SESSION_ERR = 19,
+ 
+     /// Underlying authentication service can not retrieve user credentials unavailable
+-    CRED_UNAVAIL = 15,
++    CRED_UNAVAIL = 14,
+ 
+     /// User credentials expired
+-    CRED_EXPIRED = 16,
++    CRED_EXPIRED = 15,
+ 
+     /// Failure setting user credentials
+-    CRED_ERR = 17,
++    CRED_ERR = 16,
+ 
+     /// No module specific data is present
+-    NO_MODULE_DATA = 18,
++    NO_MODULE_DATA = 24,
+ 
+     /// Conversation error
+-    CONV_ERR = 19,
++    CONV_ERR = 6,
+ 
+     /// Authentication token manipulation error
+     AUTHTOK_ERR = 20,
+@@ -177,14 +177,14 @@
+     AUTHTOK_DISABLE_AGING = 23,
+ 
+     /// Preliminary check by password service
+-    TRY_AGAIN = 24,
++    TRY_AGAIN = 27,
+ 
+     /// Ignore underlying account module regardless of whether
+     /// the control flag is required, optional, or sufficient
+     IGNORE = 25,
+ 
+     /// Critical error (?module fail now request)
+-    AUTHTOK_EXPIRED = 27,
++    AUTHTOK_EXPIRED = 18,
+ 
+     /// user's authentication token has expired
+     ABORT = 26,
+@@ -218,28 +218,28 @@
+             3 => PamReturnCode::SERVICE_ERR,
+             4 => PamReturnCode::SYSTEM_ERR,
+             5 => PamReturnCode::BUF_ERR,
+-            6 => PamReturnCode::PERM_DENIED,
+-            7 => PamReturnCode::AUTH_ERR,
+-            8 => PamReturnCode::CRED_INSUFFICIENT,
+-            9 => PamReturnCode::AUTHINFO_UNAVAIL,
+-            10 => PamReturnCode::USER_UNKNOWN,
+-            11 => PamReturnCode::MAXTRIES,
+-            12 => PamReturnCode::NEW_AUTHTOK_REQD,
+-            13 => PamReturnCode::ACCT_EXPIRED,
+-            14 => PamReturnCode::SESSION_ERR,
+-            15 => PamReturnCode::CRED_UNAVAIL,
+-            16 => PamReturnCode::CRED_EXPIRED,
+-            17 => PamReturnCode::CRED_ERR,
+-            18 => PamReturnCode::NO_MODULE_DATA,
+-            19 => PamReturnCode::CONV_ERR,
++            7 => PamReturnCode::PERM_DENIED,
++            9 => PamReturnCode::AUTH_ERR,
++            11 => PamReturnCode::CRED_INSUFFICIENT,
++            12 => PamReturnCode::AUTHINFO_UNAVAIL,
++            13 => PamReturnCode::USER_UNKNOWN,
++            8 => PamReturnCode::MAXTRIES,
++            10 => PamReturnCode::NEW_AUTHTOK_REQD,
++            17 => PamReturnCode::ACCT_EXPIRED,
++            19 => PamReturnCode::SESSION_ERR,
++            14 => PamReturnCode::CRED_UNAVAIL,
++            15 => PamReturnCode::CRED_EXPIRED,
++            16 => PamReturnCode::CRED_ERR,
++            24 => PamReturnCode::NO_MODULE_DATA,
++            6 => PamReturnCode::CONV_ERR,
+             20 => PamReturnCode::AUTHTOK_ERR,
+             21 => PamReturnCode::AUTHTOK_RECOVERY_ERR,
+             22 => PamReturnCode::AUTHTOK_LOCK_BUSY,
+             23 => PamReturnCode::AUTHTOK_DISABLE_AGING,
+-            24 => PamReturnCode::TRY_AGAIN,
++            27 => PamReturnCode::TRY_AGAIN,
+             25 => PamReturnCode::IGNORE,
+             26 => PamReturnCode::ABORT,
+-            27 => PamReturnCode::AUTHTOK_EXPIRED,
++            18 => PamReturnCode::AUTHTOK_EXPIRED,
+             28 => PamReturnCode::MODULE_UNKNOWN,
+             29 => PamReturnCode::BAD_ITEM,
+             30 => PamReturnCode::CONV_AGAIN,
+@@ -253,33 +253,23 @@
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub enum PamFlag {
+     /// Authentication service should not generate any messages
+-    SILENT = 0x8000,
+-
+-    /// The authentication service should return AUTH_ERROR
+-    /// if the user has a null authentication token
+-    /// (used by pam_authenticate{,_secondary}())
+-    DISALLOW_NULL_AUTHTOK = 0x0001,
++    SILENT = -0x8000_0000,
+ 
+     /// Set user credentials for an authentication service
+     /// (used for pam_setcred())
+-    ESTABLISH_CRED = 0x0002,
++    ESTABLISH_CRED = 0x0001,
+ 
+     /// Delete user credentials associated with an authentication service
+     /// (used for pam_setcred())
+-    DELETE_CRED = 0x0004,
++    DELETE_CRED = 0x0002,
+ 
+     /// Reinitialize user credentials
+     /// (used for pam_setcred())
+-    REINITIALIZE_CRED = 0x0008,
++    REINITIALIZE_CRED = 0x0004,
+ 
+     /// Extend lifetime of user credentials
+     /// (used for pam_setcred())
+-    REFRESH_CRED = 0x0010,
+-
+-    /// The password service should only update those passwords that have aged.
+-    /// If this flag is not passed, the password service should update all passwords.
+-    /// (used by pam_chauthtok)
+-    CHANGE_EXPIRED_AUTHTOK = 0x0020,
++    REFRESH_CRED = 0x0008,
+ 
+     NONE = 0x0000,
+ }

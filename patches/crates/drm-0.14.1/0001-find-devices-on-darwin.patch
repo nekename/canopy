@@ -1,0 +1,105 @@
+Find graphics cards through the sysctls of PureDarwin's driver for /dev/dri
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -113,5 +113,5 @@
+ [features]
+ use_bindgen = ["drm-ffi/use_bindgen"]
+ 
+-[target.'cfg(target_os = "freebsd")'.dependencies.libc]
++[target.'cfg(any(target_os = "freebsd", target_vendor = "apple"))'.dependencies.libc]
+ version = "0.2"
+--- a/src/node/mod.rs
++++ b/src/node/mod.rs
+@@ -95,7 +95,7 @@
+ 
+     /// Returns whether the DRM device has render nodes.
+     pub fn has_render(&self) -> bool {
+-        #[cfg(target_os = "linux")]
++        #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+         {
+             node_path(self, NodeType::Render).is_ok()
+         }
+@@ -107,7 +107,7 @@
+             false
+         }
+ 
+-        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
++        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_vendor = "apple")))]
+         {
+             false
+         }
+@@ -231,6 +231,23 @@
+     Some(String::from_utf8(dev_name).expect("Returned device name is not valid utf8"))
+ }
+ 
++#[cfg(target_vendor = "apple")]
++fn sysctl(name: &'static [u8]) -> Option<Vec<u8>> {
++    let mut value = vec![0u8; 16384];
++    let mut len = value.len();
++    let result = unsafe {
++        libc::sysctlbyname(
++            name.as_ptr().cast(),
++            value.as_mut_ptr().cast(),
++            &mut len,
++            std::ptr::null_mut(),
++            0,
++        )
++    };
++    value.truncate(len);
++    (result == 0).then_some(value)
++}
++
+ /// Returns if the given device by major:minor pair is a DRM device.
+ #[cfg(target_os = "linux")]
+ pub fn is_device_drm(dev: dev_t) -> bool {
+@@ -252,7 +269,14 @@
+ }
+ 
+ /// Returns if the given device by major:minor pair is a DRM device.
+-#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
++#[cfg(target_vendor = "apple")]
++pub fn is_device_drm(dev: dev_t) -> bool {
++    let number = sysctl(b"kern.pd_dri.major\0").and_then(|value| value.try_into().ok());
++    number.map(u32::from_ne_bytes) == Some(major(dev))
++}
++
++/// Returns if the given device by major:minor pair is a DRM device.
++#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_vendor = "apple")))]
+ pub fn is_device_drm(dev: dev_t) -> bool {
+     major(dev) == DRM_MAJOR
+ }
+@@ -351,7 +375,32 @@
+ }
+ 
+ /// Returns the path of a specific type of node from the DRM device described by major and minor device numbers.
+-#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
++#[cfg(target_vendor = "apple")]
++pub fn dev_path(dev: dev_t, ty: NodeType) -> io::Result<PathBuf> {
++    if is_device_drm(dev) {
++        // Each line has a minor number, followed by the address of the card that it belongs to.
++        let devices = sysctl(b"kern.pd_dri.devices\0").unwrap_or_default();
++        let devices = String::from_utf8_lossy(&devices);
++        let nodes = || {
++            devices.lines().filter_map(|line| {
++                let mut fields = line.split_whitespace();
++                Some((fields.next()?.parse::<u32>().ok()?, fields.next()?))
++            })
++        };
++        let card = nodes().find(|(id, _)| *id == minor(dev));
++        let node = card.and_then(|(_, card)| {
++            nodes().find(|(id, other)| *other == card && id >> 6 == ty.minor_base() >> 6)
++        });
++        if let Some((id, _)) = node {
++            return Ok(format!("/dev/dri/{}{}", ty.minor_name_prefix(), id).into());
++        }
++    }
++
++    Err(io::ErrorKind::NotFound.into())
++}
++
++/// Returns the path of a specific type of node from the DRM device described by major and minor device numbers.
++#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_vendor = "apple")))]
+ pub fn dev_path(dev: dev_t, ty: NodeType) -> io::Result<PathBuf> {
+     use std::io::ErrorKind;
+ 

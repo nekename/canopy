@@ -1,0 +1,13 @@
+Look for the system's bus where D-Bus puts it, because Canopy has no launchd
+---
+--- a/src/address/mod.rs
++++ b/src/address/mod.rs
+@@ -112,7 +112,7 @@
+                 return Self::from_str("autolaunch:");
+ 
+                 #[cfg(target_os = "macos")]
+-                return Self::from_str("launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET");
++                return Self::from_str("unix:path=/var/run/dbus/system_bus_socket");
+ 
+                 #[cfg(target_os = "wasi")]
+                 return Err(no_default_address("DBUS_SYSTEM_BUS_ADDRESS"));

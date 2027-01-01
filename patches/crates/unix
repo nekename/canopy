@@ -1,0 +1,42 @@
+# Crates that use AppKit, Metal or other parts of macOS when they are built for it, and Wayland, D-Bus and the like on
+# every other Unix. For Canopy, patches/crates.sh turns off the former by renaming macOS in their conditions. Those with
+# conditions for particular systems have the name of one, whose place Canopy takes.
+accesskit_winit openbsd
+alacritty_terminal linux
+build_helpers
+cosmic-files
+cosmic-launch
+cosmic-text
+ddc-hi
+dirs
+dirs-sys
+dnd
+fontdb
+iced
+iced_core
+iced_runtime
+iced_wgpu
+iced_widget
+iced_winit
+libcosmic linux
+locale_config
+mime
+notify openbsd
+notify-rust
+open openbsd
+rfd openbsd
+rustls-native-certs
+rustls-platform-verifier
+smithay-client-toolkit linux
+smithay-egui
+softbuffer
+sys-locale
+trash
+wallpaper
+wayland-cursor linux
+wgpu linux
+wgpu-core linux
+wgpu-core-deps-windows-linux-android linux
+wgpu-hal linux
+window_clipboard
+winit

@@ -1,0 +1,46 @@
+Leave out errors that OpenPAM does not have, and match its types
+---
+--- a/src/error.rs
++++ b/src/error.rs
+@@ -301,8 +301,7 @@
+ 	fn from(error: ErrorWith<T>) -> Self {
+ 		io::Error::new(
+ 			match error.code {
+-				ErrorCode::INCOMPLETE => io::ErrorKind::Interrupted,
+-				ErrorCode::BAD_ITEM | ErrorCode::USER_UNKNOWN => io::ErrorKind::NotFound,
++				ErrorCode::USER_UNKNOWN => io::ErrorKind::NotFound,
+ 				ErrorCode::CRED_INSUFFICIENT | ErrorCode::PERM_DENIED => {
+ 					io::ErrorKind::PermissionDenied
+ 				}
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -95,7 +95,7 @@
+ /// # Safety
+ /// This is sound as long as the message type implies a non-binary message
+ /// and the PAM modules play by the rules.
+-unsafe fn msg_content_as_cstr(msg: &*const c_char) -> &CStr {
++unsafe fn msg_content_as_cstr(msg: &*mut c_char) -> &CStr {
+ 	if msg.is_null() {
+ 		CStr::from_bytes_with_nul_unchecked(b"\0")
+ 	} else {
+@@ -194,7 +194,7 @@
+ 			// All other cases
+ 			_ => {
+ 				// Delegate to the correct handler method based on `msg_style`
+-				let result = match message.msg_style as c_int {
++				let result = match message.msg_style as libc::c_uint {
+ 					pam_sys::PAM_PROMPT_ECHO_ON => {
+ 						let text = msg_content_as_cstr(&message.msg);
+ 						handler.prompt_echo_on(text).map(map_conv_string)
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -215,9 +215,6 @@
+ 	ABORT = PAM_ABORT as c_int,
+ 	AUTHTOK_EXPIRED = PAM_AUTHTOK_EXPIRED as c_int,
+ 	MODULE_UNKNOWN = PAM_MODULE_UNKNOWN as c_int,
+-	BAD_ITEM = PAM_BAD_ITEM as c_int,
+-	CONV_AGAIN = PAM_CONV_AGAIN as c_int,
+-	INCOMPLETE = PAM_INCOMPLETE as c_int,
+ }
+ 
+ /// Type alias for the result of most PAM methods.

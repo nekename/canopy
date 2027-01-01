@@ -1,0 +1,19 @@
+Ask for files through portals on Darwin, not with AppKit
+---
+--- a/build.rs
++++ b/build.rs
+@@ -9,13 +9,12 @@
+     // Keep in sync with Cargo.toml
+     if matches!(
+         target_os.as_str(),
+-        "linux" | "freebsd" | "dragonfly" | "netbsd" | "openbsd" | "solaris" | "illumos"
++        "macos" | "linux" | "freebsd" | "dragonfly" | "netbsd" | "openbsd" | "solaris" | "illumos"
+     ) {
+         println!("cargo:rustc-cfg=rfd_unixlike");
+     }
+ 
+     match target_os.as_str() {
+-        "macos" => println!("cargo:rustc-link-lib=framework=AppKit"),
+         "windows" => {}
+         _ if is_wasm => {}
+         _ => {

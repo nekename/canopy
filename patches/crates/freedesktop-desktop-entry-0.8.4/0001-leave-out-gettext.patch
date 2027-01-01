@@ -1,0 +1,13 @@
+Leave out gettext, which only serves an extension of Ubuntu
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -32,7 +32,7 @@
+ repository = "https://github.com/pop-os/freedesktop-desktop-entry"
+ 
+ [features]
+-default = ["gettext"]
++default = []
+ gettext = ["dep:gettext-rs"]
+ 
+ [lib]

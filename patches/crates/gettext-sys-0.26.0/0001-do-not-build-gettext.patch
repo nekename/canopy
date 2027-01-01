@@ -1,0 +1,15 @@
+Do not build gettext, because gettext-rs does without it
+---
+--- a/build.rs
++++ b/build.rs
+@@ -85,6 +85,10 @@
+ fn main() {
+     let target = env::var("TARGET").unwrap();
+ 
++    if target.contains("apple-darwin") {
++        return;
++    }
++
+     if try_gettext_system() {
+         return;
+     }

@@ -1,0 +1,212 @@
+Emulate pipe2 and memfd_create on Darwin, and use its MSG_NOSIGNAL. Its shared memory cannot take the place of memfd_create, because it cannot be written to, resized or mapped privately
+---
+--- a/src/backend/libc/fs/syscalls.rs
++++ b/src/backend/libc/fs/syscalls.rs
+@@ -31,11 +31,11 @@
+     target_os = "wasi"
+ )))]
+ use crate::fs::FlockOperation;
+-#[cfg(any(linux_kernel, target_os = "freebsd"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd"))]
+ use crate::fs::MemfdFlags;
+ #[cfg(any(linux_kernel, apple, target_os = "redox"))]
+ use crate::fs::RenameFlags;
+-#[cfg(any(linux_kernel, target_os = "freebsd", target_os = "fuchsia"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd", target_os = "fuchsia"))]
+ use crate::fs::SealFlags;
+ #[cfg(not(any(
+     solarish,
+@@ -1854,6 +1854,24 @@
+     unsafe { ret(c::ftruncate(borrowed_fd(fd), length)) }
+ }
+ 
++#[cfg(apple)]
++pub(crate) fn fcntl_add_seals(_fd: BorrowedFd<'_>, _seals: SealFlags) -> io::Result<()> {
++    Err(io::Errno::NOTSUP)
++}
++
++#[cfg(apple)]
++pub(crate) fn memfd_create(_name: &CStr, flags: MemfdFlags) -> io::Result<OwnedFd> {
++    let mut path = *b"/tmp/memfd-XXXXXX\0";
++    unsafe {
++        let fd = ret_owned_fd(c::mkstemp(path.as_mut_ptr().cast()))?;
++        ret(c::unlink(path.as_ptr().cast()))?;
++        if flags.contains(MemfdFlags::CLOEXEC) {
++            ret(c::fcntl(borrowed_fd(crate::fd::AsFd::as_fd(&fd)), c::F_SETFD, c::FD_CLOEXEC))?;
++        }
++        Ok(fd)
++    }
++}
++
+ #[cfg(any(linux_kernel, target_os = "freebsd"))]
+ pub(crate) fn memfd_create(name: &CStr, flags: MemfdFlags) -> io::Result<OwnedFd> {
+     #[cfg(target_os = "freebsd")]
+--- a/src/backend/libc/fs/types.rs
++++ b/src/backend/libc/fs/types.rs
+@@ -689,6 +689,40 @@
+     DontNeed = c::POSIX_FADV_DONTNEED as c::c_uint,
+ }
+ 
++#[cfg(apple)]
++bitflags! {
++    /// Flags for use with [`memfd_create`], which is emulated.
++    ///
++    /// [`memfd_create`]: crate::fs::memfd_create
++    #[repr(transparent)]
++    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
++    pub struct MemfdFlags: ffi::c_uint {
++        /// Close the descriptor in programs that this one executes
++        const CLOEXEC = 1;
++        /// Has no effect
++        const ALLOW_SEALING = 2;
++    }
++}
++
++#[cfg(apple)]
++bitflags! {
++    /// Flags for use with [`fcntl_add_seals`], which is not supported.
++    ///
++    /// [`fcntl_add_seals`]: crate::fs::fcntl_add_seals
++    #[repr(transparent)]
++    #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
++    pub struct SealFlags: u32 {
++        /// `F_SEAL_SEAL`
++        const SEAL = 1;
++        /// `F_SEAL_SHRINK`
++        const SHRINK = 2;
++        /// `F_SEAL_GROW`
++        const GROW = 4;
++        /// `F_SEAL_WRITE`
++        const WRITE = 8;
++    }
++}
++
+ #[cfg(any(linux_kernel, target_os = "freebsd"))]
+ bitflags! {
+     /// `MFD_*` constants for use with [`memfd_create`].
+--- a/src/backend/libc/net/send_recv.rs
++++ b/src/backend/libc/net/send_recv.rs
+@@ -48,7 +48,7 @@
+             target_os = "vita",
+         )))]
+         const MORE = bitcast!(c::MSG_MORE);
+-        #[cfg(not(any(apple, windows, target_os = "redox", target_os = "vita")))]
++        #[cfg(not(any(windows, target_os = "redox", target_os = "vita")))]
+         /// `MSG_NOSIGNAL`
+         const NOSIGNAL = bitcast!(c::MSG_NOSIGNAL);
+         /// `MSG_OOB`
+--- a/src/backend/libc/pipe/syscalls.rs
++++ b/src/backend/libc/pipe/syscalls.rs
+@@ -3,7 +3,6 @@
+ use crate::fd::OwnedFd;
+ use crate::io;
+ #[cfg(not(any(
+-    apple,
+     target_os = "aix",
+     target_os = "espidf",
+     target_os = "haiku",
+@@ -54,6 +53,23 @@
+     }
+ }
+ 
++#[cfg(apple)]
++pub(crate) fn pipe_with(flags: PipeFlags) -> io::Result<(OwnedFd, OwnedFd)> {
++    let (p0, p1) = pipe()?;
++    for fd in [&p0, &p1] {
++        let fd = crate::fd::AsRawFd::as_raw_fd(fd);
++        unsafe {
++            if flags.contains(PipeFlags::CLOEXEC) {
++                ret(c::fcntl(fd, c::F_SETFD, c::FD_CLOEXEC))?;
++            }
++            if flags.contains(PipeFlags::NONBLOCK) {
++                ret(c::fcntl(fd, c::F_SETFL, c::O_NONBLOCK))?;
++            }
++        }
++    }
++    Ok((p0, p1))
++}
++
+ #[cfg(linux_kernel)]
+ #[inline]
+ pub(crate) fn splice(
+--- a/src/backend/libc/pipe/types.rs
++++ b/src/backend/libc/pipe/types.rs
+@@ -2,10 +2,10 @@
+ use crate::ffi;
+ #[cfg(linux_kernel)]
+ use core::marker::PhantomData;
+-#[cfg(not(any(apple, target_os = "wasi")))]
++#[cfg(not(target_os = "wasi"))]
+ use {crate::backend::c, bitflags::bitflags};
+ 
+-#[cfg(not(any(apple, target_os = "wasi")))]
++#[cfg(not(target_os = "wasi"))]
+ bitflags! {
+     /// `O_*` constants for use with [`pipe_with`].
+     ///
+@@ -17,6 +17,7 @@
+         const CLOEXEC = bitcast!(c::O_CLOEXEC);
+         /// `O_DIRECT`
+         #[cfg(not(any(
++            apple,
+             solarish,
+             target_os = "espidf",
+             target_os = "haiku",
+--- a/src/fs/fcntl.rs
++++ b/src/fs/fcntl.rs
+@@ -58,7 +58,7 @@
+     backend::fs::syscalls::fcntl_get_seals(fd.as_fd())
+ }
+ 
+-#[cfg(any(linux_kernel, target_os = "freebsd", target_os = "fuchsia"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd", target_os = "fuchsia"))]
+ use backend::fs::types::SealFlags;
+ 
+ /// `fcntl(fd, F_ADD_SEALS)`—Add seals to `fd`'s inode.
+@@ -67,7 +67,7 @@
+ ///  - [Linux]
+ ///
+ /// [Linux]: https://man7.org/linux/man-pages/man2/fcntl.2.html
+-#[cfg(any(linux_kernel, target_os = "freebsd", target_os = "fuchsia"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd", target_os = "fuchsia"))]
+ #[inline]
+ #[doc(alias = "F_ADD_SEALS")]
+ pub fn fcntl_add_seals<Fd: AsFd>(fd: Fd, seals: SealFlags) -> io::Result<()> {
+--- a/src/fs/mod.rs
++++ b/src/fs/mod.rs
+@@ -44,7 +44,7 @@
+     target_os = "wasi"
+ )))]
+ mod makedev;
+-#[cfg(any(linux_kernel, target_os = "freebsd"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd"))]
+ mod memfd_create;
+ #[cfg(linux_raw_dep)]
+ mod openat2;
+@@ -110,7 +110,7 @@
+     target_os = "wasi"
+ )))]
+ pub use makedev::*;
+-#[cfg(any(linux_kernel, target_os = "freebsd"))]
++#[cfg(any(linux_kernel, apple, target_os = "freebsd"))]
+ pub use memfd_create::memfd_create;
+ #[cfg(linux_raw_dep)]
+ pub use openat2::openat2;
+--- a/src/pipe.rs
++++ b/src/pipe.rs
+@@ -18,7 +18,6 @@
+ #[cfg(linux_kernel)]
+ use backend::fd::AsFd;
+ 
+-#[cfg(not(apple))]
+ pub use backend::pipe::types::PipeFlags;
+ 
+ #[cfg(linux_kernel)]
+@@ -99,7 +98,6 @@
+ /// [DragonFly BSD]: https://man.dragonflybsd.org/?command=pipe2&section=2
+ /// [illumos]: https://illumos.org/man/2/pipe2
+ #[cfg(not(any(
+-    apple,
+     target_os = "aix",
+     target_os = "espidf",
+     target_os = "haiku",

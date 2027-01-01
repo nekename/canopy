@@ -1,0 +1,13 @@
+Find out on Darwin whether this is the main thread
+---
+--- a/src/platform_impl/linux/mod.rs
++++ b/src/platform_impl/linux/mod.rs
+@@ -184,7 +184,7 @@
+     rustix::thread::gettid() == rustix::process::getpid()
+ }
+ 
+-#[cfg(any(target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
++#[cfg(any(target_vendor = "apple", target_os = "dragonfly", target_os = "freebsd", target_os = "openbsd"))]
+ fn is_main_thread() -> bool {
+     use libc::pthread_main_np;
+ 

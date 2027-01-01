@@ -1,0 +1,38 @@
+Do not look for disks, for which Canopy's CoreFoundation does not have the functions
+---
+--- a/src/unix/apple/disk.rs
++++ b/src/unix/apple/disk.rs
+@@ -105,7 +105,7 @@
+         self.refresh_kind(refresh_kind);
+         self.refresh_io(refresh_kind);
+ 
+-        if refresh_kind.storage() {
++        if false && refresh_kind.storage() {
+             unsafe {
+                 if let Some(requested_properties) = build_requested_properties(&[
+                     kCFURLVolumeTotalCapacityKey,
+@@ -208,13 +208,7 @@
+         remove_not_listed_disks: bool,
+         refresh_kind: DiskRefreshKind,
+     ) {
+-        unsafe {
+-            // SAFETY: We don't keep any Objective-C objects around because we
+-            // don't make any direct Objective-C calls in this code.
+-            with_autorelease(|| {
+-                get_list(&mut self.disks, refresh_kind);
+-            })
+-        }
++        let _ = refresh_kind;
+ 
+         if remove_not_listed_disks {
+             self.disks.retain_mut(|disk| {
+--- a/src/unix/apple/ffi.rs
++++ b/src/unix/apple/ffi.rs
+@@ -1,7 +1,6 @@
+ // Take a look at the license at the top of the repository in the LICENSE file.
+ 
+ #[cfg(feature = "disk")]
+-#[link(name = "objc", kind = "dylib")]
+ unsafe extern "C" {
+     pub fn objc_autoreleasePoolPop(pool: *mut libc::c_void);
+     pub fn objc_autoreleasePoolPush() -> *mut libc::c_void;

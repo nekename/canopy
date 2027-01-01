@@ -1,0 +1,26 @@
+Convert device numbers, which have a different type on Darwin
+---
+--- a/src/window/wayland.rs
++++ b/src/window/wayland.rs
+@@ -105,7 +105,7 @@
+             };
+ 
+             let dev = feedback.main_device();
+-            super::ids_from_dev(dev)
++            super::ids_from_dev(dev as _)
+         }
+         _ => None,
+     }
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -17,8 +17,8 @@
+ fn ids_from_dev(dev: u64) -> Option<(u16, u16)> {
+     let path = PathBuf::from(format!(
+         "/sys/dev/char/{}:{}/device",
+-        major(dev),
+-        minor(dev)
++        major(dev as _),
++        minor(dev as _)
+     ));
+     let vendor = {
+         let path = path.join("vendor");

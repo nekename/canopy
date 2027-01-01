@@ -1,0 +1,27 @@
+Return messages untranslated, because Canopy has no libintl
+---
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -167,20 +167,12 @@
+ /// * `domainname` or `msgid` contain an internal 0 byte, as such values can't be passed to the
+ ///     underlying C API;
+ /// * the result is not in UTF-8 (see [this note](./index.html#utf-8-is-required)).
+-pub fn dgettext<T, U>(domainname: T, msgid: U) -> String
++pub fn dgettext<T, U>(_domainname: T, msgid: U) -> String
+ where
+     T: Into<String>,
+     U: Into<String>,
+ {
+-    let domainname =
+-        CString::new(domainname.into()).expect("`domainname` contains an internal 0 byte");
+-    let msgid = CString::new(msgid.into()).expect("`msgid` contains an internal 0 byte");
+-    unsafe {
+-        CStr::from_ptr(ffi::dgettext(domainname.as_ptr(), msgid.as_ptr()))
+-            .to_str()
+-            .expect("dgettext() returned invalid UTF-8")
+-            .to_owned()
+-    }
++    msgid.into()
+ }
+ 
+ /// Translate msgid to localized message from the specified domain using custom locale category.
