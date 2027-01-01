@@ -1,0 +1,17 @@
+[package]
+description = "Shows processes and what they use"
+version = "3.5.3"
+
+[source]
+path = "/build/src/htop"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "iokit", "iokit.dev", "ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+autoreconf -fi
+export CPPFLAGS+=" -I${COOKBOOK_SYSROOT}/include/ncursesw"
+COOKBOOK_CONFIGURE=./configure cookbook_configure
+"""

@@ -1,0 +1,46 @@
+[package]
+description = "man and apropos, which show the manual"
+version = "15.2"
+dependencies = ["less"]
+
+[source]
+path = "/build/src/freebsd/contrib/mandoc"
+
+[build]
+template = "custom"
+dependencies = ["zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+cat > configure.local <<X
+CC="${CC}"
+AR="${AR}"
+CFLAGS="-w -Os ${CPPFLAGS}"
+LDFLAGS="${LDFLAGS}"
+LDADD="-lz"
+PREFIX=/usr
+BINDIR=/usr/bin
+SBINDIR=/usr/sbin
+MANDIR=/usr/share/man
+MANPATH_BASE=/usr/share/man
+MANPATH_DEFAULT=/usr/share/man
+OSENUM=MANDOC_OS_OTHER
+OSNAME=Canopy
+UTF8_LOCALE=en_US.UTF-8
+X
+# It would find these out by running programs. Darwin has everything but these few.
+for name in ATTRIBUTE CMSG DIRENT_NAMLEN EFTYPE ERR FTS FTS_COMPARE_CONST GETLINE GETSUBOPT ISBLANK LESS_T MKDTEMP MKSTEMPS \\
+    NANOSLEEP NTOHL O_DIRECTORY PATH_MAX PROGNAME RECVMSG REWB_BSD REWB_SYSV STRCASESTR STRINGLIST STRLCAT STRLCPY STRNDUP \\
+    STRPTIME STRSEP STRTONUM VASPRINTF WCHAR; do echo HAVE_$name=1; done >> configure.local
+for name in ENDIAN OHASH PLEDGE REALLOCARRAY RECALLOCARRAY SANDBOX_INIT SYS_ENDIAN; do echo HAVE_$name=0; done >> configure.local
+mv config.h config.freebsd.h
+./configure
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+# Lists the pages of the installed packages for apropos.
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/{manual-pages/dependencies.d,default/contents.d}
+touch "$services/default/contents.d/manual-pages"
+echo oneshot > "$services/manual-pages/type"
+echo 'makewhatis -Q /usr/share/man' > "$services/manual-pages/up"
+"""

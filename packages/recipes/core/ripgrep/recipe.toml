@@ -1,0 +1,10 @@
+[package]
+description = "Searches directories for text, quickly"
+version = "16.0.0"
+
+[source]
+path = "/build/src/ripgrep"
+
+[build]
+template = "cargo"
+dependencies = ["corefoundation", "libiconv"]

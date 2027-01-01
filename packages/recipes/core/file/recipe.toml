@@ -1,0 +1,24 @@
+[package]
+description = "Says what kind of data files contain"
+version = "5.48"
+
+[source]
+path = "/build/src/file"
+
+# Its database is compiled by a copy for the build machine.
+[build]
+template = "custom"
+dependencies = ["zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+autoreconf -fi
+mkdir host
+(cd host && env -i PATH="$PATH" sh -c '../configure --disable-shared --disable-libseccomp && make -j8')
+COOKBOOK_CONFIGURE=./configure COOKBOOK_MAKE_FLAGS+=(FILE_COMPILE="$PWD/host/src/file")
+cookbook_configure --disable-libseccomp
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/share/man/man3/**"]

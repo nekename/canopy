@@ -1,0 +1,70 @@
+Do without batteries, as IOKit has no power sources on Canopy
+---
+--- a/darwin/Platform.c
++++ b/darwin/Platform.c
+@@ -30,8 +30,6 @@
+ 
+ #include <IOKit/IOKitLib.h>
+ #include <IOKit/IOTypes.h>
+-#include <IOKit/ps/IOPowerSources.h>
+-#include <IOKit/ps/IOPSKeys.h>
+ #include <IOKit/storage/IOBlockStorageDriver.h>
+ 
+ #include "CPUMeter.h"
+@@ -680,56 +678,6 @@
+ void Platform_getBattery(double* percent, ACPresence* isOnAC) {
+    *percent = NAN;
+    *isOnAC = AC_ERROR;
+-
+-   CFArrayRef list = NULL;
+-
+-   CFTypeRef power_sources = IOPSCopyPowerSourcesInfo();
+-   if (!power_sources)
+-      goto cleanup;
+-
+-   list = IOPSCopyPowerSourcesList(power_sources);
+-   if (!list)
+-      goto cleanup;
+-
+-   double cap_current = 0.0;
+-   double cap_max = 0.0;
+-
+-   /* Get the battery */
+-   size_t len = CFArrayGetCount(list);
+-   for (size_t i = 0; i < len; ++i) {
+-      CFDictionaryRef power_source = IOPSGetPowerSourceDescription(power_sources, CFArrayGetValueAtIndex(list, i)); /* GET rule */
+-
+-      if (!power_source)
+-         continue;
+-
+-      CFStringRef power_type = CFDictionaryGetValue(power_source, CFSTR(kIOPSTransportTypeKey)); /* GET rule */
+-
+-      if (kCFCompareEqualTo != CFStringCompare(power_type, CFSTR(kIOPSInternalType), 0))
+-         continue;
+-
+-      /* Determine the AC state */
+-      CFStringRef power_state = CFDictionaryGetValue(power_source, CFSTR(kIOPSPowerSourceStateKey));
+-
+-      if (*isOnAC != AC_PRESENT)
+-         *isOnAC = (kCFCompareEqualTo == CFStringCompare(power_state, CFSTR(kIOPSACPowerValue), 0)) ? AC_PRESENT : AC_ABSENT;
+-
+-      /* Get the percentage remaining */
+-      double tmp;
+-      CFNumberGetValue(CFDictionaryGetValue(power_source, CFSTR(kIOPSCurrentCapacityKey)), kCFNumberDoubleType, &tmp);
+-      cap_current += tmp;
+-      CFNumberGetValue(CFDictionaryGetValue(power_source, CFSTR(kIOPSMaxCapacityKey)), kCFNumberDoubleType, &tmp);
+-      cap_max += tmp;
+-   }
+-
+-   if (cap_max > 0.0)
+-      *percent = 100.0 * cap_current / cap_max;
+-
+-cleanup:
+-   if (list)
+-      CFRelease(list);
+-
+-   if (power_sources)
+-      CFRelease(power_sources);
+ }
+ 
+ void Platform_gettime_monotonic(uint64_t* msec) {

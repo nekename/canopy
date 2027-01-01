@@ -13,7 +13,7 @@ dependencies = ["openpam", "openpam.dev"]
 script = """
 DYNAMIC_INIT
 "${COOKBOOK_SOURCE}/configure" --host=x86_64-apple-darwin25 --prefix=/usr --sysconfdir=/etc --libexecdir=/usr/libexec \
-    --with-rundir=/run/sudo --with-vardir=/var/db/sudo --with-pam --without-sendmail --with-env-editor \
+    --with-rundir=/run/sudo --with-vardir=/var/db/sudo --with-pam --without-sendmail --with-env-editor --with-editor=/usr/bin/nano \
     --without-logincap --with-secure-path=/usr/bin:/bin:/usr/sbin:/sbin --enable-static-sudoers --disable-shared-libutil \
     --disable-log-server --disable-log-client --disable-openssl --disable-nls --enable-zlib=builtin
 make -j "${COOKBOOK_MAKE_JOBS}"

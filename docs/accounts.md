@@ -37,5 +37,4 @@ Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a
 - `pkg` keeps files that were changed locally. After a password has been changed, accounts that a later version of `base` adds are missing from `/etc/master.passwd`.
 - Passwords do not expire, and `passwd` accepts a short one if it is entered often enough.
 - There is no log of who used `sudo` or `su`, as nothing provides syslog.
-- `visudo` and `sudoedit` need an editor, and there is none yet. Files in `/etc/sudoers.d` can be written with `sudo tee`.
 - Everyone may write to `/dev/console`, as on macOS, but only the user who is logged in can read from it.

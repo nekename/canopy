@@ -18,6 +18,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | `patch`, `awk`, `bc` and `dc` | Apple's, which are FreeBSD's `patch`, the original awk, and Gavin Howard's bc |
 | `tar`, `cpio`, `unzip` | [libarchive](https://libarchive.org/), which also writes and reads zip, 7z and others |
 | `bzip2`, `xz`, `zstd`, `lz4` | Their own projects |
+| `less`, `man`, `nano`, `file`, `tree`, `htop`, `tmux`, `jq`, `rg` | [less](https://www.greenwoodsoftware.com/less/), [mandoc](https://mandoc.bsd.lv/), [nano](https://www.nano-editor.org/), [file](https://www.darwinsys.com/file/), [tree](https://oldmanprogrammer.net/source.php?dir=projects/tree), [htop](https://htop.dev/), [tmux](https://tmux.github.io/), [jq](https://jqlang.org/), [ripgrep](https://github.com/BurntSushi/ripgrep) |
 | `login`, `passwd`, `su`, `sudo` | See [accounts.md](accounts.md) |
 | `ioreg` | Apple's IOKitTools |
 | `ifconfig`, `route`, `ping`, `ping6`, `arp`, `ndp`, `netstat` | Apple's network_cmds |
@@ -42,6 +43,8 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 | --- | --- |
 | ctrlc | Do not link the Objective-C runtime and Foundation, which it does not use |
 | coreutils | Use the patched ctrlc |
+| sed | Let `^` and `$` anchor within groups, as in `\(^a\)` |
+| htop | Do without batteries |
 | fish-shell | Watch for changes of universal variables with kqueue, as there is no notifyd |
 | fastfetch | Support Canopy, which lacks most of Apple's frameworks, and add its logo |
 
@@ -49,13 +52,13 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 
 - Starship does not show batteries or notify, which needs more of macOS.
 - fish comes without its manual, and warns when it starts on a terminal that does not answer its questions.
-- `locate` and `updatedb` from findutils are left out, and uutils' grep has no `egrep` and `fgrep`.
+- There are no manual pages for uutils' programs, which explain themselves with `--help`.
+- `locate` and `updatedb` from findutils are left out.
 - `mount` needs the type of the file system (`-t msdos`), and there is no `/etc/fstab`.
 - Only the core of IOKit is there, without the parts for kinds of devices such as USB and power sources.
 - `traceroute` is left out, as it needs libpcap, and the network tools cannot show IPsec settings, except `netstat`.
 - `iostat` and `top` are left out, as they need more of IOKit and CoreFoundation than there is. `htop` shows processes.
 - libutil has no `tzlink`, which needs XPC.
-- There is no awk, tar, ps, pager other than `more`, editor or manual, and nothing to compress files with.
 
 Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, Starship in both shells, and fastfetch.
 

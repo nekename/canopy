@@ -1,4 +1,5 @@
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export EDITOR=${EDITOR:-nano}
 export LANG=${LANG:-en_US.UTF-8}
 if [ -n "$BASH_VERSION" ] && [ -n "$PS1" ]; then . /etc/bash.bashrc; fi
 # Desktops have a directory for each user's sockets.

@@ -1,0 +1,20 @@
+[package]
+description = "Filters and changes JSON"
+version = "1.8.2"
+
+[source]
+path = "/build/src/jq"
+
+[build]
+template = "custom"
+dependencies = ["oniguruma", "oniguruma.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+autoreconf -fi
+COOKBOOK_CONFIGURE=./configure cookbook_configure --with-oniguruma="${COOKBOOK_SYSROOT}/usr" --disable-docs --disable-valgrind
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

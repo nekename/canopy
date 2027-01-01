@@ -1,0 +1,22 @@
+[package]
+description = "GNU's text editor for terminals"
+version = "9.4"
+
+[source]
+path = "/build/src/nano"
+
+[build]
+template = "custom"
+dependencies = ["ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+# It fetches a copy of gnulib otherwise.
+sed -n '/^modules=/,/^"/p' autogen.sh > modules
+source ./modules
+/canopy/upstream/gnulib/gnulib-tool --import $modules
+autoreconf -fi
+COOKBOOK_CONFIGURE=./configure cookbook_configure --disable-nls --disable-libmagic NCURSESW_CFLAGS= NCURSESW_LIBS=-lncursesw
+install -Dm644 doc/sample.nanorc "${COOKBOOK_STAGE}/etc/nanorc"
+echo 'include "/usr/share/nano/*.nanorc"' >> "${COOKBOOK_STAGE}/etc/nanorc"
+"""

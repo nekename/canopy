@@ -1,0 +1,23 @@
+Let ^ and $ anchor at the edges of groups and alternatives too, as those of GNU and Apple do
+---
+--- a/src/sed/compiler.rs
++++ b/src/sed/compiler.rs
+@@ -650,7 +650,7 @@
+                     result.push(b'\\');
+                     result.push(c);
+                 }
+-                b'$' if pos < pattern.len() => {
++                b'$' if !matches!(pattern[pos..], [] | [b'\\', b')' | b'|', ..]) => {
+                     // Similarly for $ appearing not at the end.
+                     result.push(b'\\');
+                     result.push(c);
+@@ -658,7 +658,8 @@
+                 _ => result.push(c),
+             }
+         }
+-        at_beginning = false;
++        // Groups and alternatives have a beginning and an end of their own.
++        at_beginning = c == b'\\' && matches!(pattern[pos - 1], b'(' | b'|');
+         previous = Some(c);
+     }
+ 

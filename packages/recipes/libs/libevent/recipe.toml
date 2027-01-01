@@ -1,0 +1,18 @@
+[package]
+description = "Library to wait for events"
+version = "2.1.13"
+
+[source]
+path = "/build/src/libevent"
+
+[build]
+template = "custom"
+dependencies = ["openssl", "openssl.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DEVENT__DISABLE_{TESTS,SAMPLES,BENCHMARK,REGRESS}=ON -DEVENT__LIBRARY_TYPE=SHARED
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

@@ -1,0 +1,17 @@
+[package]
+description = "Regular expressions for many encodings"
+version = "6.9.10"
+
+[source]
+path = "/build/src/oniguruma"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DENABLE_POSIX_API=ON -DBUILD_TEST=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

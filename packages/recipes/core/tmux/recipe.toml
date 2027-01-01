@@ -1,0 +1,17 @@
+[package]
+description = "Several terminals in one, which keep running when it is closed"
+version = "3.8b"
+
+[source]
+path = "/build/src/tmux"
+
+[build]
+template = "custom"
+dependencies = ["libevent", "libevent.dev", "ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+autoreconf -fi
+COOKBOOK_CONFIGURE=./configure cookbook_configure --disable-jemalloc --disable-utf8proc --with-TERM=screen-256color \\
+    LIBNCURSESW_CFLAGS=-w LIBNCURSESW_LIBS=-lncursesw
+"""

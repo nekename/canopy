@@ -1,0 +1,16 @@
+[package]
+description = "Shows text one page at a time"
+version = "692"
+
+[source]
+path = "/build/src/less"
+
+[build]
+template = "custom"
+dependencies = ["ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+make -f Makefile.aut all {less,lesskey,lessecho}.nro
+COOKBOOK_CONFIGURE=./configure cookbook_configure
+"""

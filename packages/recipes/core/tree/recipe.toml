@@ -1,0 +1,14 @@
+[package]
+description = "Shows directories as a tree"
+version = "2.3.2"
+
+[source]
+path = "/build/src/tree"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/bin"
+${CC} -w -Os "${COOKBOOK_SOURCE}"/*.c -o "${COOKBOOK_STAGE}/usr/bin/tree"
+install -Dm644 "${COOKBOOK_SOURCE}/doc/tree.1" -t "${COOKBOOK_STAGE}/usr/share/man/man1"
+"""
