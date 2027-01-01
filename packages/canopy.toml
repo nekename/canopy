@@ -51,6 +51,7 @@ pkgutils = {}
 pw = {}
 ripgrep = {}
 rsync = {}
+security = {}
 sed = {}
 shell_cmds = {}
 sqlite = {}

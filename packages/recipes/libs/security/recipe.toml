@@ -1,0 +1,17 @@
+[package]
+description = "The part of Apple's Security framework that programs use to check the certificates of servers"
+version = "1.0"
+
+[build]
+template = "custom"
+dependencies = ["ca-certificates", "corefoundation", "corefoundation.dev", "icu", "libffi", "libxml2", "openssl", "openssl.dev"]
+script = """
+DYNAMIC_INIT
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/Security.framework"
+mkdir -p "$framework/Versions/A"
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/Security "$framework/Security"
+${CC} -w -Os -fblocks -dynamiclib ${CPPFLAGS} -I"${COOKBOOK_SYSROOT}/usr/include" "${COOKBOOK_RECIPE}/security.c" ${LDFLAGS} \\
+    -L"${COOKBOOK_SYSROOT}/usr/lib" -lcrypto -framework CoreFoundation -current_version 61901.120.67 -compatibility_version 1 \\
+    -install_name /System/Library/Frameworks/Security.framework/Versions/A/Security -o "$framework/Versions/A/Security"
+"""

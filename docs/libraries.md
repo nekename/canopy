@@ -17,6 +17,9 @@ Programs for macOS expect these in every installation, so they are in every imag
 | `libcompression` | PureDarwin. It only has DEFLATE, and reports an error for the other formats |
 | CoreServices, CFNetwork | PureDarwin |
 | SystemConfiguration | The keys from Apple's configd, connection checks from PureDarwin, and `store.c`. Apple's own needs configd, which Canopy does not have, so programs find no proxies and are not told of changes to the network |
+| Security | `security.c`, which checks certificates with OpenSSL and the authorities in `/etc/ssl/cert.pem`. It has no keychain, keys, code signing or TLS connections |
+
+Unmodified macOS builds of GitHub's `gh`, age, Node, Neovim and Python run with them in QEMU. `gh` refuses certificates that are expired, self-signed, signed with SHA-1, or for another authority or host. Most of CoreServices and CFNetwork has not been tested.
 
 ## Libraries for other programs
 
