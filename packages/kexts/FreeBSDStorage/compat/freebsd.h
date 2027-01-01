@@ -53,6 +53,8 @@ struct bintime {
 	uint64_t frac;
 };
 
+// The kernel has none.
+#define abs(value) __builtin_abs(value)
 #define SPECNAMELEN 255
 unsigned long storage_physical_pages(void);
 #define physmem storage_physical_pages()
