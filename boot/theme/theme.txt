@@ -1,0 +1,58 @@
+# GRUB's menu in Canopy's design, see docs/design.md. boot/build.sh draws the pictures.
+# The logo and the bar are where the kernel draws them next.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#04140c"
+terminal-font: "Noto Sans Mono Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
++ image {
+    left = 50%-80
+    top = 50%-80
+    width = 160
+    height = 160
+    file = "leaf.png"
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 50%-117
+    top = 50%+83
+    width = 234
+    height = 6
+    bar_style = "track_*.png"
+    highlight_style = "progress_*.png"
+}
+
++ boot_menu {
+    left = 50%-190
+    top = 50%+130
+    width = 380
+    height = 50%-190
+    item_font = "Open Sans Regular 18"
+    item_color = "#a9d5b8"
+    selected_item_color = "#ffffff"
+    item_height = 40
+    item_padding = 14
+    item_spacing = 6
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = false
+}
+
++ label {
+    left = 0
+    top = 100%-44
+    width = 100%
+    align = "center"
+    font = "Open Sans Regular 14"
+    color = "#7fb394"
+    text = "Enter: start     E: edit     C: command line"
+}

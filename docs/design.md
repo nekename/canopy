@@ -36,10 +36,11 @@ Corners are rounded by 8 pixels, and by more for larger areas. Lines are thin. S
 
 ## Wallpaper
 
-`branding/wallpaper.py` draws the wallpaper as an SVG. Each species follows the logo: two blades along a curved midrib, one brighter than the other. Leaves grow from plants, in layers that get brighter towards the viewer, and all share one light from above. To change the picture, change `PLANTS`. Single leaves that do not belong to a plant look out of place.
+`branding/wallpaper.py` draws the wallpaper as an SVG, and with `--dark` the version behind the boot menu. Each species follows the logo: two blades along a curved midrib, one brighter than the other. Leaves grow from plants, in layers that get brighter towards the viewer, and all share one light from above. To change the picture, change `PLANTS`. Single leaves that do not belong to a plant look out of place.
 
 ## Where it is used
 
 | Place | Source |
 | --- | --- |
+| Boot menu | `boot/theme/theme.txt`, and `boot/build.sh` for its pictures and fonts |
 | Kernel, while starting | `packages/kernel/build.sh`, with the white logo |

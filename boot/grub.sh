@@ -16,7 +16,8 @@ $root/patches/apply.sh gnulib
 cd $src
 ./bootstrap --no-git --skip-po --gnulib-srcdir=/build/src/gnulib
 cd $out/obj
-$src/configure --target=x86_64-linux-gnu --with-platform=efi --prefix=$out --disable-werror --disable-nls
+$src/configure --target=x86_64-linux-gnu --with-platform=efi --prefix=$out --disable-werror --disable-nls \
+    --enable-grub-mkfont
 make -j"$(nproc)"
 make install
 echo "$version" > $out/version

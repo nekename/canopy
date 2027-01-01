@@ -6,6 +6,8 @@ The kernel's boot arguments follow its name in `grub.cfg`. Variables there that 
 
 The menu also has the previous kernel, if an [update](packages.md#kernel) has kept one. It starts by itself if the current one cannot be loaded, but not if that one fails later. `if_attach_nx=0` turns off Skywalk, XNU's newer network layer, which nothing uses and with which received packets are not counted. `canopy_kernel` and `canopy_esp` in the boot arguments tell the running system which kernel this is and the UUID of the partition it came from. `debug=0x219` instead of `0x211` also sends the messages for debugging drivers to the serial port.
 
+The menu has [Canopy's design](design.md) on the desktop. Its logo is where the kernel shows one next. Servers, which have their console on the serial port, get GRUB's plain menu in green.
+
 GRUB's support for XNU dates from before kernel collections. `patches/grub/0001-boot-current-xnu.patch` brings it up to date; the patch lists its changes.
 
 `0002-seed-from-all-bits-of-tsc.patch` corrects the random seed that GRUB gives the kernel. It was always zero on CPUs whose time stamp counter only advances in even steps, such as Intel's Alder Lake, and the kernel does not start without one.
