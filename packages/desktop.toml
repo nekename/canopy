@@ -24,6 +24,7 @@ libxkbcommon = {}
 login1 = {}
 mesa = {}
 pixman = {}
+networkmanager1 = {}
 pw-oss = {}
 sdl2 = {}
 sdl3 = {}

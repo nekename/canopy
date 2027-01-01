@@ -17,6 +17,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
 | settings1 | Changes the language, time zone, clock and name of the machine through the D-Bus interfaces of systemd's localed, timedated and hostnamed (Canopy's own) |
+| networkmanager1 | Shows and changes the settings of wired networks through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) (Canopy's own) |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
 
@@ -105,9 +106,10 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- There is no Bluetooth, suspending, or settings for networks, which need BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
 - COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
 - Links in programs do not open, as there is no `xdg-open` and no web browser.
+- There is no Bluetooth, Wi-Fi or suspending.
+- Network settings show wired connections and turn them on and off. Fixed addresses are set in `/etc/dhcpcd.conf`, see [network.md](network.md).
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use OpenGL through GLX do not work.
 - Virtual machines have no Vulkan on the host's card, as VirtIOGPU cannot map its memory. They use lavapipe.
