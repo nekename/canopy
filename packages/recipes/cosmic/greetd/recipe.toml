@@ -1,0 +1,31 @@
+[package]
+description = "Service that logs people in for a greeter and starts their session"
+version = "0.9.0"
+dependencies = ["openpam", "pam_modules"]
+
+[source]
+path = "/build/src/greetd"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "openpam", "openpam.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh" -p greetd
+mkdir -p "${COOKBOOK_STAGE}/etc/pam.d"
+cat > "${COOKBOOK_STAGE}/etc/pam.d/greetd" <<'X'
+# greetd: auth account password session
+auth       required       pam_unix.so
+account    required       pam_nologin.so
+account    required       pam_unix.so
+password   required       pam_deny.so
+session    required       pam_uwtmp.so
+X
+cat > "${COOKBOOK_STAGE}/etc/pam.d/greetd-greeter" <<'X'
+# For the greeter itself, for which greetd does not ask for a password: auth account password session
+auth       required       pam_permit.so
+account    required       pam_permit.so
+password   required       pam_deny.so
+session    required       pam_permit.so
+X
+"""

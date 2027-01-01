@@ -1,0 +1,48 @@
+Call the C library to change groups, which nix does not offer on Darwin
+---
+--- a/daemon/src/main.rs
++++ b/daemon/src/main.rs
+@@ -15,13 +15,16 @@
+ // callback is executed with the permissions of the specified user id. A good test is to see if
+ // the /etc/shadow file can be read with a non-root user, it should fail with EPERM.
+ fn run_as_user<F: FnOnce() -> T, T>(user: &pwd::Passwd, f: F) -> Result<T, io::Error> {
+-    use nix::unistd::{Gid, Uid, getgroups, initgroups, setegid, seteuid, setgroups};
++    use nix::libc::{getgroups, initgroups, setgroups};
++    use nix::unistd::{Gid, Uid, setegid, seteuid};
+ 
+     // Save root HOME
+     let root_home_opt = env::var_os("HOME");
+ 
+     // Save root groups
+-    let root_groups = getgroups().expect("failed to get root groups");
++    let mut root_groups = [0; 16];
++    let root_group_count = unsafe { getgroups(16, root_groups.as_mut_ptr()) };
++    assert!(root_group_count >= 0, "failed to get root groups");
+ 
+     // Switch to user HOME
+     unsafe {
+@@ -31,8 +34,10 @@
+     // Switch to user identity
+     {
+         let name_c = CString::new(&*user.name).expect("invalid username");
+-        initgroups(&name_c, Gid::from_raw(user.gid))
+-            .expect("failed to set user supplementary groups");
++        assert!(
++            unsafe { initgroups(name_c.as_ptr(), user.gid as _) } == 0,
++            "failed to set user supplementary groups"
++        );
+     }
+     setegid(Gid::from_raw(user.gid)).expect("failed to set user gid");
+     seteuid(Uid::from_raw(user.uid)).expect("failed to set user uid");
+@@ -42,7 +47,10 @@
+     // Restore root identity
+     seteuid(Uid::from_raw(0)).expect("failed to restore root uid");
+     setegid(Gid::from_raw(0)).expect("failed to restore root gid");
+-    setgroups(&root_groups).expect("failed to restore root supplementary groups");
++    assert!(
++        unsafe { setgroups(root_group_count, root_groups.as_ptr()) } == 0,
++        "failed to restore root supplementary groups"
++    );
+ 
+     // Restore root HOME
+     match root_home_opt {

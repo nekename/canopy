@@ -1,0 +1,79 @@
+Support Darwin, which cannot lock all memory of a program or end programs along with their parents, and only passes on
+short datagrams by default
+---
+--- a/greetd/src/main.rs
++++ b/greetd/src/main.rs
+@@ -12,10 +12,9 @@
+     net::UnixDatagram,
+ };
+ 
+-use nix::{
+-    fcntl::{fcntl, FcntlArg, FdFlag},
+-    sys::mman::{mlockall, MlockAllFlags},
+-};
++use nix::fcntl::{fcntl, FcntlArg, FdFlag};
++#[cfg(not(target_os = "macos"))]
++use nix::sys::mman::{mlockall, MlockAllFlags};
+ use tokio::task;
+ 
+ use crate::{error::Error, session::worker};
+@@ -41,6 +40,7 @@
+     if cfg!(feature = "debug") {
+         eprintln!("config: {:?}", config);
+     }
++    #[cfg(not(target_os = "macos"))]
+     mlockall(MlockAllFlags::all()).expect("unable to lock pages");
+     let res = task::LocalSet::new()
+         .run_until(async move {
+--- a/greetd/src/session/interface.rs
++++ b/greetd/src/session/interface.rs
+@@ -97,6 +97,12 @@
+             UnixDatagram::pair().map_err(|e| format!("could not create pipe: {}", e))?;
+ 
+         let raw_child = childfd.as_raw_fd();
++        #[cfg(target_os = "macos")]
++        for fd in [parentfd.as_raw_fd(), raw_child] {
++            use nix::sys::socket::{setsockopt, sockopt};
++            setsockopt(fd, sockopt::SndBuf, &65536)?;
++            setsockopt(fd, sockopt::RcvBuf, &65536)?;
++        }
+         let mut cur_flags =
+             unsafe { FdFlag::from_bits_unchecked(fcntl(raw_child, FcntlArg::F_GETFD)?) };
+         cur_flags.remove(FdFlag::FD_CLOEXEC);
+--- a/greetd/src/session/prctl.rs
++++ b/greetd/src/session/prctl.rs
+@@ -7,6 +7,12 @@
+     SET_PDEATHSIG(i32),
+ }
+ 
++#[cfg(target_os = "macos")]
++pub fn prctl(_option: PrctlOption) -> Result<()> {
++    Ok(())
++}
++
++#[cfg(not(target_os = "macos"))]
+ pub fn prctl(option: PrctlOption) -> Result<()> {
+     Errno::result(match option {
+         PrctlOption::SET_PDEATHSIG(sig) => unsafe {
+--- a/greetd/src/session/worker.rs
++++ b/greetd/src/session/worker.rs
+@@ -2,7 +2,7 @@
+ 
+ use nix::{
+     sys::wait::waitpid,
+-    unistd::{execve, fork, initgroups, setgid, setsid, setuid, ForkResult, Gid, Uid},
++    unistd::{execve, fork, setgid, setsid, setuid, ForkResult, Gid, Uid},
+ };
+ use pam_sys::{PamFlag, PamItemType};
+ use serde::{Deserialize, Serialize};
+@@ -223,7 +223,9 @@
+             // this match arm.
+ 
+             // Drop privileges to target user
+-            initgroups(&cusername, gid).expect("unable to init groups");
++            if unsafe { libc::initgroups(cusername.as_ptr(), gid.as_raw() as _) } != 0 {
++                panic!("unable to init groups");
++            }
+             setgid(gid).expect("unable to set GID");
+             setuid(uid).expect("unable to set UID");
+ 

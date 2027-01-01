@@ -7,6 +7,7 @@
 | --- | --- |
 | `canopy` | Everyday use. It is in the `admin` group, whose members may run programs as root with `sudo` or `su` |
 | `root` | Administration |
+| `cosmic-greeter` | Runs the desktop's login screen. It has no password |
 
 There is nothing to create accounts with yet. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
 
@@ -16,6 +17,7 @@ There is nothing to create accounts with yet. An account is a line in `/etc/mast
 | `su` | Apple's shell_cmds |
 | `sudo` | [sudo](https://www.sudo.ws), unmodified |
 | PAM, which checks passwords for `login`, `su` and `sudo`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
+| greetd, and COSMIC's lock screen with `pam_check_password` and the setuid program `check-password`, which only checks the password of whoever runs it | See [desktop.md](desktop.md) |
 | Hashes of passwords (SHA-512) | PureDarwin's addition to Apple's `crypt` |
 
 The `console` service (see [init.md](init.md)) runs `getty`, which takes the console away from processes that still use it, asks for a name and starts `login`.

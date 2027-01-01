@@ -13,12 +13,14 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | cosmic-panel, cosmic-applets, cosmic-app-library, cosmic-launcher, pop-launcher, cosmic-workspaces | Panel and dock with what is in them, and the overviews of programs and windows |
 | cosmic-bg, cosmic-notifications, cosmic-osd, cosmic-idle, cosmic-randr, cosmic-settings-daemon | Wallpaper, notifications, dialogs, turning off the display, displays and settings |
 | cosmic-edit, cosmic-files, cosmic-settings, cosmic-term | Programs |
+| cosmic-greeter | Login and lock screens |
+| greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans and Noto Sans Mono |
 
-Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
+The lock screen is a program of the user, who cannot read their own password's hash, so the setuid program `check-password` checks it (see [accounts.md](accounts.md)). Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
 
-Darwin has no virtual terminals, so the console is hidden while the desktop runs. The boot argument `serial=3` moves it to the serial port. Messages of the desktop are in `/run/uncaught-logs`.
+Darwin has no virtual terminals, so the console is hidden while the login screen or desktop runs. The boot argument `serial=3` moves it to the serial port. Messages of the desktop are in `/run/uncaught-logs`.
 
 ### Defaults
 
@@ -73,6 +75,7 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | mesa | Take the paths for Linux instead of those for macOS, identify a build by its Mach-O UUID, wait with Darwin's `ulock` in place of futexes, and compare descriptors with the kernel's `F_PD_SAMEFILE` (partly from PureDarwin) |
 | Vulkan-Loader | Offer Wayland windows |
 | elftoolchain (libelf) | Use the names of elfutils that Mesa expects |
+| greetd, cosmic-greeter | Change groups through the C library, and do without locking memory and Linux's `prctl` |
 | cosmic-settings-daemon, cosmic-osd | Leave out sound, which needs PipeWire, and run commands that Canopy has for shortcuts |
 | cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, PulseAudio, GVfs and searches on the web, and programs that Canopy lacks from the dock |
 | cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, and leave out applets that cannot work |
@@ -96,6 +99,6 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 - libudev knows less about devices than on Linux, such as which driver they use.
 
 Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. 
-COSMIC has been tested in QEMU, where it draws without acceleration: the wallpaper, panel and its menus, dock, launcher, application library and overview of workspaces, the terminal, files and settings, and turning off.
+COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, panel and its menus, dock, launcher, application library and overview of workspaces, the terminal, files and settings, locking and unlocking, also with a wrong password, and turning off.
 
 Mesa has been tested in QEMU with a program that draws a spinning cube on the display with OpenGL ES, through llvmpipe and, with QEMU's own OpenGL support, through virgl. Creating a device works with lavapipe. The drivers for real cards have only been built.

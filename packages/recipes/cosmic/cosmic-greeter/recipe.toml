@@ -1,0 +1,76 @@
+[package]
+description = "COSMIC's login and lock screens"
+version = "1.12.0"
+dependencies = [
+    "cosmic-comp", "cosmic-icons", "dav1d", "dbus", "fonts", "greetd", "libinput", "libudev", "libxkbcommon", "mesa",
+    "openpam", "pam_modules", "seatd", "vulkan-loader", "wayland",
+]
+
+[source]
+path = "/build/src/cosmic-greeter"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "dav1d", "dav1d.dev", "libiconv", "libinput", "libinput.dev", "libudev", "libudev.dev",
+    "libxkbcommon", "libxkbcommon.dev", "openpam", "openpam.dev", "wayland", "wayland.dev",
+]
+script = """
+DYNAMIC_INIT
+# For bindgen, which reads the headers of OpenPAM.
+export C_INCLUDE_PATH="${COOKBOOK_SYSROOT}/include"
+export VERGEN_GIT_COMMIT_DATE= VERGEN_GIT_SHA=
+source "${COOKBOOK_RECIPE}/../cosmic.sh" --workspace --no-default-features
+mkdir -p "${COOKBOOK_STAGE}"/{etc/{greetd,pam.d},usr/{lib/pam,libexec}}
+${CC} -Os "${COOKBOOK_RECIPE}/check-password.c" -o "${COOKBOOK_STAGE}/usr/libexec/check-password"
+chmod 4755 "${COOKBOOK_STAGE}/usr/libexec/check-password"
+${CC} -Os ${CPPFLAGS} -bundle "${COOKBOOK_RECIPE}/pam_check_password.c" ${LDFLAGS} -lpam \\
+    -o "${COOKBOOK_STAGE}/usr/lib/pam/pam_check_password.so.2"
+cat > "${COOKBOOK_STAGE}/etc/pam.d/cosmic-greeter" <<'X'
+# For the lock screen: auth account password session
+auth       required       pam_check_password.so
+account    required       pam_permit.so
+password   required       pam_deny.so
+session    required       pam_deny.so
+X
+cat > "${COOKBOOK_STAGE}/etc/greetd/config.toml" <<'X'
+[terminal]
+vt = "none"
+
+[default_session]
+command = "cosmic-greeter-start"
+user = "cosmic-greeter"
+X
+# People's accounts start here, as on macOS.
+echo UID_MIN 501 > "${COOKBOOK_STAGE}/etc/login.defs"
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/{greetd,cosmic-greeter-daemon}/dependencies.d "$services/default/contents.d"
+touch "$services/default/contents.d/greetd" "$services/cosmic-greeter-daemon/dependencies.d/dbus" \\
+    "$services"/greetd/dependencies.d/{cosmic-greeter-daemon,seatd}
+echo longrun | tee "$services/greetd/type" > "$services/cosmic-greeter-daemon/type"
+cat > "$services/greetd/run" <<'X'
+#!/usr/bin/execlineb -P
+# Shows the login screen, and starts the desktop of whoever logs in.
+fdmove -c 2 1
+if { install -d -o cosmic-greeter -g cosmic-greeter /run/cosmic-greeter /var/lib/cosmic-greeter }
+/usr/bin/greetd
+X
+cat > "$services/cosmic-greeter-daemon/run" <<'X'
+#!/usr/bin/execlineb -P
+# Tells the login screen about people's wallpapers and settings, which it only asks for once when it starts.
+fdmove -c 2 1
+s6-notifyoncheck -d -c "/usr/libexec/wait-for-greeter-daemon"
+/usr/bin/cosmic-greeter-daemon
+X
+echo 3 > "$services/cosmic-greeter-daemon/notification-fd"
+cat > "${COOKBOOK_STAGE}/usr/libexec/wait-for-greeter-daemon" <<'X'
+#!/bin/sh
+# Gives up after 5 seconds, as the login screen also works without.
+for i in $(seq 50); do
+    dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetNameOwner \\
+        string:com.system76.CosmicGreeter > /dev/null 2>&1 && break
+    sleep .1
+done
+X
+chmod 755 "${COOKBOOK_STAGE}/usr/libexec/wait-for-greeter-daemon"
+"""

@@ -4,6 +4,7 @@ include = ["canopy.toml"]
 [packages]
 cosmic-edit = {}
 cosmic-files = {}
+cosmic-greeter = {}
 cosmic-session = {}
 cosmic-settings = {}
 cosmic-term = {}
