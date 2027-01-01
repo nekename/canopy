@@ -1,0 +1,18 @@
+Tell which process is at the other end on Darwin, which the portals ask for
+---
+--- a/dbus/dbus-sysdeps-unix.c
++++ b/dbus/dbus-sysdeps-unix.c
+@@ -2544,6 +2544,13 @@
+     if (getpeereid (client_fd.fd, &euid, &egid) == 0)
+       {
+         uid_read = euid;
++#ifdef LOCAL_PEERPID
++        pid_t pid;
++        socklen_t pid_len = sizeof (pid);
++
++        if (getsockopt (client_fd.fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &pid_len) == 0)
++          pid_read = pid;
++#endif
+       }
+     else
+       {

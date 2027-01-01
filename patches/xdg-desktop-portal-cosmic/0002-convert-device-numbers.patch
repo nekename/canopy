@@ -1,0 +1,31 @@
+Convert the numbers of devices, whose type differs on Darwin
+---
+--- a/src/screencast_thread.rs
++++ b/src/screencast_thread.rs
+@@ -222,7 +222,7 @@
+             .formats
+             .dmabuf_device
+             .unwrap_or(dmabuf_helper.feedback().main_device());
+-        let (_, gbm) = gbm_devices.gbm_device(dev).ok()??;
++        let (_, gbm) = gbm_devices.gbm_device(dev as _).ok()??;
+         gbm.format_modifier_plane_count(format, modifier)
+     }
+ 
+@@ -238,7 +238,7 @@
+             .formats
+             .dmabuf_device
+             .unwrap_or(dmabuf_helper.feedback().main_device());
+-        let gbm = match gbm_devices.gbm_device(dev) {
++        let gbm = match gbm_devices.gbm_device(dev as _) {
+             Ok(Some((_, gbm))) => gbm,
+             Ok(None) => {
+                 tracing::error!("Failed to find gbm device for '{dev}'");
+@@ -449,7 +449,7 @@
+                 .dmabuf_device
+                 .unwrap_or(dmabuf_helper.feedback().main_device());
+             // Unwrap: assumes `choose_buffer` successfully opened gbm device
+-            let (_, gbm) = gbm_devices.gbm_device(dev).unwrap().unwrap();
++            let (_, gbm) = gbm_devices.gbm_device(dev as _).unwrap().unwrap();
+             let dmabuf = buffer::create_dmabuf(
+                 gbm,
+                 self.format,

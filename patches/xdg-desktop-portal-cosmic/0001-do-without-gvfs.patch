@@ -1,0 +1,12 @@
+Do not look for network shares and other mounts through GVfs, which Canopy does not have
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -17,7 +17,6 @@
+ anyhow = "1.0.105"
+ ashpd = { version = "0.13", features = ["screencast"] }
+ cosmic-files = { git = "https://github.com/pop-os/cosmic-files", default-features = false, features = [
+-    "gvfs",
+     "wayland",
+ ] }
+ cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols" }

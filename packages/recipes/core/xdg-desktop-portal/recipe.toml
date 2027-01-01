@@ -1,0 +1,23 @@
+[package]
+description = "Through which programs ask the desktop to open links, choose files and take pictures of the screen"
+version = "1.22.2"
+dependencies = ["dbus", "xdg-utils"]
+
+[source]
+path = "/build/src/xdg-desktop-portal"
+
+[build]
+template = "custom"
+dependencies = [
+    "gdk-pixbuf", "gdk-pixbuf.dev", "glib", "glib.dev", "gstreamer", "gstreamer.dev", "json-glib", "json-glib.dev",
+    "libintl", "libintl.dev", "pipewire", "pipewire.dev",
+]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+rsync -a --exclude=.git /canopy/upstream/gvdb subprojects/
+COOKBOOK_SOURCE="$PWD"
+mkdir build
+cd build
+cookbook_meson -Dtests=disabled -Dsandboxed-{image,sound}-validation=disabled
+"""

@@ -13,6 +13,8 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | cosmic-panel, cosmic-applets, cosmic-app-library, cosmic-launcher, pop-launcher, cosmic-workspaces | Panel and dock with what is in them, and the overviews of programs and windows |
 | cosmic-bg, cosmic-notifications, cosmic-osd, cosmic-idle, cosmic-randr, cosmic-settings-daemon | Wallpaper, notifications, dialogs, turning off the display, displays and settings |
 | cosmic-edit, cosmic-files, cosmic-monitor, cosmic-player, cosmic-settings, cosmic-term, cosmic-viewer | Programs |
+| cosmic-osk, cosmic-screenshot | On-screen keyboard and screenshots |
+| xdg-desktop-portal, xdg-desktop-portal-cosmic | Let programs ask for files, screenshots and the like in the same way on every desktop |
 | cosmic-greeter | Login and lock screens |
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
@@ -36,12 +38,19 @@ COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from 
 - **Wallpaper:** `/usr/share/backgrounds/canopy` is the default in the patch for cosmic-bg. COSMIC's own are there to choose from. The login screen shows Canopy's until somebody has logged in, and then theirs.
 
 ### Sound
+
 [PipeWire](https://pipewire.org/) mixes the sound of programs. It starts with the session, and then starts WirePlumber, which decides which devices to use, and its server for programs that use PulseAudio. [pw-oss](https://github.com/shkhln/pw-oss) connects it to [FreeBSD's drivers](freebsd.md#sound), and follows devices that are plugged in through the kernel's events. The recipes are in `packages/recipes/sound`.
+
 ### Languages
+
 COSMIC comes in the languages that its programs have been translated to. People choose theirs in the settings, which offer the ones in `locale -a`. `settings1` writes the choice to `/etc/locale.conf`, which `/etc/profile` reads, so it applies from the next login. iso-codes has the names of languages and countries.
+
 ### X11
+
 Xwayland shows the windows of X11 programs, and cosmic-comp starts it. Its sockets are in `/tmp/.X11-unix`, which the service `x11-sockets` creates. `packages/recipes/x11` also has X.Org's libraries. OpenGL works through EGL, but not through GLX, as Mesa is built without X11.
+
 ## Libraries and services
+
 [libraries.md](libraries.md) has the libraries that are there for programs in general.
 
 | Package | Purpose |
@@ -90,10 +99,12 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | Vulkan-Loader | Offer Wayland windows |
 | elftoolchain (libelf) | Use the names of elfutils that Mesa expects |
 | greetd, cosmic-greeter | Change groups through the C library, and do without locking memory and Linux's `prctl`. Use Canopy's wallpaper until somebody has logged in |
+| dbus | Tell which process is at the other end, which the portals ask for |
 | pipewire | Use epoll-shim, and Mach-O sections for lists of plugins |
 | wireplumber | Do without Linux's thread numbers |
 | pw-oss | Read the devices from `/dev/sndstat` and changes from the kernel's events, as there are no sysctls for devices and no devd |
 | cosmic-settings-daemon | Run commands that Canopy has for shortcuts, and report the volume of a device once it is known |
+| xdg-desktop-portal, xdg-desktop-portal-cosmic | Leave out what only Linux has, such as passing files into sandboxes through FUSE, and GVfs |
 | cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, GVfs and searches on the web, and programs that Canopy lacks from the dock |
 | cosmic-app-library | Use Canopy's logo |
 | cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, leave out applets that cannot work, and have a dock in place of the panel |
@@ -107,8 +118,8 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- COSMIC's store, initial setup, and its portal, which takes screenshots, are not included.
 - There is no Bluetooth, Wi-Fi or suspending.
+- COSMIC's store and initial setup are not included.
 - The media player does not play H.264 and HEVC, as in most MP4 files, see [libraries.md](libraries.md#limitations).
 - The system monitor does not show disks and what programs read and write.
 - Dillo has no JavaScript, so many websites do not work in it.
@@ -120,5 +131,7 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. 
 COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, dock and its menus, launcher, application library and overview of workspaces, the terminal, files and settings, tiling, both themes, locking and unlocking, also with a wrong password, and turning off.
+
+Also tested there: playing and recording through PipeWire, the volume in the dock, its display and the settings, which is remembered; turning the wired network off and on; the whole desktop in Japanese; the on-screen keyboard; opening a website, a video and a picture with `xdg-open`; a screenshot through the portal; the image viewer, the system monitor, and the media player with MJPEG and FLAC; Dillo through Xwayland.
 
 Mesa has been tested in QEMU with a program that draws a spinning cube on the display with OpenGL ES, through llvmpipe and, with QEMU's own OpenGL support, through virgl. Creating a device works with lavapipe. The drivers for real cards have only been built.

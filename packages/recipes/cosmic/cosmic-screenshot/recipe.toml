@@ -1,0 +1,15 @@
+[package]
+description = "Takes pictures of the screen"
+version = "1.12.0"
+dependencies = ["xdg-desktop-portal"]
+
+[source]
+path = "/build/src/cosmic-screenshot"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

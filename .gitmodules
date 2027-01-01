@@ -847,6 +847,10 @@
 	path = upstream/greetd
 	url = https://git.sr.ht/~kennylevinsen/greetd
 	shallow = true
+[submodule "upstream/gvdb"]
+	path = upstream/gvdb
+	url = https://gitlab.gnome.org/GNOME/gvdb.git
+	shallow = true
 [submodule "upstream/hicolor-icon-theme"]
 	path = upstream/hicolor-icon-theme
 	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git
@@ -886,6 +890,10 @@
 [submodule "upstream/wayland-protocols"]
 	path = upstream/wayland-protocols
 	url = https://gitlab.freedesktop.org/wayland/wayland-protocols
+	shallow = true
+[submodule "upstream/xdg-desktop-portal"]
+	path = upstream/xdg-desktop-portal
+	url = https://github.com/flatpak/xdg-desktop-portal.git
 	shallow = true
 [submodule "upstream/xdg-utils"]
 	path = upstream/xdg-utils

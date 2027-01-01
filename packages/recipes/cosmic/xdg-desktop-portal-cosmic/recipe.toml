@@ -1,0 +1,21 @@
+[package]
+description = "COSMIC's dialogs for choosing files and taking pictures of the screen"
+version = "1.12.0"
+dependencies = [
+    "cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland",
+    "pipewire", "xdg-desktop-portal",
+]
+
+[source]
+path = "/build/src/xdg-desktop-portal-cosmic"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev",
+    "mesa", "mesa.dev", "pipewire", "pipewire.dev",
+]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""
