@@ -196,7 +196,11 @@
 	url = https://github.com/apple-oss-distributions/syslog
 	shallow = true
 
-# CoreFoundation and IOKit
+# Apple's libraries and frameworks
+[submodule "upstream/apple-ncurses"]
+	path = upstream/apple-ncurses
+	url = https://github.com/apple-oss-distributions/ncurses
+	shallow = true
 [submodule "upstream/ICU"]
 	path = upstream/ICU
 	url = https://github.com/apple-oss-distributions/ICU
@@ -209,6 +213,10 @@
 	path = upstream/IOKitUser
 	url = https://github.com/apple-oss-distributions/IOKitUser
 	shallow = true
+[submodule "upstream/libedit"]
+	path = upstream/libedit
+	url = https://github.com/apple-oss-distributions/libedit
+	shallow = true
 [submodule "upstream/libiconv"]
 	path = upstream/libiconv
 	url = https://github.com/apple-oss-distributions/libiconv
@@ -216,6 +224,14 @@
 [submodule "upstream/libutil"]
 	path = upstream/libutil
 	url = https://github.com/apple-oss-distributions/libutil
+	shallow = true
+[submodule "upstream/objc4"]
+	path = upstream/objc4
+	url = https://github.com/apple-oss-distributions/objc4
+	shallow = true
+[submodule "upstream/OpenBSM"]
+	path = upstream/OpenBSM
+	url = https://github.com/apple-oss-distributions/OpenBSM
 	shallow = true
 [submodule "upstream/swift-corelibs-foundation"]
 	path = upstream/swift-corelibs-foundation
