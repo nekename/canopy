@@ -1,0 +1,91 @@
+Notice every new file in a directory with kqueue, and keep watching files that are replaced, as COSMIC does with settings
+---
+--- a/src/kqueue.rs
++++ b/src/kqueue.rs
+@@ -147,6 +147,7 @@
+     fn handle_kqueue(&mut self) {
+         let mut add_watches = Vec::new();
+         let mut remove_watches = Vec::new();
++        let mut new_files = Vec::new();
+ 
+         while let Some(event) = self.kqueue.poll(None) {
+             log::trace!("kqueue event: {event:?}");
+@@ -173,15 +174,19 @@
+                         // a write to a directory means that a new file was created in it, let's
+                         // figure out which file this was
+                         kqueue::Vnode::Write if path.is_dir() => {
+-                            // find which file is new in the directory by comparing it with our
++                            // find which files are new in the directory by comparing it with our
+                             // list of known watches
+                             std::fs::read_dir(&path)
+                                 .map(|dir| {
+                                     dir.filter_map(std::result::Result::ok)
+                                         .map(|f| f.path())
+-                                        .find(|f| !self.watches.contains_key(f))
++                                        .filter(|f| !self.watches.contains_key(f))
++                                        .collect::<Vec<_>>()
+                                 })
+-                                .map(|file| {
++                                .map(|mut files| {
++                                    // all but one are reported once they are watched
++                                    let file = files.pop();
++                                    new_files.extend(files);
+                                     if let Some(file) = file {
+                                         // watch this new file
+                                         add_watches.push(file.clone());
+@@ -237,22 +242,9 @@
+                         delete.
+                         */
+                         kqueue::Vnode::Link => {
+-                            // As we currently don't have a solution that would allow us
+-                            // to only add/remove the new/delete directory and that dosn't include a
+-                            // possible race condition. On possible solution would be to
+-                            // create a `HashMap<PathBuf, Vec<PathBuf>>` which would
+-                            // include every directory and this content add the time of
+-                            // adding it to kqueue. While this should allow us to do the
+-                            // diff and only add/remove the files necessary. This would
+-                            // also introduce a race condition, where multiple files could
+-                            // all ready be remove from the directory, and we could get out
+-                            // of sync.
+-                            // So for now, until we find a better solution, let remove and
+-                            // readd the whole directory.
+-                            // This is a expensive operation, as we recursive through all
+-                            // subdirectories.
+-                            remove_watches.push(path.clone());
+-                            add_watches.push(path.clone());
++                            // The directory reports a write as well, which finds new subdirectories, and
++                            // those that are gone report that themselves. Watching the whole directory
++                            // anew would miss what happens in the meantime.
+                             Ok(Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path))
+                         }
+ 
+@@ -284,12 +276,28 @@
+         }
+ 
+         for path in remove_watches {
+-            self.remove_watch(path, true).ok();
++            if self.remove_watch(path.clone(), true).is_err() {
++                // there is nothing left at this path, but the file is still open
++                self.kqueue
++                    .remove_filename(&path, EventFilter::EVFILT_VNODE)
++                    .ok();
++            }
++            // another file may have taken its place
++            if path.exists() {
++                new_files.push(path);
++            }
+         }
+ 
+         for path in add_watches {
+             self.add_watch(path, true).ok();
+         }
++
++        for path in new_files {
++            if !self.watches.contains_key(&path) && self.add_watch(path.clone(), true).is_ok() {
++                self.event_handler
++                    .handle_event(Ok(Event::new(EventKind::Create(CreateKind::Any)).add_path(path)));
++            }
++        }
+     }
+ 
+     fn add_watch(&mut self, path: PathBuf, is_recursive: bool) -> Result<()> {

@@ -29,7 +29,7 @@ COSMIC and the projects around it, and Starship, share hundreds of crates, some 
 
 - Most crates with parts for macOS expect its frameworks there, such as AppKit and Metal, and Wayland and D-Bus on other systems. `patches/crates/unix` lists the ones that should treat Canopy like one of those, by changing the names of systems in their conditions.
 - Libraries that are loaded by name get the names that they have on Darwin.
-- `patches/crates/<crate>-<version>` has patches for one crate. They have to be renewed when a project moves to another version.
+- `patches/crates/<crate>-<version>` has patches for one crate. They have to be renewed when a project moves to another version. The one for notify keeps it from missing changes of files, which COSMIC's settings depend on.
 
 A change to any of these rebuilds the projects that use it. COSMIC's wallpapers are in Git LFS, from which the recipe downloads them.
 
