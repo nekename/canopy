@@ -86,7 +86,7 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, leave out applets that cannot work, and have a dock in place of the panel |
 | cosmic-settings | Use the light theme by default |
 | cosmic-session, cosmic-idle | Start the lock screen when it is needed, as there is no logind to tell it |
-| cosmic-comp | Prepare the software renderer for previews of windows, without which they end the compositor. Not specific to Canopy |
+| cosmic-comp | Prepare the software renderer for previews of windows, without which they end the compositor, and change the colours of title bars with every change of the theme. Not specific to Canopy |
 | cosmic-workspaces-epoch | Share memory through `memfd_create`, and convert device numbers |
 | cosmic-bg | Use Canopy's wallpaper |
 

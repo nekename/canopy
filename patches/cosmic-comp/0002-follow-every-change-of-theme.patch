@@ -1,0 +1,24 @@
+Compare a new theme with the current one instead of the one from the start, as title bars otherwise stay dark after
+changing to dark and back, and draw those of open windows again
+---
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -38,7 +38,7 @@
+         let icon_theme_changed =
+             state.common.theme.cosmic().icon_theme != new_theme.cosmic().icon_theme;
+ 
+-        if theme.theme_type != new_theme.theme_type {
++        if state.common.theme.theme_type != new_theme.theme_type {
+             state.common.theme = new_theme;
+             let theme = state.common.theme.clone();
+             let mut workspace_guard = state.common.workspace_state.update();
+--- a/src/utils/iced/mod.rs
++++ b/src/utils/iced/mod.rs
+@@ -416,6 +416,7 @@
+     pub fn set_theme(&self, theme: cosmic::Theme) {
+         let mut guard = self.0.lock().unwrap();
+         guard.theme = theme.clone();
++        guard.update(true);
+     }
+ 
+     pub fn force_redraw(&self) {
