@@ -6,7 +6,7 @@ dependencies = ["openpam"]
 [source]
 path = "/build/src/sudo"
 
-# Without the parts that need a log server or a mail server. libtool takes the linker for GNU ld.
+# Without the parts that need a log server or a mail server.
 [build]
 template = "custom"
 dependencies = ["openpam", "openpam.dev"]
@@ -15,8 +15,7 @@ DYNAMIC_INIT
 "${COOKBOOK_SOURCE}/configure" --host=x86_64-apple-darwin25 --prefix=/usr --sysconfdir=/etc --libexecdir=/usr/libexec \
     --with-rundir=/run/sudo --with-vardir=/var/db/sudo --with-pam --without-sendmail --with-env-editor \
     --without-logincap --with-secure-path=/usr/bin:/bin:/usr/sbin:/sbin --enable-static-sudoers --disable-shared-libutil \
-    --disable-log-server --disable-log-client --disable-openssl --disable-nls --enable-zlib=builtin \
-    lt_cv_prog_gnu_ld=no
+    --disable-log-server --disable-log-client --disable-openssl --disable-nls --enable-zlib=builtin
 make -j "${COOKBOOK_MAKE_JOBS}"
 make install DESTDIR="${COOKBOOK_STAGE}" INSTALL_OWNER=
 rm "${COOKBOOK_STAGE}"/usr/libexec/sudo/*.{a,la}

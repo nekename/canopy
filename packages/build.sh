@@ -42,6 +42,8 @@ done
 export TARGET=x86_64-apple-darwin REDOXER_USE_CLANG=1 REDOXER_TOOLCHAIN COOKBOOK_COMPRESSED=true COOKBOOK_VERBOSE=false \
     COOKBOOK_LOGS=true COOKBOOK_CLEAN_BUILD=true CI=1
 REDOXER_TOOLCHAIN=$(rustc --print sysroot)
+# Otherwise, libtool takes the linker for GNU ld.
+export lt_cv_prog_gnu_ld=no
 export CANOPY_SDK=$sdk CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros" SDKROOT=$sdk MACOSX_DEPLOYMENT_TARGET=26.5
 cd $cookbook
 [ $# != 0 ] || set -- --filesystem=$root/packages/canopy.toml
