@@ -1,0 +1,27 @@
+Leave out messages about the resources that drivers ask for
+
+There are several for each device. Resources that are not available are still reported.
+---
+--- a/haiku/freebsd_network/bus.cpp
++++ b/haiku/freebsd_network/bus.cpp
+@@ -216,9 +216,6 @@
+ 		&& type != SYS_RES_IOPORT)
+ 		return NULL;
+ 
+-	device_printf(dev, "bus_alloc_resource(%i, [%i], 0x%lx, 0x%lx, 0x%lx,"
+-		"0x%" B_PRIx32 ")\n", type, *rid, start, end, count, flags);
+-
+ 	// maybe a local array of resources is enough
+ 	res = (struct resource *)malloc(sizeof(struct resource));
+ 	if (res == NULL)
+--- a/xnu/pd_fbsd_os.cpp
++++ b/xnu/pd_fbsd_os.cpp
+@@ -1530,8 +1530,6 @@
+ 		intr->release();
+ 		return NULL;
+ 	}
+-	IOLog("fbsdkpi: interrupt %d of %s uses iokit source %d%s\n", index, nub->getName(), iokitIndex,
+-	    pci != NULL && index > 0 ? " (msi)" : pci != NULL ? " (legacy line)" : "");
+ 	// boot-arg pdamdgpu_intr_off=1 leaves an amd gpu's interrupt disabled, to tell a freeze in interrupt
+ 	// handling from one in the driver's own work, the driver's waits then time out instead
+ 	int off = 0;

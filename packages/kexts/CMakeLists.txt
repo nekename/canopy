@@ -45,6 +45,8 @@ add_subdirectory(pthread)
 add_subdirectory(IOACPIFamily)
 add_subdirectory(${PUREDARWIN_KEXTS}/Bus/PDSPIFamily PDSPIFamily)
 add_subdirectory(${PUREDARWIN_KEXTS}/Platform/PDACPIPlatform PDACPIPlatform)
+# Without the list of the firmware's tables
+target_compile_definitions(PDACPIPlatform PRIVATE UACPI_DEFAULT_LOG_LEVEL=UACPI_LOG_WARN)
 add_subdirectory(AppleAPIC)
 add_subdirectory(IOPCIFamily)
 add_subdirectory(AppleI386PCI)

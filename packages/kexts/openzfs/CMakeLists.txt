@@ -47,5 +47,8 @@ target_compile_options(zfs PRIVATE -fno-builtin-printf
     "SHELL:-include ${CMAKE_CURRENT_BINARY_DIR}/zfs_config.h"
     "SHELL:-include ${source}/include/sys/simd_config.h"
     "SHELL:-include ${source}/module/zstd/include/zstd_compat_wrapper.h")
+# OpenZFS keeps its debug messages in memory, and also copies them to the console. kprintf sends the copies to the serial
+# port instead, if the boot argument debug asks for that.
+set_source_files_properties(${source}/module/os/macos/zfs/zfs_debug.c PROPERTIES COMPILE_DEFINITIONS printf=kprintf)
 target_link_libraries(zfs PRIVATE IOStorageFamilyHeaders)
 install(TARGETS zfs DESTINATION System/Library/Extensions)

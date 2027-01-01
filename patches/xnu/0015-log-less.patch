@@ -1,0 +1,164 @@
+Leave out messages that say nothing is wrong
+
+They appear at every start, before there is a root filesystem to look for files on, for every network interface, or for every
+program as there is no shared cache of libraries, which Canopy does without. Some were on top of the login prompt.
+---
+--- a/bsd/kern/kdebug_triage.c
++++ b/bsd/kern/kdebug_triage.c
+@@ -365,7 +365,6 @@
+ 
+ 	ktriage_subsystems_strings[subsystem].num_strings = subsystem_strings->num_strings;
+ 	ktriage_subsystems_strings[subsystem].strings = subsystem_strings->strings;
+-	printf("ktriage_register_subsystem_strings: set subsystem %u strings\n", subsystem);
+ 
+ 	ktriage_unlock();
+ 
+--- a/bsd/kern/kern_aio.c
++++ b/bsd/kern/kern_aio.c
+@@ -2436,9 +2436,7 @@
+ 		aio_workq_init(&aio_anchor.aio_async_workqs[i]);
+ 	}
+ 
+-	if (bootarg_aio_new_workq) {
+-		printf("New aio workqueue implementation selected\n");
+-	} else {
++	if (!bootarg_aio_new_workq) {
+ 		_aio_create_worker_threads(aio_worker_threads);
+ 	}
+ 
+--- a/bsd/net/dlil.c
++++ b/bsd/net/dlil.c
+@@ -909,8 +909,6 @@
+ 	 * legacy model (IFNET_INIT_LEGACY)
+ 	 */
+ 	if ((ifp->if_eflags & IFEF_TXSTART) == 0) {
+-		DLIL_PRINTF("skip attaching fsw to %s using legacy TX model\n",
+-		    if_name(ifp));
+ 		return FALSE;
+ 	}
+ 	bzero(&nexus_fsw, sizeof(nexus_fsw));
+@@ -1618,15 +1616,11 @@
+ 	 */
+ 	lck_mtx_lock(&dlil_thread_sync_lock);
+ 	while (dlil_pending_thread_cnt != 0) {
+-		DLIL_PRINTF("%s: Waiting for all the create dlil kernel "
+-		    "threads to get scheduled at least once.\n", __func__);
+ 		(void) msleep(&dlil_pending_thread_cnt, &dlil_thread_sync_lock,
+ 		    (PZERO - 1), __func__, NULL);
+ 		LCK_MTX_ASSERT(&dlil_thread_sync_lock, LCK_ASSERT_OWNED);
+ 	}
+ 	lck_mtx_unlock(&dlil_thread_sync_lock);
+-	DLIL_PRINTF("%s: All the created dlil kernel threads have been "
+-	    "scheduled at least once. Proceeding.\n", __func__);
+ }
+ 
+ __private_extern__ int
+@@ -5291,16 +5285,11 @@
+ 	 */
+ 	lck_mtx_lock(&ifp->if_ref_lock);
+ 	while (ifp->if_threads_pending != 0) {
+-		DLIL_PRINTF("%s: Waiting for all kernel threads created for "
+-		    "interface %s to get scheduled at least once.\n",
+-		    __func__, ifp->if_xname);
+ 		(void) msleep(&ifp->if_threads_pending, &ifp->if_ref_lock, (PZERO - 1),
+ 		    __func__, NULL);
+ 		LCK_MTX_ASSERT(&ifp->if_ref_lock, LCK_ASSERT_OWNED);
+ 	}
+ 	lck_mtx_unlock(&ifp->if_ref_lock);
+-	DLIL_PRINTF("%s: All kernel threads created for interface %s have been scheduled "
+-	    "at least once. Proceeding.\n", __func__, ifp->if_xname);
+ 
+ 	/* Final mark this ifnet as attached. */
+ 	ifnet_lock_exclusive(ifp);
+--- a/bsd/vfs/vfs_lookup.c
++++ b/bsd/vfs/vfs_lookup.c
+@@ -583,8 +583,6 @@
+ 		} else if (fdt_flag_test(&p->p_fd, FD_CHROOT)) {
+ 			/* This should be a panic */
+ 			printf("p->p_fd.fd_rdir is not set\n");
+-		} else {
+-			printf("rootvnode is not set\n");
+ 		}
+ 		lck_rw_unlock_shared(&rootvnode_rw_lock);
+ 		proc_dirs_unlock_shared(p);
+--- a/osfmk/kern/trap_telemetry.c
++++ b/osfmk/kern/trap_telemetry.c
+@@ -948,7 +948,6 @@
+ void
+ trap_telemetry_init(void)
+ {
+-	printf(TAG "trap_telemetry_init\n");
+ 	SPLAY_INIT(&telemetry_splay_tree);
+ 
+ 	drain_record_submission_buffer_callout = thread_call_allocate_with_options(
+--- a/osfmk/vm/vm_compressor_backing_store.c
++++ b/osfmk/vm/vm_compressor_backing_store.c
+@@ -493,7 +493,6 @@
+ 	 */
+ 	thread_t thread;
+ 
+-	vm_log("creating swapout thread\n");
+ 
+ 	sched_cond_init(&vm_swapout_cond);
+ 	if (kernel_thread_create(vm_swapout_thread_continue, NULL,
+@@ -504,7 +503,6 @@
+ 	vm_swapout_thread = thread;
+ 	thread = THREAD_NULL;
+ 
+-	vm_log("creating swapfile creation thread\n");
+ 	if (kernel_thread_create(vm_swapfile_create_thread_continue, NULL,
+ 	    BASEPRI_VM, &thread) != KERN_SUCCESS) {
+ 		panic("vm_swapfile_create_thread: create failed");
+@@ -513,7 +511,6 @@
+ 	vm_swapfile_create_thread = thread;
+ 	thread = THREAD_NULL;
+ 
+-	vm_log("creating swapfile GC thread\n");
+ 	if (kernel_thread_create(vm_swapfile_gc_thread_continue, NULL,
+ 	    BASEPRI_VM, &thread) != KERN_SUCCESS) {
+ 		panic("vm_swapfile_gc_thread: create failed");
+@@ -550,17 +547,14 @@
+ 	swapfile_reclaim_threshold_segs = ((17 * (MAX_SWAP_FILE_SIZE / compressed_swap_chunk_size)) / 10);
+ 	swapfile_reclam_minimum_segs = ((13 * (MAX_SWAP_FILE_SIZE / compressed_swap_chunk_size)) / 10);
+ 
+-	vm_log("starting swapout thread\n");
+ 	thread_mtx_lock(vm_swapout_thread);
+ 	thread_start(vm_swapout_thread);
+ 	thread_mtx_unlock(vm_swapout_thread);
+ 
+-	vm_log("starting swapfile creation thread\n");
+ 	thread_mtx_lock(vm_swapfile_create_thread);
+ 	thread_start(vm_swapfile_create_thread);
+ 	thread_mtx_unlock(vm_swapfile_create_thread);
+ 
+-	vm_log("starting swapfile GC thread\n");
+ 	thread_mtx_lock(vm_swapfile_gc_thread);
+ 	thread_start(vm_swapfile_gc_thread);
+ 	thread_mtx_unlock(vm_swapfile_gc_thread);
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -94,7 +94,7 @@
+ int shared_region_version = 3;
+ 
+ /* trace level, output is sent to the system log file */
+-int shared_region_trace_level = SHARED_REGION_TRACE_ERROR_LVL;
++int shared_region_trace_level = SHARED_REGION_TRACE_NONE_LVL;
+ 
+ /* should local (non-chroot) shared regions persist when no task uses them ? */
+ int shared_region_persistence = 0;      /* no by default */
+--- a/security/mac_base.c
++++ b/security/mac_base.c
+@@ -744,13 +744,11 @@
+ 	mac_policy_list.numloaded++;
+ 
+ 	/* Per-policy initialization. */
+-	printf("calling mpo_policy_init for %s\n", mpc->mpc_name);
+ 	if (mpc->mpc_ops->mpo_policy_init != NULL) {
+ 		(*(mpc->mpc_ops->mpo_policy_init))(mpc);
+ 	}
+ 
+ 	if (mac_late && mpc->mpc_ops->mpo_policy_initbsd != NULL) {
+-		printf("calling mpo_policy_initbsd for %s\n", mpc->mpc_name);
+ 		(*(mpc->mpc_ops->mpo_policy_initbsd))(mpc);
+ 	}
+ 
