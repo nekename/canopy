@@ -21,6 +21,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | `less`, `man`, `nano`, `file`, `tree`, `htop`, `tmux`, `jq`, `rg` | [less](https://www.greenwoodsoftware.com/less/), [mandoc](https://mandoc.bsd.lv/), [nano](https://www.nano-editor.org/), [file](https://www.darwinsys.com/file/), [tree](https://oldmanprogrammer.net/source.php?dir=projects/tree), [htop](https://htop.dev/), [tmux](https://tmux.github.io/), [jq](https://jqlang.org/), [ripgrep](https://github.com/BurntSushi/ripgrep) |
 | `git`, `curl`, `ssh`, `rsync` | [Git](https://git-scm.com/), [curl](https://curl.se/), [OpenSSH](https://www.openssh.org/), [rsync](https://rsync.samba.org/) |
 | `nc`, `traceroute`, `tcpdump` | See [network.md](network.md) |
+| `pw` | FreeBSD's, see [accounts.md](accounts.md) |
 | `login`, `passwd`, `su`, `sudo` | See [accounts.md](accounts.md) |
 | `ioreg` | Apple's IOKitTools |
 | `ifconfig`, `route`, `ping`, `ping6`, `arp`, `ndp`, `netstat` | Apple's network_cmds |
@@ -31,7 +32,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 
 `/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the [accounts](accounts.md), the shell's settings and `/etc/hosts`.
 
-`/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, change the shell in `/etc/passwd` to `/bin/fish`.
+`/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, run `sudo pw usermod <name> -s /bin/fish`. `EDITOR` is nano.
 
 Apple's collections have no usable makefiles, so `packages/recipes/core/apple.sh` compiles the tools that are missing elsewhere one by one.
 

@@ -9,11 +9,12 @@
 | `root` | Administration |
 | `cosmic-greeter` | Runs the desktop's login screen. It has no password |
 
-There is nothing to create accounts with yet. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
+`sudo pw useradd <name> -m` creates an account, `pw usermod` and `pw userdel` change and remove it, and `sudo passwd <name>` sets its password. What new accounts get is in `/etc/pw.conf`. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
 
 | Part | Source |
 | --- | --- |
 | `getty`, `login`, `passwd` | Apple's system_cmds |
+| `pw` | FreeBSD's, with the file functions of Apple's `pwd_mkdb` |
 | `su` | Apple's shell_cmds |
 | `sudo` | [sudo](https://www.sudo.ws), unmodified |
 | PAM, which checks passwords for `login`, `su` and `sudo`, as set in `/etc/pam.d` | Apple's OpenPAM and pam_modules |
@@ -30,7 +31,7 @@ The `console` service (see [init.md](init.md)) runs `getty`, which takes the con
 
 macOS keeps accounts in Open Directory, which is closed source. The kernel is therefore built without the interface through which it asks for them (see [kernel.md](kernel.md)), and `pam_unix` from OpenPAM, which macOS leaves out, checks the passwords.
 
-Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a member of `admin` and as another user, changing a password, and `reboot`. With `sudo`: the same users, other target users, remembered passwords, `NOEXEC`, and stopping programs with Ctrl-C and Ctrl-Z.
+Tested in QEMU: logging in and out, wrong passwords and unknown names, `su` as a member of `admin` and as another user, changing a password, adding and removing an account with `pw`, and `reboot`. With `sudo`: the same users, other target users, remembered passwords, `NOEXEC`, and stopping programs with Ctrl-C and Ctrl-Z.
 
 ## Limitations
 

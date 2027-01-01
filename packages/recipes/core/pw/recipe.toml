@@ -1,0 +1,35 @@
+[package]
+description = "FreeBSD's tool to add, change and remove users and groups"
+version = "15.2"
+dependencies = ["system_cmds"]
+
+[source]
+path = "/build/src/freebsd/usr.sbin/pw"
+
+# The files of Apple's pwd_mkdb check lines of /etc/master.passwd, as those of FreeBSD's do.
+[build]
+template = "custom"
+script = """
+libutil=/build/src/freebsd/lib/libutil
+pwd_mkdb=/canopy/upstream/system_cmds/pwd_mkdb
+mkdir -p include/sys "${COOKBOOK_STAGE}"/{etc,usr/{sbin,share/{man/man{5,8},skel}}}
+touch include/sys/_stdint.h include/login_cap.h
+cp $libutil/libutil.h include/
+# Apple's pwd_mkdb has another name for the option that only checks the file.
+cp "${COOKBOOK_SOURCE}"/*.c ./
+sed -i 's/"-C"/"-c"/' pwupd.c
+${CC} -w -Os -include "${COOKBOOK_RECIPE}/freebsd.h" -Iinclude -I$pwd_mkdb -I"${COOKBOOK_SOURCE}" *.c \\
+    $libutil/{pw_util,gr_util,flopen}.c $pwd_mkdb/pw_scan.c -o "${COOKBOOK_STAGE}/usr/sbin/pw"
+cp "${COOKBOOK_SOURCE}/pw.conf.5" "${COOKBOOK_STAGE}/usr/share/man/man5/"
+cp "${COOKBOOK_SOURCE}/pw.8" "${COOKBOOK_STAGE}/usr/share/man/man8/"
+cat > "${COOKBOOK_STAGE}/etc/pw.conf" <<'X'
+# What pw gives new accounts, see pw.conf(5). IDs of people start at 501, as on macOS.
+home = /Users
+homemode = 0700
+shells = bash fish sh
+defaultshell = bash
+defaultgroup = staff
+minuid = 501
+mingid = 501
+X
+"""
