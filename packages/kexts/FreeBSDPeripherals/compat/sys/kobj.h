@@ -21,8 +21,8 @@ typedef struct {
 	} ops[1];
 } *kobj_t;
 
-#define KOBJOPLOOKUP(dev, op) _m = storage_method((device_t)(dev), ID_##op, op##_desc.deflt.func)
-kobjop_t storage_method(device_t dev, int id, kobjop_t otherwise);
+#define KOBJOPLOOKUP(dev, op) _m = compat_method((device_t)(dev), ID_##op, op##_desc.deflt.func)
+kobjop_t compat_method(device_t dev, int id, kobjop_t otherwise);
 kobj_method_t *kobj_lookup_method(void *dev, kobj_method_t **cache, kobjop_desc_t desc);
 void kobj_error_method(void);
 
@@ -43,10 +43,10 @@ enum {
 };
 
 #define BUS_READ_IVAR(bus, dev, index, value) \
-	((int (*)(device_t, device_t, int, uintptr_t *))storage_method(bus, ID_bus_read_ivar, \
+	((int (*)(device_t, device_t, int, uintptr_t *))compat_method(bus, ID_bus_read_ivar, \
 	    kobj_error_method))(bus, dev, index, value)
 #define BUS_WRITE_IVAR(bus, dev, index, value) \
-	((int (*)(device_t, device_t, int, uintptr_t))storage_method(bus, ID_bus_write_ivar, \
+	((int (*)(device_t, device_t, int, uintptr_t))compat_method(bus, ID_bus_write_ivar, \
 	    kobj_error_method))(bus, dev, index, value)
 
 // The layer's version returns nothing.

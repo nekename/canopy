@@ -3,7 +3,7 @@ include(/build/src/fbsdkpi/fbsdkpi.cmake)
 include(${FBSDKPI_DIR}/drm/drm.cmake)
 
 set(FREEBSD /build/src/freebsd/sys)
-set(STORAGE ${CMAKE_CURRENT_SOURCE_DIR}/../../FreeBSDStorage)
+set(PERIPHERALS ${CMAKE_CURRENT_SOURCE_DIR}/../../FreeBSDPeripherals)
 set(NAMES ${FBSDKPI_NAMES} ${FBSDKPI_LKPI_NAMES} ${FBSDKPI_DRM_NAMES})
 pd_drm_layout(${PD_DRMKMOD_DIR} DRM_INCLUDES DRM_DEFINITIONS DRM_OPTIONS)
 pd_drm_core_includes(${PD_DRMKMOD_DIR} DRM_CORE_INCLUDES)
@@ -32,11 +32,11 @@ _fbsdkpi_objects(VirtIOGPU_linux
         ${DRM_OPTIONS}
         "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/linux.h")
 
-# virtio is built as in FreeBSDStorage.
+# virtio is built as in FreeBSDPeripherals.
 _fbsdkpi_objects(VirtIOGPU_freebsd
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/bus.c
-        ${STORAGE}/kernel.c
+        ${PERIPHERALS}/kernel.c
         ${FREEBSD}/dev/virtio/virtio.c
         ${FREEBSD}/dev/virtio/virtio_bus_if.c
         ${FREEBSD}/dev/virtio/virtio_if.c
@@ -45,11 +45,11 @@ _fbsdkpi_objects(VirtIOGPU_freebsd
         ${FREEBSD}/dev/virtio/pci/virtio_pci_if.c
         ${FREEBSD}/dev/virtio/pci/virtio_pci_modern.c
         ${FREEBSD}/kern/subr_sglist.c
-    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${STORAGE}/compat
+    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${PERIPHERALS}/compat
     DEFINITIONS FBSD_DRIVER=1 _XOPEN_SOURCE
     OPTIONS
         ${NAMES}
-        "SHELL:-include ${STORAGE}/compat/freebsd.h"
+        "SHELL:-include ${PERIPHERALS}/compat/freebsd.h"
         "SHELL:-iquote ${FREEBSD}/dev/virtio"
         "SHELL:-iquote ${FREEBSD}/dev/virtio/pci"
         "SHELL:-idirafter ${FREEBSD}"

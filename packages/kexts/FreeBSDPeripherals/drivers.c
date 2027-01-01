@@ -1,6 +1,6 @@
 // The FreeBSD drivers in this extension.
 #include <sys/bus.h>
-#include "storage.h"
+#include "iokit.h"
 
 #define DRIVERS(DRIVER) \
 	DRIVER(aac, pci) \
@@ -111,7 +111,7 @@ static const struct {
 
 device_method_signature_t resolve_device_method(driver_t *driver, int id);
 
-HAIKU_FBSD_DRIVERS_GLUE(FreeBSDStorage);
+HAIKU_FBSD_DRIVERS_GLUE(FreeBSDPeripherals);
 HAIKU_DRIVER_REQUIREMENTS(FBSD_TASKQUEUES);
 
 // Lists the drivers for devices on a bus, or for one device on it if that is named.
@@ -140,7 +140,7 @@ __haiku_select_miibus_driver(device_t dev)
 
 // Lets drivers change a bus before its devices attach.
 void
-storage_identify_children(device_t dev)
+compat_identify_children(device_t dev)
 {
 	driver_t *drivers[nitems(all) + 1];
 
@@ -155,7 +155,7 @@ storage_identify_children(device_t dev)
 }
 
 driver_t *
-storage_driver(const char *name)
+compat_driver(const char *name)
 {
 	for (int i = 0; name != NULL && i < nitems(all); i++) {
 		if (strcmp((*all[i].driver)->name, name) == 0)
@@ -181,8 +181,8 @@ __haiku_init_hardware(void)
 {
 	driver_t *drivers[nitems(all) + 1];
 
-	if (storage_ps2 != NULL) {
-		storage_ps2_attach();
+	if (compat_ps2 != NULL) {
+		compat_ps2_attach();
 		return;
 	}
 	find_drivers("pci", "", drivers);

@@ -1,4 +1,4 @@
-// FreeBSDStorage has a stand-in for this header, as it has no packets.
+// FreeBSDPeripherals has a stand-in for this header, as it has no packets.
 #pragma once
 #include <compat/sys/mbuf.h>
 

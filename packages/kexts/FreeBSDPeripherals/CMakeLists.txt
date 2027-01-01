@@ -1,4 +1,4 @@
-# FreeBSD's storage drivers on the FreeBSD compatibility layer in PureDarwin.
+# FreeBSD's drivers for storage, USB, input devices and sound cards, on the FreeBSD compatibility layer in PureDarwin.
 include(/build/src/fbsdkpi/fbsdkpi.cmake)
 
 set(FREEBSD /build/src/freebsd/sys)
@@ -7,15 +7,15 @@ set(FREEBSD /build/src/freebsd/sys)
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include/dev)
 file(CREATE_LINK ${FREEBSD}/dev/usb ${CMAKE_CURRENT_BINARY_DIR}/include/dev/usb SYMBOLIC)
 
-add_fbsdkpi_driver(FreeBSDStorage
+add_fbsdkpi_driver(FreeBSDPeripherals
     SHARED
-    CLASS FreeBSDStorageController
-    BUNDLE_IDENTIFIER org.canopy.driver.FreeBSDStorage
+    CLASS FreeBSDPeripheralController
+    BUNDLE_IDENTIFIER org.canopy.driver.FreeBSDPeripherals
     INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
     INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/compat ${CMAKE_CURRENT_BINARY_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}
     DEFINITIONS NVME_USE_NVD=1
     XNU_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDStorage.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/FreeBSDPeripherals.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/nodes.cpp
     SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/console.c
@@ -263,7 +263,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/virtio/scsi/virtio_scsi.c
         ${FREEBSD}/dev/vmware/pvscsi/pvscsi.c)
 
-target_compile_options(FreeBSDStorage_driver PRIVATE
+target_compile_options(FreeBSDPeripherals_driver PRIVATE
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/compat/freebsd.h"
     "SHELL:-iquote ${FREEBSD}/dev/nvme"
     "SHELL:-iquote ${FREEBSD}/dev/virtio"
@@ -284,8 +284,8 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
 set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
 set_property(SOURCE ${FREEBSD}/dev/evdev/evdev.c APPEND PROPERTY
     COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/evdev-sysctl.h)
-get_target_property(sources FreeBSDStorage_driver SOURCES)
+get_target_property(sources FreeBSDPeripherals_driver SOURCES)
 list(FILTER sources INCLUDE REGEX "/sound|/libnv/")
 set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/sound.h)
-target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(FreeBSDStorage.kext PRIVATE IOStorageFamilyHeaders)
+target_include_directories(FreeBSDPeripherals.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(FreeBSDPeripherals.kext PRIVATE IOStorageFamilyHeaders)

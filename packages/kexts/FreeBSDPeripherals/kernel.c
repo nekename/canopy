@@ -1,4 +1,4 @@
-// The parts of FreeBSD's kernel, other than disks, that storage drivers and virtio need and the compatibility layer
+// The parts of FreeBSD's kernel, other than disks, that the drivers need and the compatibility layer
 // leaves out.
 #include <sys/param.h>
 #include <sys/kthread.h>
@@ -6,7 +6,7 @@
 #include <sys/sbuf.h>
 #include <machine/stdarg.h>
 #include <shared.h>
-#include "storage.h"
+#include "iokit.h"
 
 device_method_signature_t resolve_device_method(driver_t *driver, int id);
 
@@ -57,7 +57,7 @@ kobj_error_method(void)
 }
 
 kobjop_t
-storage_method(device_t dev, int id, kobjop_t otherwise)
+compat_method(device_t dev, int id, kobjop_t otherwise)
 {
 	device_method_signature_t method = NULL;
 
@@ -67,9 +67,9 @@ storage_method(device_t dev, int id, kobjop_t otherwise)
 }
 
 int
-storage_call(device_t dev, int id)
+compat_call(device_t dev, int id)
 {
-	int (*method)(device_t) = (int (*)(device_t))storage_method(dev, id, NULL);
+	int (*method)(device_t) = (int (*)(device_t))compat_method(dev, id, NULL);
 
 	return (method != NULL ? method(dev) : ENXIO);
 }
@@ -103,7 +103,7 @@ struct attaching {
 static LIST_HEAD(, attaching) attaching = LIST_HEAD_INITIALIZER(attaching); // changed with Giant held
 
 device_t
-storage_attaching_child(void)
+compat_attaching_child(void)
 {
 	struct attaching *a;
 	device_t child = NULL;
@@ -139,7 +139,7 @@ device_probe_and_attach(device_t dev)
 
 // The layer's version attaches devices again if they were attached already.
 int
-storage_attach_children(device_t dev)
+compat_attach_children(device_t dev)
 {
 	device_t *children;
 	int count, error;
@@ -157,7 +157,7 @@ kobj_lookup_method(void *dev, kobj_method_t **cache, kobjop_desc_t desc)
 {
 	static kobj_method_t own;
 
-	return (storage_method(dev, desc->id, NULL) != NULL ? &own : &desc->deflt);
+	return (compat_method(dev, desc->id, NULL) != NULL ? &own : &desc->deflt);
 }
 
 device_t
@@ -187,7 +187,7 @@ sound_forget(device_t dev)
 static int
 detach_child(device_t dev, device_t child)
 {
-	bus_child_detached_t *detached = (bus_child_detached_t *)storage_method(dev, ID_bus_child_detached, NULL);
+	bus_child_detached_t *detached = (bus_child_detached_t *)compat_method(dev, ID_bus_child_detached, NULL);
 	int error;
 
 	if (!device_is_attached(child))
@@ -201,9 +201,9 @@ detach_child(device_t dev, device_t child)
 }
 
 int
-storage_delete_child(device_t dev, device_t child)
+compat_delete_child(device_t dev, device_t child)
 {
-	bus_child_deleted_t *deleted = (bus_child_deleted_t *)storage_method(dev, ID_bus_child_deleted, NULL);
+	bus_child_deleted_t *deleted = (bus_child_deleted_t *)compat_method(dev, ID_bus_child_deleted, NULL);
 	int error = detach_child(dev, child);
 
 	if (error == 0)
@@ -216,7 +216,7 @@ storage_delete_child(device_t dev, device_t child)
 }
 
 int
-storage_detach_children(device_t dev)
+compat_detach_children(device_t dev)
 {
 	device_t *children;
 	int count, error;
@@ -310,7 +310,7 @@ char *unmapped_buf = unmapped;
 
 // Drivers write out what their controllers have cached.
 void
-storage_shutdown(void)
+compat_shutdown(void)
 {
 	EVENTHANDLER_INVOKE(shutdown_post_sync, 0);
 	EVENTHANDLER_INVOKE(shutdown_final, 0);

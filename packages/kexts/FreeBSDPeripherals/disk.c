@@ -19,7 +19,7 @@
 #include <cam/cam_xpt_internal.h>
 #include <cam/scsi/scsi_all.h>
 
-#include "storage.h"
+#include "iokit.h"
 
 void *pd_pci_iokit_device(uint8_t bus, uint8_t device, uint8_t function);
 
@@ -216,8 +216,8 @@ disk_create(struct disk *disk, int version)
 	state->info.disk = disk;
 	// CAM finds disks on threads of its own, long after their controller attached.
 	dev = storage_is_cam(disk) ? ((struct cam_periph *)disk->d_drv1)->path->bus->parent_dev :
-	    storage_attaching_child();
-	state->info.controller = storage_controller(dev == NULL ? NULL :
+	    compat_attaching_child();
+	state->info.controller = compat_controller(dev == NULL ? NULL :
 	    pd_pci_iokit_device(pci_get_bus(dev), pci_get_slot(dev), pci_get_function(dev)));
 	disk->d_geom = (void *)state;
 	disk->d_devstat = &storage_stat;
@@ -358,7 +358,7 @@ load_done(void *arg, bus_dma_segment_t *segments, int count, int error)
 {
 	struct load *load = arg;
 
-	load->error = storage_error(error);
+	load->error = compat_error(error);
 	load->callback(load->arg, segments, count, load->error);
 }
 
@@ -395,5 +395,5 @@ bus_dmamap_load_bio(bus_dma_tag_t tag, bus_dmamap_t map, struct bio *bio,
 void
 getnanotime(struct timespec *ts)
 {
-	storage_time(&ts->tv_sec, &ts->tv_nsec);
+	compat_time(&ts->tv_sec, &ts->tv_nsec);
 }

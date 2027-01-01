@@ -22,11 +22,11 @@ foreach(name acphy amphy atphy axphy bmtphy brgphy ciphy e1000phy gentbi icsphy 
     list(APPEND SINGLE ${FREEBSD}/dev/mii/${name}.c)
 endforeach()
 
-# virtio is built as in FreeBSDStorage, whose disks use it too.
-set(STORAGE ${CMAKE_CURRENT_SOURCE_DIR}/../FreeBSDStorage)
+# virtio is built as in FreeBSDPeripherals, whose disks use it too.
+set(PERIPHERALS ${CMAKE_CURRENT_SOURCE_DIR}/../FreeBSDPeripherals)
 _fbsdkpi_objects(FreeBSDNetwork_virtio
     SOURCES
-        ${STORAGE}/kernel.c
+        ${PERIPHERALS}/kernel.c
         ${FREEBSD}/dev/virtio/virtio.c
         ${FREEBSD}/dev/virtio/virtio_bus_if.c
         ${FREEBSD}/dev/virtio/virtio_if.c
@@ -37,7 +37,7 @@ _fbsdkpi_objects(FreeBSDNetwork_virtio
         ${FREEBSD}/dev/virtio/pci/virtio_pci_legacy.c
         ${FREEBSD}/dev/virtio/pci/virtio_pci_modern.c
         ${FREEBSD}/kern/subr_sglist.c
-    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/virtio ${STORAGE}/compat ${CMAKE_CURRENT_BINARY_DIR}/include
+    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/virtio ${PERIPHERALS}/compat ${CMAKE_CURRENT_BINARY_DIR}/include
     DEFINITIONS FBSD_DRIVER=1 _XOPEN_SOURCE
     OPTIONS
         $<TARGET_PROPERTY:FreeBSDNetwork_record,COMPILE_OPTIONS>

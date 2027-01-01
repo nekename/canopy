@@ -7,7 +7,7 @@
 #include <dev/atkbdc/atkbdcreg.h>
 #include <isa/isareg.h>
 #include <shared.h>
-#include "storage.h"
+#include "iokit.h"
 
 static struct resource *
 ps2_alloc_resource(device_t dev, device_t child, int type, int *rid, unsigned long start, unsigned long end,
@@ -33,7 +33,7 @@ ps2_setup_intr(device_t dev, device_t child, struct resource *r, int flags, driv
     driver_intr_t *handler, void *arg, void **cookie)
 {
 	*cookie = NULL;
-	return (storage_ps2_interrupt(rman_get_start(r), handler, arg) == 0 ? 0 : ENXIO);
+	return (compat_ps2_interrupt(rman_get_start(r), handler, arg) == 0 ? 0 : ENXIO);
 }
 
 static device_t
@@ -57,7 +57,7 @@ static driver_t ps2_driver = { ATKBDC_DRIVER_NAME, ps2_methods, 1 };
 
 // Both find their devices with Giant held.
 void
-storage_ps2_attach(void)
+compat_ps2_attach(void)
 {
 	device_t dev = device_add_child(NULL, NULL, 0);
 	atkbdc_softc_t *sc = atkbdc_get_softc(0);
@@ -81,7 +81,7 @@ storage_ps2_attach(void)
 }
 
 void
-storage_run_with_giant(void (*handler)(void *), void *arg)
+compat_run_with_giant(void (*handler)(void *), void *arg)
 {
 	mtx_lock(&Giant);
 	handler(arg);

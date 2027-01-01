@@ -4,25 +4,27 @@ FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only r
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
-## Storage
+## Peripherals
 
-`packages/kexts/FreeBSDStorage` adds what storage drivers need beyond that:
+`packages/kexts/FreeBSDPeripherals` has the drivers for storage, USB, [input devices](#input) and [sound cards](#sound). They are in one extension because they share FreeBSD's USB stack. It adds what they need beyond the layer:
 
 - `compat/` fills in definitions that the layer lacks, and corrects its error numbers, which are Haiku's. FreeBSD's own headers are searched last.
 - `disk.c` stands in for GEOM. Every FreeBSD disk driver publishes its disks through `disk_create`, so this is the only connection that further drivers need. Each disk is opened on a thread of its own, as FreeBSD learns the size of many only then.
 - `kernel.c` has the remaining kernel functions that they call.
 - `drivers.c` lists the drivers. Each names the bus that its devices are on: `pci`, or another driver such as `ahci`, which provides ports.
-- `FreeBSDStorage.cpp` attaches drivers to PCI devices and publishes the disks as `IOBlockStorageDevice`.
+- `FreeBSDPeripherals.cpp` attaches drivers to PCI devices and publishes the disks as `IOBlockStorageDevice`. `iokit.h` is what the two sides call of each other.
 
 Drivers can call each other's methods, as virtio's do. FreeBSD generates the functions for this from `*_if.m` files, which `packages/kexts/freebsd.sh` does too, with a number for each method.
 
+## Storage
+
 SATA and SCSI disks go through CAM, FreeBSD's layer for disk protocols, which finds them after their controller has attached. So do USB disks.
 
-USB comes with FreeBSD's whole USB stack, but only with its drivers for disks and [input devices](#input). Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
+USB comes with FreeBSD's whole USB stack, but only with its drivers for disks, input devices and sound cards. Devices can be plugged in and unplugged at any time. Unplugging a disk that is still open holds up the other devices of its controller until it is closed, as in FreeBSD. USB disks that only offer the newer UAS protocol are not supported.
 
 ## Input
 
-FreeBSDStorage also has the drivers for keyboards, mice, touchpads and the like, as most of them are USB devices. They are in `/dev/input` with the interface of Linux's evdev, which libinput reads.
+Keyboards, mice, touchpads and the like are in `/dev/input` with the interface of Linux's evdev, which libinput reads.
 
 - `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 8 bits are the same for every file of a device. Programs only see the number of the node. The sysctls in `kern.evdev.input` describe the devices, as on FreeBSD.
 - `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
@@ -42,7 +44,7 @@ FreeBSDStorage also has the drivers for keyboards, mice, touchpads and the like,
 
 ## Sound
 
-FreeBSDStorage has FreeBSD's sound drivers as well, as USB headsets need its USB stack, with FreeBSD's layer for playing, recording and mixing. Programs find them as FreeBSD's `/dev/dsp0`, `/dev/mixer0` and so on, and `/dev/sndstat`, which [PipeWire](desktop.md#sound) uses for the desktop.
+FreeBSD's sound drivers come with its layer for playing, recording and mixing. Programs find them as FreeBSD's `/dev/dsp0`, `/dev/mixer0` and so on, and `/dev/sndstat`, which [PipeWire](desktop.md#sound) uses for the desktop.
 
 - `compat/sound.h` and `sound.c` have what the drivers expect beyond the others. Their mixers and channels are objects with methods that are no devices, and sound devices are numbered from 0.
 - `/dev/sndstat` always gives the long list, as there are no sysctls to tell which card a device belongs to.
@@ -61,7 +63,7 @@ FreeBSDStorage has FreeBSD's sound drivers as well, as USB headsets need its USB
 
 ## Network
 
-`packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDStorage, whose disks use it too.
+`packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDPeripherals, whose disks use it too.
 
 | Drivers | Hardware | State |
 | --- | --- | --- |

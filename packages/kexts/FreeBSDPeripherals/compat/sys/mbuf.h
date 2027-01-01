@@ -1,4 +1,4 @@
-// Scatter lists support network buffers too. Storage drivers have none.
+// Scatter lists support network buffers too. The drivers here have none.
 #pragma once
 #include <sys/param.h>
 

@@ -13,14 +13,14 @@
 #include "pd_fbsd_attach.h"
 #include "pd_fbsd_driver.h"
 #include "pd_fbsd_xnu.h"
-#include "storage.h"
+#include "iokit.h"
 
 // The controller being attached. The layer attaches one at a time.
 static IOService *attaching;
 
-class FreeBSDStorageController : public IOService
+class FreeBSDPeripheralController : public IOService
 {
-	OSDeclareDefaultStructors(FreeBSDStorageController)
+	OSDeclareDefaultStructors(FreeBSDPeripheralController)
 
 public:
 	bool start(IOService *provider) override;
@@ -30,9 +30,9 @@ private:
 	void *device;
 };
 
-OSDefineMetaClassAndStructors(FreeBSDStorageController, IOService)
+OSDefineMetaClassAndStructors(FreeBSDPeripheralController, IOService)
 
-bool FreeBSDStorageController::start(IOService *provider)
+bool FreeBSDPeripheralController::start(IOService *provider)
 {
 	IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
 
@@ -57,13 +57,13 @@ bool FreeBSDStorageController::start(IOService *provider)
 	return true;
 }
 
-void FreeBSDStorageController::systemWillShutdown(IOOptionBits specifier)
+void FreeBSDPeripheralController::systemWillShutdown(IOOptionBits specifier)
 {
 	static bool done;
 
 	if (!done) {
 		done = true;
-		storage_shutdown();
+		compat_shutdown();
 	}
 	pd_fbsd_shutdown_device(device);
 	IOService::systemWillShutdown(specifier);
@@ -79,7 +79,7 @@ public:
 
 OSDefineMetaClassAndStructors(FreeBSDPS2Controller, IOService)
 
-void *storage_ps2;
+void *compat_ps2;
 static IOWorkLoop *ps2_loop;
 
 bool FreeBSDPS2Controller::start(IOService *provider)
@@ -90,18 +90,18 @@ bool FreeBSDPS2Controller::start(IOService *provider)
 
 	pdos_xnu_init();
 	pd_fbsd_driver_enter(pd_fbsd_driver_record());
-	storage_ps2 = this;
+	compat_ps2 = this;
 	pd_fbsd_attach_pci_device(nullptr);
-	storage_ps2 = nullptr;
+	compat_ps2 = nullptr;
 	pd_fbsd_driver_leave();
 	return true;
 }
 
-int storage_ps2_interrupt(int irq, void (*handler)(void *), void *arg)
+int compat_ps2_interrupt(int irq, void (*handler)(void *), void *arg)
 {
-	IOService *controller = (IOService *)storage_ps2;
+	IOService *controller = (IOService *)compat_ps2;
 	IOInterruptEventSource *source = IOInterruptEventSource::interruptEventSource(controller,
-	    controller->getProvider(), irq, ^(IOInterruptEventSource *, int) { storage_run_with_giant(handler, arg); });
+	    controller->getProvider(), irq, ^(IOInterruptEventSource *, int) { compat_run_with_giant(handler, arg); });
 
 	if (!source || ps2_loop->addEventSource(source) != kIOReturnSuccess)
 		return -1;
@@ -316,7 +316,7 @@ IOReturn FreeBSDDisk::doSynchronize(UInt64, UInt64, IOStorageSynchronizeOptions)
 	return wait.error ? kIOReturnIOError : kIOReturnSuccess;
 }
 
-void *storage_controller(void *pci)
+void *compat_controller(void *pci)
 {
 	return pci ? ((IOPCIDevice *)pci)->getClient() : attaching;
 }
@@ -331,7 +331,7 @@ void *storage_disk_found(const struct storage_disk *info)
 	FreeBSDDisk *disk = OSTypeAlloc(FreeBSDDisk);
 
 	if (!disk->initWithDisk(info) || !disk->attach((IOService *)info->controller))
-		panic("FreeBSDStorage: cannot publish %s", info->product);
+		panic("FreeBSDPeripherals: cannot publish %s", info->product);
 	disk->registerService();
 	return disk;
 }
@@ -344,7 +344,7 @@ void storage_disk_gone(void *handle)
 	disk->release();
 }
 
-void storage_time(long *seconds, long *nanoseconds)
+void compat_time(long *seconds, long *nanoseconds)
 {
 	clock_sec_t sec;
 	clock_nsec_t nsec;
@@ -354,7 +354,7 @@ void storage_time(long *seconds, long *nanoseconds)
 	*nanoseconds = nsec;
 }
 
-extern "C" unsigned long storage_physical_pages(void)
+extern "C" unsigned long compat_physical_pages(void)
 {
 	uint64_t size = 0;
 	size_t length = sizeof(size);

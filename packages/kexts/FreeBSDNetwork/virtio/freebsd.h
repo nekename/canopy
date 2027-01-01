@@ -1,7 +1,7 @@
-// Included before virtio's sources: what its network driver needs beyond the compatibility header for storage.
+// Included before virtio's sources: what its network driver needs beyond the compatibility header for FreeBSDPeripherals.
 #pragma once
 
-#include "../../FreeBSDStorage/compat/freebsd.h"
+#include "../../FreeBSDPeripherals/compat/freebsd.h"
 #include <sys/mbuf.h>
 #include <net/if.h>
 #include <net/if_var.h>
