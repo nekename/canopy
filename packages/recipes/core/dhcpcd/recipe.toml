@@ -10,9 +10,13 @@ template = "custom"
 script = """
 DYNAMIC_INIT
 rsync -a "${COOKBOOK_SOURCE}/" ./
-./configure --host=x86_64-apple-darwin25 --prefix=/usr --sbindir=/sbin --sysconfdir=/etc --libexecdir=/usr/libexec \
+DEV=yes ./configure --host=x86_64-apple-darwin25 --prefix=/usr --sbindir=/sbin --sysconfdir=/etc --libexecdir=/usr/libexec \
     --dbdir=/var/db/dhcpcd --rundir=/run/dhcpcd --without-udev \
     --privsepuser=_dhcpcd
-make -j "${COOKBOOK_MAKE_JOBS}"
-make install DESTDIR="${COOKBOOK_STAGE}"
+sed -i /export-dynamic/d config.mk # Darwin's linker lacks this option, and programs export their symbols anyway.
+# Without dhcpcd's own plugins, which are for udev
+make -j "${COOKBOOK_MAKE_JOBS}" MKDIRS=
+make install DESTDIR="${COOKBOOK_STAGE}" MKDIRS=
+mkdir -p "${COOKBOOK_STAGE}/usr/lib/dhcpcd/dev"
+${CC} -Os -Isrc ${LDFLAGS} -bundle "${COOKBOOK_RECIPE}/darwin.c" -o "${COOKBOOK_STAGE}/usr/lib/dhcpcd/dev/darwin.so"
 """

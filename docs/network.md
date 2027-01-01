@@ -11,6 +11,8 @@ Every network card is configured when it has a connection. Only [Wi-Fi](#wi-fi) 
 
 dhcpcd writes the name servers to `/etc/resolv.conf` and then makes mdnsd read them, through `packages/init/root/usr/libexec/dhcpcd-hooks`.
 
+Interfaces can come and go while dhcpcd runs. Darwin reports them as kernel events, which a plugin passes on to it (`packages/recipes/core/dhcpcd/darwin.c`).
+
 libSystem asks mdnsd through the socket `/var/run/mDNSResponder`, as on macOS. Fixed addresses can be set in `/etc/dhcpcd.conf`. An address stays when dhcpcd is stopped.
 
 On the desktop, `networkmanager1` shows the connections to COSMIC's settings and dock, and turns them on and off through dhcpcd. It adds, chooses and removes Wi-Fi networks through wpa_supplicant, which saves them, and looks for networks every 30 seconds while there is no connection.
