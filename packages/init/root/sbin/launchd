@@ -5,8 +5,8 @@ redirfd -r 0 /dev/null
 redirfd -w 1 /dev/console
 fdmove -c 2 1
 umask 022
-# Without a shared cache, the kernel would log two messages for every program that starts.
-foreground { sysctl -q vm.shared_region_trace_level=0 kern.hostname=canopy }
+# The kernel has moved the progress bar up to here. From 0 to 1024, the services move it from now on.
+foreground { redirfd -w 1 /dev/null sysctl kern.hostname=canopy kern.progressmeterenable=1 kern.progressmeter=512 }
 if { /usr/libexec/remount-root }
 if { s6-rmrf /run }
 if { s6-hiercopy /etc/s6/run /run }

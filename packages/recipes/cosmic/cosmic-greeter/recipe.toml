@@ -44,9 +44,10 @@ X
 # People's accounts start here, as on macOS.
 echo UID_MIN 501 > "${COOKBOOK_STAGE}/etc/login.defs"
 services="${COOKBOOK_STAGE}/etc/s6/services"
-mkdir -p "$services"/{greetd,cosmic-greeter-daemon}/dependencies.d "$services/default/contents.d"
+mkdir -p "$services"/{greetd,cosmic-greeter-daemon,login-screen,progress}/dependencies.d "$services/default/contents.d"
 touch "$services/default/contents.d/greetd" "$services/cosmic-greeter-daemon/dependencies.d/dbus" \\
-    "$services"/greetd/dependencies.d/{cosmic-greeter-daemon,seatd}
+    "$services"/greetd/dependencies.d/{cosmic-greeter-daemon,seatd} "$services/login-screen/dependencies.d/greetd" \\
+    "$services/progress/dependencies.d/login-screen"
 echo longrun | tee "$services/greetd/type" > "$services/cosmic-greeter-daemon/type"
 cat > "$services/greetd/run" <<'X'
 #!/usr/bin/execlineb -P
@@ -73,4 +74,9 @@ for i in $(seq 50); do
 done
 X
 chmod 755 "${COOKBOOK_STAGE}/usr/libexec/wait-for-greeter-daemon"
+# The logo and the progress bar stay until the login screen is there, for 10 seconds at most.
+echo oneshot > "$services/login-screen/type"
+cat > "$services/login-screen/up" <<'X'
+sh -c "for i in $(seq 50); do [ -S /run/cosmic-greeter/wayland-1 ] && break; sleep .2; done"
+X
 """

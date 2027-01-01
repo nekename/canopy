@@ -1,0 +1,248 @@
+Show a logo and the progress meter while the system starts in verbose mode
+
+Apple's kernel only has the meter when it hides the messages, and expects the logo from Apple's boot loader. Here, both are
+on top of the messages, which continue behind them. The meter keeps its sysctls: services move it with kern.progressmeter,
+up to 1024, after setting kern.progressmeterenable to 1, and remove it and the logo by setting that to 0. So does a
+root filesystem that cannot be mounted. The logo is in boot_logo_data.h, which packages/kernel/build.sh generates.
+---
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -106,6 +106,7 @@
+ #include "iso_font.c"
+ #if defined(XNU_TARGET_OS_OSX)
+ #include "progress_meter_data.c"
++#include "boot_logo_data.h"
+ #endif
+ 
+ #include "sys/msgbuf.h"
+@@ -1315,6 +1316,31 @@
+ 
+ #endif  /* defined(XNU_TARGET_OS_OSX) */
+ 
++/*
++ * The logo and the progress meter are on top of the text console while the system starts. The console leaves out the
++ * characters behind them, which its buffer keeps until they can be drawn.
++ */
++static boolean_t vc_boot_visible;
++static boolean_t vc_boot_done;
++/* Services move the meter, rather than the kernel. */
++static boolean_t vc_boot_user;
++static struct {
++	/* characters, without the ends */
++	unsigned int left, top, right, bottom;
++	/* pixels */
++	int logo_y, meter_y;
++} vc_boot;
++
++static boolean_t
++vc_boot_covers(unsigned int xx, unsigned int yy)
++{
++	return vc_boot_visible && xx >= vc_boot.left && xx < vc_boot.right &&
++	       yy >= vc_boot.top && yy < vc_boot.bottom && !panic_active();
++}
++
++static void vc_boot_show(void);
++static void vc_boot_hide(boolean_t done);
++
+ static boolean_t vc_progress_white =
+ #ifdef CONFIG_VC_PROGRESS_WHITE
+     TRUE;
+@@ -1369,7 +1395,13 @@
+ 	}
+ 
+ 	for (row = p; row < endp; row += rowlongs) {
++		unsigned int line = (unsigned int)((row - (uint32_t *)vinfo.v_baseaddr) / rowlongs) / ISO_CHAR_HEIGHT;
++
+ 		for (col = 0; col < rowline; col++) {
++			/* Only displays of 32 bits show the logo, where col counts pixels. */
++			if (vc_boot_covers(col / ISO_CHAR_WIDTH, line)) {
++				continue;
++			}
+ 			*(row + col) = vc_color_back;
+ 		}
+ 	}
+@@ -1615,7 +1647,7 @@
+ vc_paint_char(unsigned int xx, unsigned int yy, unsigned char ch, int attrs,
+     unsigned char ch_previous, int attrs_previous)
+ {
+-	if (!vinfo.v_depth) {
++	if (!vinfo.v_depth || vc_boot_covers(xx, yy)) {
+ 		return;
+ 	}
+ 
+@@ -1703,7 +1735,7 @@
+ 	uint32_t *where;
+ 	int line, col;
+ 
+-	if (!vinfo.v_depth) {
++	if (!vinfo.v_depth || vc_boot_covers(xx, yy)) {
+ 		return;
+ 	}
+ 
+@@ -2413,6 +2445,8 @@
+ {
+ 	int                 x, y, width, height;
+ 
++	vc_boot_hide(TRUE);
++
+ 	if (vc_progress_enable && vc_clut) {
+ 		vc_clean_boot_graphics();
+ 
+@@ -2463,6 +2497,8 @@
+ 	clock_interval_to_absolutetime_interval(1000 / 8, 1000 * 1000, &abstime);
+ 	vc_progressmeter_interval = (uint32_t)abstime;
+ #endif  /* defined(XNU_TARGET_OS_OSX) */
++
++	vc_boot_show();
+ }
+ 
+ void
+@@ -2791,6 +2827,10 @@
+ 	} else if (!vc_uiscale) {
+ 		vc_uiscale = 1;
+ 	}
++	/* The boot loader does not say how dense the display is. */
++	if (vc_uiscale == 1 && vinfo.v_height > 1600) {
++		vc_uiscale = 2;
++	}
+ }
+ 
+ void
+@@ -2802,6 +2842,8 @@
+ 	uint32_t delay;
+ 
+ 	if (boot_vinfo) {
++		vc_boot_hide(FALSE);
++
+ 		struct vc_info new_vinfo = vinfo;
+ 		boolean_t makeMapping = FALSE;
+ 
+@@ -2969,6 +3011,7 @@
+ 		gc_enable( !graphics_now );
+ 		gc_acquired = TRUE;
+ 		gc_desire_text = FALSE;
++		vc_boot_show();
+ 		break;
+ 
+ 	case kPEDisableScreen:
+@@ -3004,6 +3047,7 @@
+ 		break;
+ 
+ 	case kPEReleaseScreen:
++		vc_boot_hide(FALSE);
+ 		gc_acquired = FALSE;
+ 		gc_desire_text = FALSE;
+ 		gc_enable( FALSE );
+@@ -3176,6 +3220,9 @@
+ 			rectH   = barHeight;
+ 			rectX   = ((vinfo.v_width - barWidth) / 2) + i;
+ 			rectY   = (94 * vinfo.v_height) / 100 - 34 * vc_uiscale - (barHeight / 2);
++			if (vc_boot_visible) {
++				rectY = vc_boot.meter_y;
++			}
+ 			bx      = i;
+ 			backRow = barWidth;
+ 			break;
+@@ -3204,7 +3251,7 @@
+ 	simple_lock(&vc_progress_lock, LCK_GRP_NULL);
+ 
+ 	if (kProgressMeterUser == new_value) {
+-		if (gc_enabled || !gc_acquired || !gc_graphics_boot) {
++		if (!vc_boot_visible && (gc_enabled || !gc_acquired || !gc_graphics_boot)) {
+ 			new_value = vc_progressmeter_enable;
+ 		}
+ 	}
+@@ -3278,9 +3325,93 @@
+ 	}
+ }
+ 
++static void
++vc_boot_show(void)
++{
++	const int size = kBootLogoSize * vc_uiscale;
++	const int margin = 32 * vc_uiscale;
++	const int width = kProgressBarWidth * vc_uiscale;
++
++	if (vc_boot_done || vc_boot_visible || !vc_progress || !(1 & vc_progress_withmeter) || !gc_enabled ||
++	    !gc_buffer_size || console_is_serial() || vinfo.v_depth != 32 || vinfo.v_rotate != kDataRotate0 ||
++	    (int)vinfo.v_width < width + 2 * margin || (int)vinfo.v_height < 2 * size) {
++		return;
++	}
++
++	VCPUTC_LOCK_LOCK();
++	vc_boot.logo_y  = ((int)vinfo.v_height - size) / 2;
++	vc_boot.meter_y = vc_boot.logo_y + size + 8 * vc_uiscale;
++	vc_boot.left    = ((int)vinfo.v_width - width) / 2 / ISO_CHAR_WIDTH - margin / ISO_CHAR_WIDTH;
++	vc_boot.right   = vinfo.v_columns - vc_boot.left;
++	vc_boot.top     = vc_boot.logo_y / ISO_CHAR_HEIGHT;
++	vc_boot.bottom  = (vc_boot.meter_y + kProgressBarHeight * vc_uiscale + margin / 2) / ISO_CHAR_HEIGHT + 1;
++	vc_boot_visible = TRUE;
++	vc_progress_white = TRUE;
++	vc_blit_rect(vc_boot.left * ISO_CHAR_WIDTH, vc_boot.top * ISO_CHAR_HEIGHT, 0,
++	    (vc_boot.right - vc_boot.left) * ISO_CHAR_WIDTH, (vc_boot.bottom - vc_boot.top) * ISO_CHAR_HEIGHT,
++	    0, 0, 0, 0, NULL, NULL, 0);
++	vc_blit_rect(((int)vinfo.v_width - size) / 2, vc_boot.logo_y, 0, size, size, size, size, size, 0,
++	    vc_uiscale >= 2 ? boot_logo2x : boot_logo1x, NULL, kDataAlpha);
++	VCPUTC_LOCK_UNLOCK();
++
++	/* Continue from where the meter was, as this also happens when the console moves to another display. */
++	internal_enable_progressmeter(vc_boot_user ? kProgressMeterUser : kProgressMeterKernel);
++	simple_lock(&vc_progress_lock, LCK_GRP_NULL);
++	internal_set_progressmeter(vc_progressmeter_value);
++	if (!vc_boot_user) {
++		vc_progressmeter_diskspeed = 7 * 256;
++		clock_interval_to_deadline(0, NSEC_PER_SEC, &vc_progressmeter_deadline);
++		thread_call_enter_delayed(&vc_progressmeter_call, vc_progressmeter_deadline);
++	}
++	simple_unlock(&vc_progress_lock);
++}
++
++/* Draws the characters behind the logo, for good or until the console has moved to another display. */
++static void
++vc_boot_hide(boolean_t done)
++{
++	unsigned int xx, yy;
++
++	if (done) {
++		vc_boot_done = TRUE;
++	}
++	if (!vc_boot_visible) {
++		return;
++	}
++	internal_enable_progressmeter(kProgressMeterOff);
++
++	VCPUTC_LOCK_LOCK();
++	vc_boot_visible = FALSE;
++	if (gc_enabled && gc_buffer_size) {
++		unsigned char color = gc_color_code;
++
++		for (yy = vc_boot.top; yy < vc_boot.bottom && yy < gc_buffer_rows; yy++) {
++			for (xx = vc_boot.left; xx < vc_boot.right && xx < gc_buffer_columns; xx++) {
++				uint32_t index = yy * gc_buffer_columns + xx;
++
++				gc_update_color(COLOR_CODE_GET(gc_buffer_colorcodes[index], TRUE), TRUE);
++				gc_update_color(COLOR_CODE_GET(gc_buffer_colorcodes[index], FALSE), FALSE);
++				gc_ops.paint_char(xx, yy, gc_buffer_characters[index], gc_buffer_attributes[index], 0, 0);
++			}
++		}
++		gc_update_color(COLOR_CODE_GET(color, TRUE), TRUE);
++		gc_update_color(COLOR_CODE_GET(color, FALSE), FALSE);
++	}
++	VCPUTC_LOCK_UNLOCK();
++}
++
+ void
+ vc_enable_progressmeter(int new_value)
+ {
++	/* While the system starts, its services take over the meter and remove it when they are done. */
++	if (!vc_boot_done && !gc_graphics_boot) {
++		if (new_value) {
++			vc_boot_user = TRUE;
++		} else {
++			vc_boot_hide(TRUE);
++			return;
++		}
++	}
+ 	internal_enable_progressmeter(new_value ? kProgressMeterUser : kProgressMeterOff);
+ }
+ 

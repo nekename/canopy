@@ -1,0 +1,5 @@
+# Fills the progress bar, then removes it and the logo from the console. Packages can add what it has to wait for.
+redirfd -w 1 /dev/null
+if { sysctl kern.progressmeter=1024 }
+if { s6-sleep -m 300 }
+sysctl kern.progressmeterenable=0

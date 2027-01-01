@@ -15,13 +15,27 @@ cmake -G Ninja -S $root/upstream/AvailabilityVersions -B $obj/AvailabilityVersio
     -DDSTROOT=$CANOPY_SDK -DAV_VERSION=157.2 -DINSTALL_KERNEL_HEADERS=1
 ninja -C $obj/AvailabilityVersions install
 
+# The logo that the console shows while the system starts, as how much of each pixel it leaves empty
+logo=$obj/boot-logo
+mkdir -p $logo
+{
+    echo '#define kBootLogoSize 160'
+    for scale in 1 2; do
+        echo "static const unsigned char boot_logo${scale}x[] = {"
+        rsvg-convert -w $((160 * scale)) $root/branding/leaf-white.svg | pngtopnm -alpha | pnminvert |
+            tail -c $((160 * scale * 160 * scale)) | xxd -i
+        echo '};'
+    done
+} > $logo/new
+cmp -s $logo/new $logo/boot_logo_data.h || cp $logo/new $logo/boot_logo_data.h
+
 kernel_make() {
     make --output-sync=target -C $src/xnu "$@" \
         SDKROOT=macosx TARGET_CONFIGS="RELEASE X86_64 NONE" \
         OBJROOT=$obj/xnu DSTROOT=/build/dst SYMROOT=/build/sym \
         HOST_CC=/opt/toolchain/bin/host-cc HOST_CODESIGN=true \
         RC_DARWIN_KERNEL_VERSION=25.5.0 \
-        OTHER_CFLAGS="-include $root/packages/kernel/apple-builtins.h \
+        OTHER_CFLAGS="-include $root/packages/kernel/apple-builtins.h -I$obj/boot-logo \
             -mllvm -disable-atexit-based-global-dtor-lowering" \
         LD_KERNEL_LIBS=-lcanopy_cc_kext \
         BUILD_LTO=0 BUILD_WERROR=0 BUILD_DSYM=0 DO_CTFMERGE=0
