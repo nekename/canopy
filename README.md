@@ -26,6 +26,8 @@ Canopy aims to be compatible with
 - most command-line and graphical apps for Linux, Redox OS and other POSIX systems, built from source,
 - and existing Linux binaries, by translating their system calls.
 
+Many existing macOS builds of command-line apps also run unmodified, such as those of Node, Python and Neovim. This is a feature of Canopy, but not a goal.
+
 Modifications to each upstream project are kept minimal and kept separately as patch files, allowing for changesets to be easily maintained and re-applied on newer upstream versions.
 
 Canopy also avoids reliance on the proprietary macOS SDK, and ensures cross-platform builds by building the system within a containerised [Podman](https://podman.io/) environment.
