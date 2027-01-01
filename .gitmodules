@@ -285,13 +285,33 @@
 	shallow = true
 	path = upstream/adv_cmds
 	url = https://github.com/apple-oss-distributions/adv_cmds.git
+[submodule "upstream/awk"]
+	path = upstream/awk
+	url = https://github.com/apple-oss-distributions/awk.git
+	shallow = true
+[submodule "upstream/bc"]
+	path = upstream/bc
+	url = https://github.com/apple-oss-distributions/bc.git
+	shallow = true
 [submodule "upstream/diskdev_cmds"]
 	path = upstream/diskdev_cmds
 	url = https://github.com/apple-oss-distributions/diskdev_cmds
 	shallow = true
+[submodule "upstream/file_cmds"]
+	path = upstream/file_cmds
+	url = https://github.com/apple-oss-distributions/file_cmds.git
+	shallow = true
+[submodule "upstream/netcat"]
+	path = upstream/netcat
+	url = https://github.com/apple-oss-distributions/netcat.git
+	shallow = true
 [submodule "upstream/network_cmds"]
 	path = upstream/network_cmds
 	url = https://github.com/apple-oss-distributions/network_cmds
+	shallow = true
+[submodule "upstream/patch_cmds"]
+	path = upstream/patch_cmds
+	url = https://github.com/apple-oss-distributions/patch_cmds.git
 	shallow = true
 [submodule "upstream/shell_cmds"]
 	path = upstream/shell_cmds
@@ -300,6 +320,10 @@
 [submodule "upstream/system_cmds"]
 	path = upstream/system_cmds
 	url = https://github.com/apple-oss-distributions/system_cmds.git
+	shallow = true
+[submodule "upstream/text_cmds"]
+	path = upstream/text_cmds
+	url = https://github.com/apple-oss-distributions/text_cmds.git
 	shallow = true
 
 # Command-line tools
@@ -311,6 +335,10 @@
 	path = upstream/ctrlc
 	url = https://github.com/Detegr/rust-ctrlc.git
 	shallow = true
+[submodule "upstream/curl"]
+	path = upstream/curl
+	url = https://github.com/curl/curl.git
+	shallow = true
 [submodule "upstream/diffutils"]
 	path = upstream/diffutils
 	url = https://github.com/uutils/diffutils
@@ -319,17 +347,65 @@
 	path = upstream/fastfetch
 	url = https://github.com/fastfetch-cli/fastfetch.git
 	shallow = true
+[submodule "upstream/file"]
+	path = upstream/file
+	url = https://github.com/file/file.git
+	shallow = true
 [submodule "upstream/findutils"]
 	path = upstream/findutils
 	url = https://github.com/uutils/findutils
+	shallow = true
+[submodule "upstream/git"]
+	path = upstream/git
+	url = https://github.com/git/git.git
 	shallow = true
 [submodule "upstream/grep"]
 	path = upstream/grep
 	url = https://github.com/uutils/grep
 	shallow = true
+[submodule "upstream/htop"]
+	path = upstream/htop
+	url = https://github.com/htop-dev/htop.git
+	shallow = true
+[submodule "upstream/jq"]
+	path = upstream/jq
+	url = https://github.com/jqlang/jq.git
+	shallow = true
+[submodule "upstream/less"]
+	path = upstream/less
+	url = https://github.com/gwsw/less.git
+	shallow = true
+[submodule "upstream/libarchive"]
+	path = upstream/libarchive
+	url = https://github.com/libarchive/libarchive.git
+	shallow = true
+[submodule "upstream/nano"]
+	path = upstream/nano
+	url = https://git.savannah.gnu.org/git/nano.git
+	shallow = true
+[submodule "upstream/openssh"]
+	path = upstream/openssh
+	url = https://github.com/openssh/openssh-portable.git
+	shallow = true
+[submodule "upstream/ripgrep"]
+	path = upstream/ripgrep
+	url = https://github.com/BurntSushi/ripgrep.git
+	shallow = true
+[submodule "upstream/rsync"]
+	path = upstream/rsync
+	url = https://github.com/RsyncProject/rsync.git
+	shallow = true
 [submodule "upstream/sed"]
 	path = upstream/sed
 	url = https://github.com/uutils/sed
+	shallow = true
+[submodule "upstream/tmux"]
+	path = upstream/tmux
+	url = https://github.com/tmux/tmux.git
+	shallow = true
+[submodule "upstream/tree"]
+	path = upstream/tree
+	url = https://github.com/Old-Man-Programmer/tree.git
 	shallow = true
 
 # Accounts
@@ -351,12 +427,28 @@
 	path = upstream/dhcpcd
 	url = https://github.com/NetworkConfiguration/dhcpcd
 	shallow = true
+[submodule "upstream/libpcap"]
+	path = upstream/libpcap
+	url = https://github.com/the-tcpdump-group/libpcap.git
+	shallow = true
 [submodule "upstream/mDNSResponder"]
 	path = upstream/mDNSResponder
 	url = https://github.com/apple-oss-distributions/mDNSResponder
 	shallow = true
+[submodule "upstream/tcpdump"]
+	path = upstream/tcpdump
+	url = https://github.com/the-tcpdump-group/tcpdump.git
+	shallow = true
 
 # Libraries
+[submodule "upstream/bzip2"]
+	path = upstream/bzip2
+	url = https://gitlab.com/bzip2/bzip2.git
+	shallow = true
+[submodule "upstream/libevent"]
+	path = upstream/libevent
+	url = https://github.com/libevent/libevent.git
+	shallow = true
 [submodule "upstream/libexpat"]
 	path = upstream/libexpat
 	url = https://github.com/libexpat/libexpat
@@ -365,13 +457,39 @@
 	path = upstream/libffi
 	url = https://github.com/libffi/libffi
 	shallow = true
+[submodule "upstream/lz4"]
+	path = upstream/lz4
+	url = https://github.com/lz4/lz4.git
+	shallow = true
 [submodule "upstream/ncurses"]
 	path = upstream/ncurses
 	url = https://github.com/ThomasDickey/ncurses-snapshots
 	shallow = true
+[submodule "upstream/oniguruma"]
+	path = upstream/oniguruma
+	url = https://github.com/kkos/oniguruma.git
+	shallow = true
+[submodule "upstream/openssl"]
+	path = upstream/openssl
+	url = https://github.com/openssl/openssl.git
+	shallow = true
+[submodule "upstream/xz"]
+	path = upstream/xz
+	url = https://github.com/tukaani-project/xz.git
+	shallow = true
 [submodule "upstream/zlib"]
 	path = upstream/zlib
 	url = https://github.com/madler/zlib.git
+	shallow = true
+[submodule "upstream/zstd"]
+	path = upstream/zstd
+	url = https://github.com/facebook/zstd.git
+	shallow = true
+
+# Sound and video
+[submodule "upstream/dav1d"]
+	path = upstream/dav1d
+	url = https://code.videolan.org/videolan/dav1d.git
 	shallow = true
 
 # Graphics
@@ -408,10 +526,6 @@
 [submodule "upstream/cosmic-epoch"]
 	path = upstream/cosmic-epoch
 	url = https://github.com/pop-os/cosmic-epoch.git
-	shallow = true
-[submodule "upstream/dav1d"]
-	path = upstream/dav1d
-	url = https://code.videolan.org/videolan/dav1d.git
 	shallow = true
 [submodule "upstream/dbus"]
 	path = upstream/dbus
