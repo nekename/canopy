@@ -1,0 +1,21 @@
+[package]
+description = "Library to draw in two dimensions"
+version = "1.18.6"
+
+[source]
+path = "/build/src/cairo"
+
+[build]
+template = "custom"
+dependencies = [
+    "expat", "expat.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "glib", "glib.dev", "libpng",
+    "libpng.dev", "libx11", "libx11.dev", "pixman", "pixman.dev", "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_meson -D{fontconfig,freetype,glib,png,xcb,xlib,zlib}=enabled -Dtests=disabled -Dquartz=disabled -Dspectre=disabled -Dsymbol-lookup=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

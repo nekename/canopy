@@ -1,0 +1,18 @@
+[package]
+description = "Library to transform XML"
+version = "1.1.45"
+
+[source]
+path = "/build/src/libxslt"
+
+[build]
+template = "custom"
+dependencies = ["libxml2", "libxml2.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DLIBXSLT_WITH_{PYTHON,TESTS,CRYPTO}=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

@@ -26,7 +26,7 @@ for project in $(sed -n 's|^path = "/build/src/\([^/]*\)"|\1|p' $cookbook/recipe
     [ -d $root/upstream/$project ] || project=cosmic-epoch/$project
     $root/patches/apply.sh "$project"
     src=/build/src/$(basename "$project")
-    { [ -e "$src/Cargo.lock" ] && grep -q "\"$src\"" $cookbook/recipes/{cosmic/*,core/starship}/recipe.toml; } || continue
+    { [ -e "$src/Cargo.lock" ] && grep -q "\"$src\"" $cookbook/recipes/{cosmic/*,core/starship,libs/librsvg}/recipe.toml; } || continue
     # These recipes change the crates that they use, which the cookbook only notices if the source changes as well.
     changes=$({
         cat $root/patches/crates.sh $root/patches/crates/unix $cookbook/recipes/cosmic/cosmic.sh

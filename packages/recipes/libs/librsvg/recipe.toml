@@ -1,0 +1,64 @@
+[package]
+description = "Library to draw SVG pictures, which GTK's programs use for icons"
+version = "2.62.4"
+
+[source]
+path = "/build/src/librsvg"
+
+# Cargo builds the libraries without Meson, which needs another tool for that and cannot list the loader for gdk-pixbuf.
+[build]
+template = "custom"
+dependencies = [
+    "cairo", "cairo.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "fribidi", "fribidi.dev",
+    "gdk-pixbuf", "gdk-pixbuf.dev", "glib", "glib.dev", "harfbuzz", "harfbuzz.dev", "libiconv", "libxml2",
+    "libxml2.dev", "pango", "pango.dev",
+]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+/canopy/patches/crates.sh "$PWD"
+lib="${COOKBOOK_STAGE}/usr/lib"
+loaders=gdk-pixbuf-2.0/2.10.0
+mkdir -p "$lib/$loaders/loaders" "$lib/pkgconfig" "${COOKBOOK_STAGE}/usr/include/librsvg-2.0/librsvg"
+release="${CARGO_TARGET_DIR}/${TARGET}/release"
+printf '\\n[lib]\\ncrate-type = ["lib", "cdylib"]\\n' >> librsvg-c/Cargo.toml
+"${COOKBOOK_CARGO}" build --release --offline -p librsvg-c --features pixbuf
+cp "$release/liblibrsvg_c.dylib" "$lib/librsvg-2.2.dylib"
+install_name_tool -id /usr/lib/librsvg-2.2.dylib "$lib/librsvg-2.2.dylib"
+ln -s librsvg-2.2.dylib "$lib/librsvg-2.dylib"
+export SYSTEM_DEPS_LIBRSVG_NO_PKG_CONFIG=1 SYSTEM_DEPS_LIBRSVG_LIB=rsvg-2 SYSTEM_DEPS_LIBRSVG_SEARCH_NATIVE="$lib"
+"${COOKBOOK_CARGO}" build --release --offline -p pixbufloader-svg
+cp "$release/libpixbufloader_svg.dylib" "$lib/$loaders/loaders/"
+# What gdk-pixbuf-query-loaders would write
+cat > "$lib/$loaders/loaders.cache" <<'E'
+"/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader_svg.dylib"
+"svg" 6 "gdk-pixbuf" "Scalable Vector Graphics" "LGPL"
+"image/svg+xml" "image/svg" "image/svg-xml" "image/vnd.adobe.svg+xml" "text/xml-svg" "image/svg+xml-compressed" ""
+"svg" "svgz" "svg.gz" ""
+" <svg" "*    " 100
+" <!DOCTYPE svg" "*             " 100
+
+E
+IFS=. read -r major minor micro <<< "2.62.4"
+for header in include/librsvg/*.h{,.in}; do
+    sed "s/@LIBRSVG_MAJOR_VERSION@/$major/; s/@LIBRSVG_MINOR_VERSION@/$minor/; s/@LIBRSVG_MICRO_VERSION@/$micro/
+        s/@PACKAGE_VERSION@/$major.$minor.$micro/; s/@LIBRSVG_HAVE_PIXBUF@/1/" "$header" \\
+        > "${COOKBOOK_STAGE}/usr/include/librsvg-2.0/librsvg/$(basename "$header" .in)"
+done
+cat > "$lib/pkgconfig/librsvg-2.0.pc" <<E
+prefix=/usr
+includedir=\\${prefix}/include
+libdir=\\${prefix}/lib
+
+Name: librsvg
+Description: Library to draw SVG pictures
+Version: $major.$minor.$micro
+Requires: glib-2.0 gio-2.0 gdk-pixbuf-2.0 cairo
+Libs: -L\\${libdir} -lrsvg-2
+Cflags: -I\\${includedir}/librsvg-2.0
+E
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

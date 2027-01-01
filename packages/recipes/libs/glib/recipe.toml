@@ -1,0 +1,28 @@
+[package]
+description = "Library with the basics of GTK and GNOME programs"
+version = "2.90.3"
+
+[source]
+path = "/build/src/glib"
+
+[build]
+template = "custom"
+dependencies = [
+    "libffi", "libffi.dev", "libiconv", "libiconv.dev", "libintl", "libintl.dev", "libresolv", "pcre2", "pcre2.dev", "zlib",
+    "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=false -Dman-pages=disabled -Dintrospection=disabled -Dlibmount=disabled -Dselinux=disabled -Ddtrace=disabled \\
+    -Dsystemtap=disabled -Dsysprof=disabled -Dlibelf=disabled
+# Collects the settings that the installed packages define.
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/{glib-schemas/dependencies.d,default/contents.d}
+touch "$services/default/contents.d/glib-schemas"
+echo oneshot > "$services/glib-schemas/type"
+echo 'glib-compile-schemas /usr/share/glib-2.0/schemas' > "$services/glib-schemas/up"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/glib-2.0/**", "usr/share/aclocal/**", "usr/share/glib-2.0/codegen/**", "usr/share/gdb/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

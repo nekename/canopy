@@ -1,0 +1,21 @@
+[package]
+description = "Library for TIFF pictures"
+version = "4.7.2"
+
+[source]
+path = "/build/src/libtiff"
+
+[build]
+template = "custom"
+dependencies = [
+    "libjpeg-turbo", "libjpeg-turbo.dev", "libwebp", "libwebp.dev", "xz", "xz.dev", "zlib", "zlib.dev", "zstd",
+    "zstd.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -Dtiff-{tools,tests,contrib,docs}=OFF -Dcxx=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

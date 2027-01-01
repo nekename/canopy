@@ -1,0 +1,19 @@
+[package]
+description = "Library that arranges the letters of text"
+version = "15.2.0"
+
+[source]
+path = "/build/src/harfbuzz"
+
+[build]
+template = "custom"
+dependencies = ["freetype", "freetype.dev", "glib", "glib.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=disabled -Ddocs=disabled -Dintrospection=disabled -Dcairo=disabled -Dchafa=disabled -Dutilities=disabled -Dicu=disabled \\
+    -Dgpu_demo=disabled -Dfreetype=enabled -Dglib=enabled -Dgobject=enabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

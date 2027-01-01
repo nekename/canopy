@@ -1,0 +1,17 @@
+[package]
+description = "Library for text that runs from right to left"
+version = "1.0.18"
+
+[source]
+path = "/build/src/fribidi"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -Ddocs=false -Dbin=false -Dtests=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

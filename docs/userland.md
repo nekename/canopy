@@ -35,7 +35,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 
 `/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, run `sudo pw usermod <name> -s /bin/fish`. `EDITOR` is nano.
 
-Apple's collections have no usable makefiles, so `packages/recipes/core/apple.sh` compiles the tools that are missing elsewhere one by one.
+Apple's collections have no usable makefiles, so `packages/recipes/core/apple.sh` compiles the tools that are missing elsewhere one by one. Python is a package, but not in the image.
 
 fastfetch finds out about the processor and memory as on macOS, and about windows and graphics cards as on Linux. Its logo for Canopy is the [leaf](design.md) in block characters.
 

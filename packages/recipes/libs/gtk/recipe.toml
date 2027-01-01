@@ -1,0 +1,28 @@
+[package]
+description = "GTK, the toolkit of GNOME programs"
+version = "4.24.2"
+dependencies = ["librsvg"]
+
+[source]
+path = "/build/src/gtk"
+
+[build]
+template = "custom"
+dependencies = [
+    "cairo", "cairo.dev", "fontconfig", "fontconfig.dev", "fribidi", "fribidi.dev", "gdk-pixbuf", "gdk-pixbuf.dev",
+    "glib", "glib.dev", "graphene", "graphene.dev", "harfbuzz", "harfbuzz.dev", "libepoxy", "libepoxy.dev",
+    "libjpeg-turbo", "libjpeg-turbo.dev", "libpng", "libpng.dev", "libtiff", "libtiff.dev", "libxkbcommon",
+    "libxkbcommon.dev", "mesa", "mesa.dev", "pango", "pango.dev", "vulkan-headers",
+    "vulkan-loader", "vulkan-loader.dev", "wayland", "wayland.dev", "wayland-protocols",
+]
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+PATH="$PATH:/usr/lib/x86_64-linux-gnu/glib-2.0"
+cookbook_meson -Dmedia-gstreamer=disabled -Dintrospection=disabled -Df16c=disabled -Dx11-backend=false -Dbuild-testsuite=false \\
+    -Dbuild-examples=false -Dbuild-tests=false -Dprint-cups=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

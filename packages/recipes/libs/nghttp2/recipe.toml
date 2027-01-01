@@ -1,0 +1,17 @@
+[package]
+description = "HTTP/2 library"
+version = "1.72.0"
+
+[source]
+path = "/build/src/nghttp2"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DENABLE_LIB_ONLY=ON -DBUILD_STATIC_LIBS=OFF -DBUILD_TESTING=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

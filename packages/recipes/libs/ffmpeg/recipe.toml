@@ -1,0 +1,31 @@
+[package]
+description = "FFmpeg, which reads, converts and writes sound and video"
+version = "9.1"
+
+[source]
+path = "/build/src/ffmpeg"
+
+# Without the parts under the GPL, those that use macOS's frameworks, and the decoders for formats with patents that
+# are still being licensed, so that anyone can pass Canopy on.
+[build]
+template = "custom"
+dependencies = [
+    "bzip2", "bzip2.dev", "dav1d", "dav1d.dev", "libiconv", "libiconv.dev", "openssl", "openssl.dev", "xz", "xz.dev",
+    "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+"${COOKBOOK_SOURCE}/configure" --prefix=/usr --enable-cross-compile --target-os=darwin --arch=x86_64 \\
+    --cc="${CC}" --cxx="${CXX}" --ar="${AR}" --nm="${NM}" --ranlib="${RANLIB}" --strip="${STRIP}" \\
+    --pkg-config="${PKG_CONFIG}" \\
+    --extra-cflags="${CPPFLAGS} ${CFLAGS}" --extra-ldflags="${LDFLAGS}" --extra-libs=-liconv --install-name-dir=/usr/lib \\
+    --enable-{shared,version3,openssl,libdav1d} --disable-{static,debug,doc,ffplay,autodetect,stripping} \\
+    --enable-{bzlib,iconv,lzma,zlib} \\
+    --disable-decoder=h264,hevc,vvc,vc1,vc1image,wmv3,wmv3image
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/share/ffmpeg/examples/**"]

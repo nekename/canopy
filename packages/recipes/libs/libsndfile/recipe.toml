@@ -1,0 +1,17 @@
+[package]
+description = "Library to read and write sound files"
+version = "1.2.2"
+
+[source]
+path = "/build/src/libsndfile"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DBUILD_{TESTING,PROGRAMS,EXAMPLES}=OFF -DENABLE_{EXTERNAL_LIBS,MPEG}=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/doc/**"]

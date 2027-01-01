@@ -1,0 +1,21 @@
+[package]
+description = "Library to arrange and draw text"
+version = "1.58.3"
+
+[source]
+path = "/build/src/pango"
+
+[build]
+template = "custom"
+dependencies = [
+    "cairo", "cairo.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "fribidi", "fribidi.dev", "glib",
+    "glib.dev", "harfbuzz", "harfbuzz.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_meson -D{fontconfig,freetype,cairo}=enabled -Dintrospection=disabled -Dbuild-testsuite=false -Dbuild-examples=false -Dsysprof=disabled -Dlibthai=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

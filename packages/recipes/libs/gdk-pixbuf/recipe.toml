@@ -1,0 +1,21 @@
+[package]
+description = "Library to load pictures"
+version = "2.44.8"
+
+[source]
+path = "/build/src/gdk-pixbuf"
+
+[build]
+template = "custom"
+dependencies = [
+    "glib", "glib.dev", "libjpeg-turbo", "libjpeg-turbo.dev", "libpng", "libpng.dev", "libtiff", "libtiff.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dbuiltin_loaders=all -Dglycin=disabled -Dman=false -Dintrospection=disabled -Dtests=false -Dinstalled_tests=false \\
+    -Dthumbnailer=disabled -Ddocumentation=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

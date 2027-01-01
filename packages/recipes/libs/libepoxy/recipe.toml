@@ -1,0 +1,18 @@
+[package]
+description = "Library that finds the functions of OpenGL"
+version = "1.5.10"
+
+[source]
+path = "/build/src/libepoxy"
+
+[build]
+template = "custom"
+dependencies = ["mesa", "mesa.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=false -Dglx=no -Dx11=false -Degl=yes
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

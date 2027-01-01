@@ -1,0 +1,18 @@
+[package]
+description = "Library to draw the letters of fonts"
+version = "2.15.0"
+
+[source]
+path = "/build/src/freetype"
+
+[build]
+template = "custom"
+dependencies = ["brotli", "brotli.dev", "bzip2", "bzip2.dev", "libpng", "libpng.dev", "zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dharfbuzz=disabled -Dtests=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

@@ -1,0 +1,17 @@
+[package]
+description = "Stands in for the translations of gettext, without which GLib does not build"
+version = "0.5"
+
+[source]
+path = "/build/src/proxy-libintl"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

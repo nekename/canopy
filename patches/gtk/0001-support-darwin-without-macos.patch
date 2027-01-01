@@ -1,0 +1,32 @@
+Use Wayland and X11 on Darwin without the rest of macOS
+---
+--- a/meson.build
++++ b/meson.build
+@@ -132,7 +132,7 @@
+ # building for, so we need to ensure they are disabled; in other
+ # cases, they are the only windowing system available, so we need
+ # to ensure they are enabled
+-if host_machine.system() == 'darwin'
++if host_machine.system() == 'darwin' and host_machine.subsystem() == 'macos'
+ 
+   if not cc.compiles('''
+     #include <Availability.h>
+--- a/gtk/gtkcolorpicker.c
++++ b/gtk/gtkcolorpicker.c
+@@ -62,14 +62,14 @@
+ {
+   GtkColorPicker *picker = NULL;
+ 
+-#if defined (G_OS_UNIX) && !defined(__APPLE__)
++#if defined (G_OS_UNIX) && !__has_include(<Cocoa/Cocoa.h>)
+   if (!picker)
+     picker = gtk_color_picker_portal_new ();
+   if (!picker)
+     picker = gtk_color_picker_shell_new ();
+   if (!picker)
+     picker = gtk_color_picker_kwin_new ();
+-#elif defined (__APPLE__)
++#elif defined (__APPLE__) && __has_include(<Cocoa/Cocoa.h>)
+   if (!picker)
+     picker = gtk_color_picker_quartz_new ();
+ #elif defined (G_OS_WIN32)

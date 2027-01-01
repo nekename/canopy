@@ -33,6 +33,7 @@ COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from 
 - **Wallpaper:** `/usr/share/backgrounds/canopy` is the default in the patch for cosmic-bg. COSMIC's own are there to choose from. The login screen shows Canopy's until somebody has logged in, and then theirs.
 
 ## Libraries and services
+[libraries.md](libraries.md) has the libraries that are there for programs in general.
 
 | Package | Purpose |
 | --- | --- |

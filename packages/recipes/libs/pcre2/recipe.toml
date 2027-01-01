@@ -1,0 +1,18 @@
+[package]
+description = "Regular expressions like those of Perl"
+version = "10.50"
+
+[source]
+path = "/build/src/pcre2"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DPCRE2_BUILD_PCRE2_{16,32}=ON -DPCRE2_SUPPORT_JIT=ON -DPCRE2_BUILD_TESTS=OFF -DPCRE2_SUPPORT_LIBBZ2=OFF \\
+    -DPCRE2_SUPPORT_LIBZ=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

@@ -1,0 +1,15 @@
+[package]
+description = "Settings that GTK programs look for"
+version = "51.0"
+dependencies = ["glib"]
+
+[source]
+path = "/build/src/gsettings-desktop-schemas"
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dintrospection=false
+"""

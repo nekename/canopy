@@ -156,7 +156,16 @@
      if [[ "$target" == *"-linux-"* ]]; then
          system_name="Linux"
      else
-@@ -395,6 +430,7 @@
+@@ -387,6 +422,8 @@
+     echo "cpu_family = '$(echo "${TARGET}" | cut -d - -f1)'" >> cross_file.txt
+     echo "cpu = '$(echo "${TARGET}" | cut -d - -f1)'" >> cross_file.txt
+     echo "endian = 'little'" >> cross_file.txt
++    # Some projects use Apple's frameworks otherwise, such as Cocoa
++    [[ "${TARGET}" != *-apple-darwin ]] || echo "subsystem = 'canopy'" >> cross_file.txt
+ 
+     echo "[built-in options]" >> cross_file.txt
+     echo "prefix = '/usr'" >> cross_file.txt
+@@ -395,6 +432,7 @@
      echo "c_args = [$(format_flags "$CFLAGS $CPPFLAGS")]" >> cross_file.txt
      echo "cpp_args = [$(format_flags "$CXXFLAGS $CPPFLAGS")]" >> cross_file.txt
      echo "c_link_args = [$(format_flags "$LDFLAGS")]" >> cross_file.txt
@@ -164,7 +173,7 @@
  
      echo "[properties]" >> cross_file.txt
      echo "needs_exe_wrapper = true" >> cross_file.txt
-@@ -402,6 +438,11 @@
+@@ -402,6 +440,11 @@
  
      unset AR AS CC CXX LD NM OBJCOPY OBJDUMP PKG_CONFIG RANLIB READELF STRIP
  

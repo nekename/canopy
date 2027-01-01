@@ -1,0 +1,33 @@
+[package]
+description = "The Lua language, as a library and a program"
+version = "5.4.8"
+
+[source]
+path = "/build/src/lua"
+
+# The project itself has no build for a shared library.
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/usr/{bin,include,lib/pkgconfig}
+flags="-Os -std=gnu99 -DLUA_USE_POSIX -DLUA_USE_DLOPEN -DLUA_COMPAT_5_3"
+s="${COOKBOOK_SOURCE}"
+${CC} $flags -dynamiclib -install_name /usr/lib/liblua.5.4.dylib $(ls "$s"/*.c | grep -v '/\\(lua\\|onelua\\|ltests\\).c$') \\
+    -o "${COOKBOOK_STAGE}/usr/lib/liblua.5.4.dylib"
+ln -s liblua.5.4.dylib "${COOKBOOK_STAGE}/usr/lib/liblua.dylib"
+${CC} $flags "$s/lua.c" -L"${COOKBOOK_STAGE}/usr/lib" -llua -o "${COOKBOOK_STAGE}/usr/bin/lua"
+cp "$s"/{lua,luaconf,lualib,lauxlib}.h "${COOKBOOK_STAGE}/usr/include/"
+cat > "${COOKBOOK_STAGE}/usr/lib/pkgconfig/lua.pc" <<'X'
+prefix=/usr
+Name: Lua
+Description: Lua
+Version: 5.4.8
+Libs: -L${prefix}/lib -llua
+Cflags: -I${prefix}/include
+X
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

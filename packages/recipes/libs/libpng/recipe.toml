@@ -1,0 +1,18 @@
+[package]
+description = "Library for PNG pictures"
+version = "1.6.59"
+
+[source]
+path = "/build/src/libpng"
+
+[build]
+template = "custom"
+dependencies = ["zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DPNG_TESTS=OFF -DPNG_TOOLS=OFF -DPNG_STATIC=OFF -DPNG_FRAMEWORK=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

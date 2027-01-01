@@ -1,0 +1,20 @@
+[package]
+description = "Database that is a library, with its shell"
+version = "3.55.0"
+
+[source]
+path = "/build/src/sqlite"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+CC_FOR_BUILD=gcc "${COOKBOOK_SOURCE}/configure" --prefix=/usr --host=x86_64-apple-darwin25 --disable-static --disable-tcl --disable-readline \\
+    --soname=none --all
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

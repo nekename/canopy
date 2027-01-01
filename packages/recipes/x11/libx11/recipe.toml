@@ -1,0 +1,43 @@
+[package]
+description = "X.Org's libraries for X11 programs, from libX11 and libxcb to libXft, and a few small tools"
+
+# Each of these projects is small, and they need each other in this order.
+[build]
+template = "custom"
+dependencies = ["expat", "expat.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+# Later projects find the earlier ones here.
+usr="${COOKBOOK_STAGE}/usr"
+export PKG_CONFIG_LIBDIR="$usr/lib/pkgconfig:$usr/share/pkgconfig:${PKG_CONFIG_LIBDIR}"
+export ACLOCAL_PATH="$usr/share/aclocal" CPPFLAGS="-I$usr/include ${CPPFLAGS}" LDFLAGS="-L$usr/lib ${LDFLAGS}"
+for project in xorgproto font-util xcbproto libxau libxdmcp libxcb libxtrans libx11 libxext libxrender libxfixes libxi libxrandr \\
+    libxcursor libxinerama libxdamage libxcomposite libxkbfile libfontenc libxfont libxcvt libxshmfence libxtst \\
+    libxscrnsaver libice libsm libxt libxmu libxpm libxft libxv xauth xkbcomp xprop xrandr; do
+    rsync -a --exclude=.git "/canopy/upstream/$project" ./
+    (
+        cd $project
+        if [ ! -e configure.ac ]; then
+            COOKBOOK_SOURCE="$PWD"
+            mkdir build && cd build
+            cookbook_meson
+            exit
+        fi
+        autoreconf -fi
+        ./configure "${COOKBOOK_CONFIGURE_FLAGS[@]}" --host=x86_64-apple-darwin25 --sysconfdir=/etc --localstatedir=/var \\
+            --disable-{specs,docs,devel-docs,unit-tests,selective-werror} --without-{xmlto,fop,xsltproc,doxygen} \\
+            --enable-malloc0returnsnull=no --with-keysymdefdir="$usr/include/X11"
+        protocol=(XCBPROTO_XCBINCLUDEDIR="$usr/share/xcb" XCBPROTO_XCBPYTHONDIR="$(echo "$usr"/lib/python*/site-packages)")
+        make -j "${COOKBOOK_MAKE_JOBS}" "${protocol[@]}"
+        make install DESTDIR="${COOKBOOK_STAGE}" "${protocol[@]}"
+    )
+    rm -f "$usr"/lib/*.la
+done
+"""
+
+[[optional-packages]]
+name = "dev"
+files = [
+    "usr/include/**", "usr/lib/pkgconfig/**", "usr/share/pkgconfig/**", "usr/share/man/man3/**", "usr/share/aclocal/**",
+    "usr/share/xcb/**", "usr/lib/python*/**", "usr/share/doc/**",
+]

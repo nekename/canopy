@@ -1,0 +1,19 @@
+[package]
+description = "Library and tools to find fonts"
+version = "2.19.0"
+
+[source]
+path = "/build/src/fontconfig"
+
+[build]
+template = "custom"
+dependencies = ["expat", "expat.dev", "freetype", "freetype.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Ddoc=disabled -Dtests=disabled -Dnls=disabled -Dcache-build=disabled -Dcache-dir=/var/cache/fontconfig \\
+    -Ddefault-fonts-dirs=/usr/share/fonts -Dadditional-fonts-dirs=/Library/Fonts
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

@@ -1,0 +1,18 @@
+[package]
+description = "Library to read and write XML"
+version = "2.15.4"
+
+[source]
+path = "/build/src/libxml2"
+
+[build]
+template = "custom"
+dependencies = ["libiconv", "libiconv.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DLIBXML2_WITH_{PYTHON,TESTS,ZLIB}=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

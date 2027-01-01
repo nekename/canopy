@@ -1,0 +1,18 @@
+[package]
+description = "Library for calculations with points and matrices"
+version = "1.10.8"
+
+[source]
+path = "/build/src/graphene"
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dtests=false -Dintrospection=disabled -Dinstalled_tests=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

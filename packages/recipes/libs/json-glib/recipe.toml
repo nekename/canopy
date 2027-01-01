@@ -1,0 +1,18 @@
+[package]
+description = "Library for JSON in GLib's types"
+version = "1.10.8"
+
+[source]
+path = "/build/src/json-glib"
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev", "libintl", "libintl.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dintrospection=disabled -Ddocumentation=disabled -Dman=false -Dtests=false -Dinstalled_tests=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

@@ -1,0 +1,24 @@
+[package]
+description = "FLTK, a small library for windows"
+version = "1.4.5"
+
+[source]
+path = "/build/src/fltk"
+
+[build]
+template = "custom"
+dependencies = [
+    "cairo", "cairo.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "glib", "glib.dev", "harfbuzz",
+    "harfbuzz.dev", "libintl", "libjpeg-turbo", "libjpeg-turbo.dev", "libpng", "libpng.dev", "libx11", "libx11.dev",
+    "pango", "pango.dev", "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DCMAKE_SYSTEM_VERSION=25.5.0 -DFLTK_BACKEND_X11=ON -DFLTK_BUILD_SHARED_LIBS=ON -DFLTK_GRAPHICS_CAIRO=ON -DFLTK_USE_PANGO=ON \\
+    -DFLTK_USE_SYSTEM_LIB{JPEG,PNG}=ON -DFLTK_USE_SYSTEM_ZLIB=ON \\
+    -DFLTK_BUILD_{FLUID,FLTK_OPTIONS,TEST,GL,HTML_DOCS}=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/bin/fltk-config", "usr/lib/pkgconfig/**", "usr/lib/*.a", "usr/share/fltk/**", "usr/share/man/**"]
