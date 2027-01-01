@@ -1,0 +1,12 @@
+#!/bin/bash
+# Mounts the EFI system partition that the machine started from: mount-efi <directory>
+set -euo pipefail
+PATH=$PATH:/usr/sbin:/sbin
+
+# grub.cfg says which one that is.
+arguments=$(sysctl -n kern.bootargs)
+[[ $arguments =~ canopy_esp=([^ ]+) ]] && partition=${BASH_REMATCH[1]}
+disk=$(ioreg -rlw0 -d1 -c IOMedia | tr '\n' ' ' | sed 's/+-o /\n/g' | grep -i "\"UUID\" = \"$partition\"" |
+    sed -E 's/.*"BSD Name" = "([^"]*)".*/\1/')
+mkdir -p "$1"
+mount -t msdos "/dev/$disk" "$1"

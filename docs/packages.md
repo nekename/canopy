@@ -1,6 +1,6 @@
 # Packages
 
-Everything except the boot loader is a package, built and managed with [Redox](https://www.redox-os.org/)'s tools.
+Everything is a package, built and managed with [Redox](https://www.redox-os.org/)'s tools.
 
 | Tool | Part |
 | --- | --- |
@@ -12,7 +12,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 ## Recipes
 
-`packages/recipes/<category>/<name>/recipe.toml` describes a package in the [format of Redox](https://doc.redox-os.org/book/porting-applications.html). The other directories in `packages` hold Canopy's own parts of the packages: `base`, `init`, `kernel`, `kexts` and `libsystem`.
+`packages/recipes/<category>/<name>/recipe.toml` describes a package in the [format of Redox](https://doc.redox-os.org/book/porting-applications.html). The other directories in `packages` hold Canopy's own parts of the packages: `base`, `bootloader`, `init`, `kernel`, `kexts` and `libsystem`.
 
 - **Source:** Sources are submodules as everywhere else, not downloads. A `path` of `/build/src/<project>` is a submodule with its patches applied. If `patches/<project>/sparse` exists, the submodule only records a commit, and `patches/fetch.sh` fetches the parts that this file lists.
 - **Compilers:** Recipes that call `DYNAMIC_INIT`, as the templates do, get the options for the packages they depend on. The SDK of libSystem is always there, like relibc is for Redox.
@@ -42,7 +42,7 @@ XNU starts from a single file, the kernel collection, which contains the kernel 
 - The collection that is running is kept as `/kernel.old`, which the boot menu offers as well (see [boot.md](boot.md)). Linking again before restarting replaces only `/kernel`, and so does linking while running the previous kernel.
 - If linking fails, for example because an extension is damaged, nothing on the partition changes. `pkg` reports the error and tries again the next time it runs.
 
-`boot/build.sh` links the collection of the image with the same script.
+`image/build.sh` links the collection of the image with the same script.
 
 ## Repositories
 
@@ -65,6 +65,6 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 - Updates are not atomic. Each file is replaced in one step, but an interrupted update can leave a mix of old and new files.
 - Packages contain only files and links. Empty directories are in `packages/server.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
 - `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
-- A new release of libSystem does not rebuild the packages that use it.
+- A new release of libSystem does not rebuild the packages that use it, nor does a change to `branding` rebuild the boot loader.
 
 Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. Setuid programs keep their mode in the image and when `pkg` installs them. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.

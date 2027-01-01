@@ -1,4 +1,4 @@
-# GRUB's menu in Canopy's design, see docs/design.md. boot/build.sh draws the pictures.
+# GRUB's menu in Canopy's design, see docs/design.md. packages/bootloader/build.sh draws the pictures.
 # The logo and the bar are where the kernel draws them next.
 title-text: ""
 desktop-image: "background.png"

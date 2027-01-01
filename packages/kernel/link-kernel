@@ -23,16 +23,10 @@ if [ $# = 2 ]; then
     exit
 fi
 
-# grub.cfg says which kernel it loaded, and from which partition.
-arguments=$(sysctl -n kern.bootargs)
-[[ $arguments =~ canopy_kernel=([^ ]+) ]] && running=${BASH_REMATCH[1]}
-[[ $arguments =~ canopy_esp=([^ ]+) ]] && partition=${BASH_REMATCH[1]}
-disk=$(ioreg -rlw0 -d1 -c IOMedia | tr '\n' ' ' | sed 's/+-o /\n/g' | grep -i "\"UUID\" = \"$partition\"" |
-    sed -E 's/.*"BSD Name" = "([^"]*)".*/\1/')
-
+# grub.cfg says which kernel it loaded.
+[[ $(sysctl -n kern.bootargs) =~ canopy_kernel=([^ ]+) ]] && running=${BASH_REMATCH[1]}
 efi=/run/link-kernel
-mkdir -p $efi
-mount -t msdos "/dev/$disk" $efi
+/usr/libexec/mount-efi $efi
 trap 'rm -f $efi/kernel.new; umount $efi' EXIT
 
 link / $efi/kernel.new

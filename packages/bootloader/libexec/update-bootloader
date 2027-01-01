@@ -1,0 +1,21 @@
+#!/bin/bash
+# Copies the boot loader to the EFI system partition. local.cfg, which has this machine's settings, stays as it is.
+set -euo pipefail
+PATH=$PATH:/usr/sbin:/sbin
+
+efi=/run/update-bootloader
+/usr/libexec/mount-efi $efi
+trap 'umount $efi' EXIT
+
+cd /usr/share/bootloader
+changed=()
+while read -r file; do
+    cmp -s "$file" "$efi/$file" && continue
+    mkdir -p "$(dirname "$efi/$file")"
+    cp "$file" "$efi/$file.new"
+    changed+=("$file")
+done < <(find . -type f)
+# Each file is replaced in one step, and only once all of them have been written.
+sync
+for file in "${changed[@]}"; do mv -f "$efi/$file.new" "$efi/$file"; done
+sync

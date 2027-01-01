@@ -1,0 +1,20 @@
+[package]
+description = "GRUB and its tools, for the build machine"
+version = "2.16"
+
+[source]
+path = "/build/src/grub"
+
+[build]
+template = "custom"
+script = """
+unset LDFLAGS
+/canopy/patches/apply.sh gnulib
+rsync -a --delete "${COOKBOOK_SOURCE}/" source/
+(cd source && ./bootstrap --no-git --skip-po --gnulib-srcdir=/build/src/gnulib)
+mkdir -p build && cd build
+../source/configure --target=x86_64-linux-gnu --with-platform=efi --prefix=/usr --disable-werror --disable-nls \\
+    --enable-grub-mkfont
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install DESTDIR="${COOKBOOK_STAGE}"
+"""

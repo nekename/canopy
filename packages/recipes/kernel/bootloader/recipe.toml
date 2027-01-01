@@ -1,0 +1,17 @@
+[package]
+description = "GRUB, which starts the kernel, with its menu in Canopy's design"
+version = "2.16"
+dependencies = ["bash", "coreutils", "diffutils", "findutils", "grep", "ioreg", "msdosfs", "sed", "sysctl"]
+
+[[package.triggers]]
+action = ["usr/libexec/update-bootloader"]
+
+[source]
+path = "/canopy/packages/bootloader"
+
+[build]
+template = "custom"
+dev-dependencies = ["host:grub"]
+script = """
+"${COOKBOOK_SOURCE}/build.sh" "${COOKBOOK_TOOLCHAIN}" "${COOKBOOK_STAGE}"
+"""

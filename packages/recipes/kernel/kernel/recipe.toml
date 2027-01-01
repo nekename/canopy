@@ -1,7 +1,7 @@
 [package]
 description = "The XNU kernel, with the extensions that every machine needs"
 version = "12377.121.6"
-dependencies = ["bash", "coreutils", "grep", "ioreg", "kc-tools", "msdosfs", "sed", "sysctl"]
+dependencies = ["bash", "bootloader", "coreutils", "kc-tools", "msdosfs", "sysctl"]
 
 # Extensions depend on this package, so it also runs when one is installed, updated or removed.
 [[package.triggers]]

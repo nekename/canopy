@@ -8,7 +8,7 @@ RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v 
 
 # Bootable image, out/server.img or out/desktop.img
 image: packages
-	$(RUN) canopy boot/build.sh $(IMAGE)
+	$(RUN) canopy image/build.sh $(IMAGE)
 
 kernel: container
 	$(RUN) canopy packages/kernel/build.sh
@@ -26,7 +26,7 @@ packages: kexts libsystem
 
 # Boot the image in QEMU; press Ctrl-A X to quit. With IMAGE=desktop, its display is at vnc://localhost:5900.
 run:
-	$(RUN) -it $(if $(filter desktop,$(IMAGE)),-p 127.0.0.1:5900:5900) -e IMAGE=$(IMAGE) canopy boot/qemu.sh
+	$(RUN) -it $(if $(filter desktop,$(IMAGE)),-p 127.0.0.1:5900:5900) -e IMAGE=$(IMAGE) canopy image/qemu.sh
 
 container:
 	$(PODMAN) build -t canopy -f container/Containerfile .

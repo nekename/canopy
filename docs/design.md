@@ -42,7 +42,7 @@ Corners are rounded by 8 pixels, and by more for larger areas. Lines are thin. S
 
 | Place | Source |
 | --- | --- |
-| Boot menu | `boot/theme/theme.txt`, and `boot/build.sh` for its pictures and fonts |
+| Boot menu | `packages/bootloader/theme.txt`, and `packages/bootloader/build.sh` for its pictures and fonts |
 | Desktop | `packages/recipes/cosmic/canopy-theme` |
 | fastfetch | `patches/fastfetch` |
 | Kernel, while starting | `packages/kernel/build.sh`, with the white logo |
