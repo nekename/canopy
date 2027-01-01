@@ -1,0 +1,47 @@
+Show people's files to Linux programs
+
+They are in /Users on both sides, so that programs can open what the desktop passes to them. Start
+in the current folder if it is there, for names without a path.
+---
+--- a/ns.c
++++ b/ns.c
+@@ -1084,6 +1084,8 @@
+             ns.mounts[i].parent = dev;
+     if (!stat("/tmp/.X11-unix", &st) && !add_mount(top, "/tmp/.X11-unix", "/tmp/.X11-unix", 0, 0, "ext4", "x11"))
+         return -1;
++    if (!stat("/Users", &st) && !add_mount(top, "/Users", "/Users", 0, 0, "ext4", "users"))
++        return -1;
+     snprintf(at, sizeof(at), "/run/user/%u", (unsigned)getuid());
+     if (run && realpath(run, host) && !add_mount(top, at, host, 0, M_NOSUID | M_NODEV, "tmpfs", "tmpfs"))
+         return -1;
+--- a/elftrans-bootstrap
++++ b/elftrans-bootstrap
+@@ -95,7 +95,7 @@
+ 	grep -E '^nameserver +[0-9.]+ *$' /etc/resolv.conf | head -n 2
+ 	grep -E '^nameserver .*:' /etc/resolv.conf
+ } >"$new/etc/resolv.conf"
+-mkdir -p "$new/var/cache/elftrans"
++mkdir -p "$new/var/cache/elftrans" "$new/Users"
+ chmod 1777 "$new/var/cache/elftrans"
+ # systemd would make this one at the first boot, D-Bus doesn't start without it
+ rm -f "$new/etc/machine-id"
+--- a/elftrans-shell
++++ b/elftrans-shell
+@@ -43,6 +43,8 @@
+ # one session bus for the whole login, at the place systemd would have it. Only for programs with a desktop to talk to
+ start='
+ cd 2>/dev/null
++case $1 in /Users/*) cd "$1" 2>/dev/null ;; esac
++shift
+ bus=$XDG_RUNTIME_DIR/bus pid=
+ if [ -n "$DISPLAY" ] && [ "$USER" != root ] && [ -x /usr/bin/dbus-daemon ]; then
+ 	{ read -r pid <"$bus.pid"; } 2>/dev/null
+@@ -63,7 +65,7 @@
+ 	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games \
+ 	${DISPLAY:+DISPLAY="$DISPLAY"} ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} ${COLORTERM:+COLORTERM="$COLORTERM"} \
+ 	XDG_RUNTIME_DIR="/var/run/user/$uid" ELFTRANS_CACHE_DIR="$root/var/cache/elftrans" \
+-	/usr/bin/elftrans --root "$root" /bin/sh -c "$start" sh "$@"
++	/usr/bin/elftrans --root "$root" /bin/sh -c "$start" sh "$PWD" "$@"
+ status=$?
+ [ "$uid" != 0 ] || elftrans-menu "$root"
+ exit $status

@@ -30,18 +30,11 @@ for entry in "$root"/usr/{local/,}share/applications/*.desktop; do
     # Canopy's own programs keep their place.
     [ -e "/usr/share/applications/$name" ] && name=linux-$name
     [ -e "$new/$name" ] && continue
-    # Files of Canopy have other names there, so programs are only offered for links.
     ICON=$(icon "$(sed -n '/^\[Desktop Entry\]/,/^Icon *=/s/^Icon *= *//p' "$entry")") ROOT=$root RUN=$run MARKER=$marker awk '
         /^\[/ { main = /^\[Desktop Entry\]/ }
         /^(TryExec|DBusActivatable|Path) *=/ { next }
         /^Icon *=/ && main { print "Icon=" ENVIRON["ICON"]; next }
         /^Exec *=/ { sub(/^Exec *= */, ""); print "Exec=" ENVIRON["RUN"] " " $0; next }
-        /^MimeType *=/ {
-            sub(/^MimeType *= */, ""); n = split($0, types, ";"); links = ""
-            for (i = 1; i <= n; i++) if (types[i] ~ /^x-scheme-handler\//) links = links types[i] ";"
-            if (links) print "MimeType=" links
-            next
-        }
         { print }
         /^\[Desktop Entry\]/ { print ENVIRON["MARKER"] "=" ENVIRON["ROOT"] }' "$entry" > "$new/$name"
 done
