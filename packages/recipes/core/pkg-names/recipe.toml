@@ -1,0 +1,11 @@
+[package]
+description = "Where pkg finds programs that are not in Canopy's repository"
+version = "0.1.0"
+
+# The lists are downloaded when the package is built.
+[build]
+template = "custom"
+script = """
+python3 "${COOKBOOK_RECIPE}/names.py" "${COOKBOOK_RECIPE}/macos" > names
+install -Dm644 names -t "${COOKBOOK_STAGE}/usr/share/pkg"
+"""

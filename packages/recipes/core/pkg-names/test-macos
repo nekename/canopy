@@ -1,0 +1,39 @@
+#!/bin/bash
+# Finds out which builds for macOS run: test-macos < candidates. Runs on Canopy as root, with the lines that
+# names.py --candidates prints. Prints a line for the list macos for each that works, and a comment for the others.
+export PIXI_HOME=/var/tmp/macos PIXI_CACHE_DIR=/var/tmp/macos/cache PIXI_NO_PROGRESS=true NO_COLOR=1
+export PATH=/opt/pixi/bin:$PATH HOME=/var/tmp/macos/home LC_ALL=en_US.UTF-8
+mkdir -p $HOME
+cd $HOME || exit
+
+# Every command has to start, and the first one has to do something useful.
+check() {
+    local found=() command option output status useful=
+    for command; do [ -e "$PIXI_HOME/bin/$command" ] && found+=("$command"); done
+    [ ${#found[@]} -gt 0 ] || { echo "has none of the commands"; return 1; }
+    for command in "${found[@]:0:12}"; do
+        for option in --version version --help -V; do
+            output=$(timeout -k 5 30 "$PIXI_HOME/bin/$command" $option < /dev/null 2>&1)
+            status=$?
+            # Crashes, libraries and functions that are missing, and Python modules that cannot be loaded
+            if [ $status -ge 126 ] || grep -qE '^dyld|Library not loaded|Symbol not found|^ImportError|ModuleNotFoundError' <<< "$output"; then
+                echo "$command $option: $status $(grep -m 1 -oE 'Library not loaded: .*|Symbol not found: [^ ]*|[A-Za-z]*Error: .*' <<< "$output" | cut -c 1-120)"
+                return 1
+            fi
+            if [ $status = 0 ]; then useful=1; break; fi
+        done
+    done
+    [ -n "$useful" ] || { echo "$command: $status"; return 1; }
+}
+
+while read -r name package commands; do
+    if ! output=$(pixi global install "$package" 2>&1 < /dev/null); then
+        echo "# $name: not installed: $(grep -v '^ *$' <<< "$output" | tail -n 2 | head -n 1 | cut -c 1-120)"
+    elif output=$(check $commands); then
+        echo "$name $package"
+    else
+        echo "# $name: $output"
+    fi
+    pixi global uninstall "$package" > /dev/null 2>&1 < /dev/null
+    rm -rf $PIXI_CACHE_DIR/pkgs
+done

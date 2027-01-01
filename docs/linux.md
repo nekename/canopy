@@ -2,6 +2,8 @@
 
 Canopy runs existing programs for Linux on x86-64 with PureDarwin's [elftrans](https://github.com/PureDarwin/PureDarwin/tree/main/src/Tools/elftrans), which translates their system calls. There is no virtual machine and no Linux kernel: they are ordinary processes of Canopy, next to its own.
 
+`pkg install` [does all of this by itself](packages.md#programs-from-elsewhere) for programs that are only there for Linux. To use the system directly:
+
 ```
 sudo elftrans-bootstrap       # downloads Debian 13 to /var/linux/debian
 elftrans-shell                # opens a shell in it

@@ -26,6 +26,8 @@ Canopy aims to be compatible with
 - most command-line and graphical apps for Linux, Redox OS and other POSIX systems, built from source,
 - and existing Linux binaries, by translating their system calls.
 
+`pkg install <name>` finds a program among Canopy's own packages, builds for macOS that run on Canopy, Homebrew's builds for Linux and Debian's packages, so that nobody has to know where it comes from.
+
 Many existing macOS builds of command-line apps also run unmodified, such as those of Node, Python and Neovim. This is a feature of Canopy, but not a goal.
 
 Modifications to each upstream project are kept minimal and kept separately as patch files, allowing for changesets to be easily maintained and re-applied on newer upstream versions.

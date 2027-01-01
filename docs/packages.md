@@ -6,7 +6,7 @@ Everything is a package, built and managed with [Redox](https://www.redox-os.org
 | --- | --- |
 | [cookbook](https://gitlab.redox-os.org/redox-os/redox) (`repo`), with [redoxer](https://gitlab.redox-os.org/redox-os/redoxer) | Builds recipes into signed packages (`.pkgar`) and a repository |
 | [installer](https://gitlab.redox-os.org/redox-os/installer) | Creates the root filesystem from the packages that `packages/server.toml` lists, or `packages/desktop.toml` for the [desktop image](boot.md) |
-| [pkgutils](https://gitlab.redox-os.org/redox-os/pkgutils) (`pkg`) | Installs, updates and removes packages on Canopy |
+| [pkgutils](https://gitlab.redox-os.org/redox-os/pkgutils) | Installs, updates and removes packages on Canopy, as `/usr/libexec/pkg`. `pkg` uses it and [other sources](#programs-from-elsewhere) |
 
 `packages/build.sh` builds the tools and then the packages. `make packages` builds all that have changed, `make packages PACKAGES="bash sed"` only some, along with what they need. A package that has changed is built from scratch. The cookbook works in `/build/cookbook`, where `build/logs` has the output of each recipe, and the repository is copied to `out/repo`.
 
@@ -50,6 +50,34 @@ Files in `/etc/pkg.d` list the URLs of repositories, one per line. There are non
 
 The first build creates the key that signs the packages, `/build/cookbook/build/id_ed25519.toml`. `make clean` deletes it, after which installed systems do not accept newer packages. Keep a copy of the key before publishing a repository.
 
+## Programs from elsewhere
+
+`pkg install <name>` gets a program from the first place that has it, so that nobody has to know which one that is:
+
+| Source | Programs | Installed in |
+| --- | --- | --- |
+| `canopy` | Canopy's own packages: the system, and common programs that need changes to run | `/usr` |
+| `macos` | [conda-forge](https://conda-forge.org/)'s builds for macOS, through [pixi](https://pixi.sh/), if they are known to run | `/opt/pixi` |
+| `homebrew` | [Homebrew](https://brew.sh/)'s builds for Linux, through [elftrans](linux.md) | `/var/linux/default/home/linuxbrew` |
+| `debian` | Debian's packages, through elftrans. Most are graphical programs | `/var/linux/default` |
+
+`pkg update`, `remove`, `list`, `search` and `info` cover all of them. A name can start with the source, as in `pkg install debian:vim`. pixi, the Linux system and Homebrew are downloaded when something first needs them. Commands of Linux programs get a script in `/usr/local/bin`.
+
+Homebrew no longer makes builds for macOS on Intel processors, which is why native programs come from conda-forge.
+
+`pkg-names` has the list of names. `names.py` makes it from those of Homebrew and its commands, and Debian's. `macos` lists the programs whose builds for macOS run. To add more:
+
+```
+names.py --candidates 1000 > candidates   # anywhere with Python and zstd
+test-macos < candidates                   # on Canopy as root, after installing something with macos:
+```
+
+Of the 1,000 most popular programs of Homebrew, conda-forge has 438 that Canopy does not package itself. 270 of these have been tested, and 164 of them run. Another 30 are libraries without commands. About half of the 76 that fail need frameworks that Canopy does not have, such as Kerberos, AppKit and CoreGraphics, and 13 crash, among them those that use Node.
+
+`test-macos` only starts each command and reads its version or help, so a program in the list can still fail later. If one does, remove its line, and `pkg` takes the build for Linux.
+
+A program belongs in Canopy's repository if many people use it, and neither build will do: it needs speed or access to the system that programs for Linux do not have, and the build for macOS does not run.
+
 ## Patches
 
 | Project | Purpose |
@@ -65,5 +93,10 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 - Updates are not atomic. Each file is replaced in one step, but an interrupted update can leave a mix of old and new files.
 - Packages contain only files and links. Empty directories are in `packages/server.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
 - A new release of libSystem does not rebuild the packages that use it, nor does a change to `branding` rebuild the boot loader.
+- The cookbook rebuilds packages by the dates of files, and Git gives a new worktree new dates.
+- Programs from elsewhere have no signature of Canopy's. They are as trustworthy as Homebrew, conda-forge and Debian.
+- `names` is as old as the package `pkg-names`. Homebrew and conda-forge install the current version of a program regardless.
+- Without a connection to Canopy's repository, `pkg install` only takes names with their source, as in `homebrew:uv`. It could otherwise install the wrong build.
+- A program from Linux or macOS does not replace a command that Canopy already has.
 
-Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. Setuid programs keep their mode in the image and when `pkg` installs them. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.
+Tested in QEMU: installing, updating and removing programs from each source as an ordinary user, such as ripgrep, Neovim, uv and, on the desktop, the graphical editor Mousepad, which also starts from the list of programs. Updating the boot loader, and starting with the result. Installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. Setuid programs keep their mode in the image and when `pkg` installs them. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.

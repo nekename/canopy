@@ -1,4 +1,5 @@
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# The last two have the programs that pkg gets from elsewhere.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/pixi/bin
 export EDITOR=${EDITOR:-nano}
 # The language, as chosen in the settings
 if [ -r /etc/locale.conf ]; then set -a; . /etc/locale.conf; set +a; fi

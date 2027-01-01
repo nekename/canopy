@@ -1,0 +1,262 @@
+#!/bin/bash
+# pkg: installs, updates and removes programs by name, from the first place that has them:
+#   canopy    Canopy's own packages, through Redox's pkg
+#   macos     builds for macOS that are known to run on Canopy, from conda-forge, through pixi
+#   homebrew  Homebrew's builds for Linux, through elftrans
+#   debian    Debian's packages, through elftrans
+# A name can start with one of them, as in debian:vim. Everything else is passed on to Redox's pkg.
+set -uo pipefail
+
+canopy=/usr/libexec/pkg
+names=/usr/share/pkg/names
+export PIXI_HOME=/opt/pixi PIXI_CACHE_DIR=/var/cache/pixi PIXI_NO_PROGRESS=true
+pixi=$PIXI_HOME/bin/pixi
+linux=/var/linux/default
+brew=/home/linuxbrew/.linuxbrew
+bin=/usr/local/bin
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:$bin:$PIXI_HOME/bin
+# The Linux system gets an account for this user. Without sudo, it is the first one here.
+export SUDO_USER=${SUDO_USER:-$(id -un 501)}
+
+say() { echo "pkg: $*" >&2; }
+
+# The names of Canopy's packages in the repositories, and of those that are installed
+available() {
+    [ -n "${repository:-}" ] || repository=$(grep -hv '^#' /etc/pkg.d/* | while read -r url; do
+        curl -fsSL --retry 2 "$url/x86_64-apple-darwin/repo.toml"
+    done | sed -n '/^\[packages\]/,/^\[/s/^"\{0,1\}\([^" =]*\)"\{0,1\} = .*/\1/p') && [ -n "$repository" ]
+}
+installed() { system=$(sed -n 's/^\[installed\."\{0,1\}\([^"]*\)"\{0,1\}\]$/\1/p' /etc/pkg/packages.toml); }
+has() { grep -qxF -- "$2" <<< "$1"; }
+row() { awk -F '\t' -v name="$1" '$1 == name { print; exit }' "$names"; }
+
+# Sets source and package for a name.
+locate() {
+    local main
+    case $1 in canopy:* | macos:* | homebrew:* | debian:*) source=${1%%:*} package=${1#*:}; return ;; esac
+    available || { say "could not read Canopy's repository"; return 1; }
+    source=canopy package=$1
+    has "$repository" "$1" && return
+    IFS=$'\t' read -r _ main source package _ <<< "$(row "$1")"
+    if [ -n "$main" ] && has "$repository" "$main"; then
+        source=canopy package=$main
+    elif [ -z "$main" ] || [ "$source" = - ]; then
+        say "there is no $1 for Canopy. 'pkg search $1' looks for similar names"
+        return 1
+    fi
+}
+
+# Sets source and package for a name that is installed.
+locate_installed() {
+    local name=$1 main entry
+    case $1 in
+    canopy:* | macos:* | homebrew:* | debian:*) source=${1%%:*} package=${1#*:}; return ;;
+    esac
+    IFS=$'\t' read -r _ main _ entry _ <<< "$(row "$1")"
+    installed
+    for package in "$name" ${main:+"$main"} ${entry:+"$entry"}; do
+        if has "$system" "$package"; then source=canopy
+        elif [ -d "$PIXI_HOME/envs/$package" ]; then source=macos
+        elif [ -d "$linux$brew/Cellar/$package" ]; then source=homebrew
+        elif [ -e "$linux/var/lib/dpkg/info/$package.list" ]; then source=debian
+        else continue
+        fi
+        return
+    done
+    say "$name is not installed"
+    return 1
+}
+
+pixi() {
+    if ! cmp -s "$PIXI_HOME/version" <(echo "$PIXI_VERSION"); then
+        say "getting pixi, which installs programs for macOS"
+        local new
+        new=$(mktemp -d)
+        curl -fsSL -o "$new/pixi.tar.gz" \
+            "https://github.com/prefix-dev/pixi/releases/download/v${PIXI_VERSION% *}/pixi-x86_64-apple-darwin.tar.gz" &&
+            sha256sum -c --quiet <<< "${PIXI_VERSION#* }  $new/pixi.tar.gz" && mkdir -p "$PIXI_HOME/bin" &&
+            tar -xf "$new/pixi.tar.gz" -C "$PIXI_HOME/bin" && echo "$PIXI_VERSION" > "$PIXI_HOME/version"
+        local status=$?
+        rm -rf "$new"
+        [ $status = 0 ] || return
+    fi
+    "$pixi" "$@"
+}
+# Its version and checksum
+PIXI_VERSION="0.87.0 e1c337222f6f89d53a49ac68c06588c399e83480369689393cf5209f857b1672"
+
+need_linux() {
+    [ -e $linux ] && return
+    say "getting a small Linux system, which takes about 400 MB"
+    elftrans-bootstrap
+}
+
+apt() { elftrans-shell -s env DEBIAN_FRONTEND=noninteractive apt-get -qy "$@"; }
+
+brew() {
+    # Homebrew refuses to run as root, so it belongs to whoever first used it.
+    local user
+    if [ ! -e $linux$brew/bin/brew ]; then
+        user=$SUDO_USER
+        [ "$user" != root ] || { say "Homebrew needs a user other than root"; return 1; }
+        say "getting Homebrew for Linux"
+        rm -rf $linux$brew
+        apt update && elftrans-shell -s apt-get install -qy git curl ca-certificates file procps &&
+            elftrans-shell -s git clone -q --depth 1 https://github.com/Homebrew/brew $brew/Homebrew &&
+            mkdir -p $linux$brew/bin && ln -s ../Homebrew/bin/brew $linux$brew/bin/brew &&
+            install -d -o "$user" $linux/home/"$user" &&
+            chown -R "$user" $linux$brew || return
+    fi
+    user=$(stat -c %U $linux$brew)
+    (cd / && sudo -Hu "$user" elftrans-shell env "PATH=$brew/bin:/usr/bin:/bin" HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_ENV_HINTS=1 \
+        $brew/bin/brew "$@")
+}
+
+# Makes commands of the Linux system available on Canopy, unless it has one by that name.
+link() {
+    local path name
+    mkdir -p $bin
+    for path; do
+        name=${path##*/}
+        command -v "$name" > /dev/null && continue
+        printf '#!/bin/sh\n# Made by pkg\nexec elftrans-shell env PATH=%s "$@"\n' \
+            "$brew/bin:/usr/local/bin:/usr/bin:/bin:/usr/games $path" > "$bin/$name"
+        chmod 755 "$bin/$name"
+    done
+}
+
+# Removes those that are gone from the Linux system.
+unlink() {
+    local file path
+    for file in "$bin"/*; do
+        path=$(sed -n '2{/^# Made by pkg$/!q}; 3s/^exec elftrans-shell env PATH=[^ ]* \([^ ]*\) .*/\1/p' "$file" 2> /dev/null)
+        [ -z "$path" ] || [ -e "$linux$path" ] || [ -L "$linux$path" ] || rm "$file"
+    done
+}
+
+do_install() {
+    local source=$1
+    shift
+    case $source in
+    canopy) "$canopy" "${options[@]}" install "$@" ;;
+    macos) pixi global install "$@" ;;
+    homebrew)
+        need_linux && brew install "$@" || return
+        local package
+        for package; do
+            link $(cd $linux && ls -d ".$brew/opt/$package"/{bin,sbin}/* 2> /dev/null | sed 's/^\.//')
+        done
+        ;;
+    debian)
+        need_linux && apt update && apt install "$@" || return
+        # Programs are often in another package from the same source.
+        local origin
+        for package; do
+            origin=$(elftrans-shell dpkg-query -Wf '${source:Package}' "$package")
+            link $(elftrans-shell dpkg-query -Wf '${db:Status-Status} ${source:Package} ${Package}\n' |
+                awk -v origin="$origin" '$1 == "installed" && $2 == origin { print $3 }' |
+                (cd $linux/var/lib/dpkg/info && while read -r name; do cat "$name.list" "$name":*.list; done 2> /dev/null) |
+                grep -E '^/usr/(s?bin|games)/[^/]+$')
+        done
+        ;;
+    esac
+}
+
+do_remove() {
+    local source=$1
+    shift
+    case $source in
+    canopy) "$canopy" "${options[@]}" remove "$@" ;;
+    macos) pixi global uninstall "$@" ;;
+    homebrew) brew uninstall "$@" && brew autoremove && unlink ;;
+    debian) apt remove --autoremove "$@" && unlink ;;
+    esac
+}
+
+do_update() {
+    local source=$1
+    shift
+    case $source in
+    canopy) "$canopy" "${options[@]}" update "$@" ;;
+    macos) pixi global update "$@" ;;
+    homebrew) brew update -q && brew upgrade "$@" ;;
+    debian) apt update && if [ $# = 0 ]; then apt upgrade; else apt install --only-upgrade "$@"; fi ;;
+    esac
+}
+
+# Sorts the names by where they come from, and calls a function for each of these places.
+each() {
+    local action=$1 find=$2 name source package status=0
+    local -A groups=()
+    shift 2
+    for name; do
+        if "$find" "$name"; then groups[$source]+=" $package"; else status=1; fi
+    done
+    # Nothing is changed if a name is wrong.
+    [ $status = 0 ] || return 1
+    for source in canopy macos homebrew debian; do
+        [ -n "${groups[$source]:-}" ] || continue
+        [ $source = canopy ] || say "${groups[$source]# } from $source"
+        "$action" "$source" ${groups[$source]} || status=1
+    done
+    return $status
+}
+
+arguments=("$@") options=() words=()
+for argument; do case $argument in -*) options+=("$argument") ;; *) words+=("$argument") ;; esac; done
+set -- "${words[@]}"
+command=${1:-}
+[ $# = 0 ] || shift
+# For the options of Redox's pkg, such as --help and install -a
+case " ${options[*]} " in *" -h "* | *" --help "* | *" -a "* | *" --user "*) exec "$canopy" "${arguments[@]}" ;; esac
+
+case $command in install | remove | update) [ "$(id -u)" = 0 ] || exec sudo "$0" "${arguments[@]}" ;; esac
+case $command in
+install | remove) [ $# -gt 0 ] || exec "$canopy" "$command" ;;
+esac
+case $command in
+install) each do_install locate "$@" ;;
+remove) each do_remove locate_installed "$@" ;;
+update)
+    if [ $# -gt 0 ]; then
+        each do_update locate_installed "$@"
+    else
+        status=0
+        do_update canopy || status=1
+        [ ! -d $PIXI_HOME/envs ] || do_update macos || status=1
+        [ ! -e $linux$brew/bin/brew ] || do_update homebrew || status=1
+        [ ! -e $linux/var/lib/dpkg/status ] || do_update debian || status=1
+        exit $status
+    fi
+    ;;
+search)
+    [ $# = 1 ] || exec "$canopy" "${arguments[@]}"
+    available
+    {
+        grep -iF -- "$1" <<< "${repository:-}" | while read -r name; do printf '%s\t%s\t%s\n' "$name" canopy ""; done
+        awk -F '\t' -v OFS='\t' -v term="$1" 'BEGIN { term = tolower(term) }
+            $3 != "-" && $1 == $2 && index(tolower($1 " " $5), term) { print $1, $3, $5 }' "$names"
+    } | awk -F '\t' -v term="$1" '!seen[$1]++ { printf "%d\t%-28s %-9s %s\n", ($1 == term) ? 0 : (index($1, term) ? 1 : 2), $1, $2, $3 }' |
+        sort -s -n -k 1,1 | cut -f 2-
+    ;;
+info)
+    [ $# = 1 ] || exec "$canopy" "${arguments[@]}"
+    locate "$1" || exit
+    if [ "$source" = canopy ]; then exec sudo "$canopy" info "$package"; fi
+    IFS=$'\t' read -r _ _ _ _ description <<< "$(row "$1")"
+    printf 'Package: %s\nSource: %s\nDescription: %s\n' "$package" "$source" "$description"
+    ;;
+list)
+    installed
+    {
+        sed 's/$/\tcanopy/' <<< "$system"
+        ls $PIXI_HOME/envs 2> /dev/null | sed 's/$/\tmacos/'
+        # Without what came along as a dependency
+        grep -lE '"installed_on_request": *true' $linux$brew/Cellar/*/*/INSTALL_RECEIPT.json 2> /dev/null |
+            sed 's|.*/Cellar/\([^/]*\)/.*|\1\thomebrew|'
+        sed -n 's/^Commandline: apt-get -qy install //p' $linux/var/log/apt/history.log 2> /dev/null | tr ' ' '\n' | sort -u |
+            while read -r name; do [ ! -e "$linux/var/lib/dpkg/info/$name.list" ] || printf '%s\tdebian\n' "$name"; done
+    } | awk -F '\t' '{ printf "%-32s %s\n", $1, $2 }'
+    ;;
+*) exec "$canopy" "${arguments[@]}" ;;
+esac

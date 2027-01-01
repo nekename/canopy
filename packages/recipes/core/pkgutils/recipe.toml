@@ -1,11 +1,18 @@
 [package]
-description = "Redox's package manager"
+description = "Redox's package manager, and pkg, which also gets programs from elsewhere"
 version = "0.3.4"
+dependencies = ["bash", "codesign", "coreutils", "curl", "diffutils", "elftrans", "grep", "libarchive", "pkg-names", "sed", "sudo"]
 
 [source]
 path = "/build/src/pkgutils"
 
 [build]
-template = "cargo"
+template = "custom"
 dependencies = ["libiconv"]
-cargopath = "pkg-cli"
+script = """
+DYNAMIC_INIT
+COOKBOOK_CARGO_PATH=pkg-cli cookbook_cargo
+mkdir -p "${COOKBOOK_STAGE}/usr/libexec"
+mv "${COOKBOOK_STAGE}/usr/bin/pkg" "${COOKBOOK_STAGE}/usr/libexec/"
+cp "${COOKBOOK_RECIPE}/pkg" "${COOKBOOK_STAGE}/usr/bin/"
+"""
