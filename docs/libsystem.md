@@ -1,6 +1,6 @@
 # dyld and libSystem
 
-dyld loads programs and their libraries. libSystem is the C library and everything else that every program links with. `packages/libsystem/build.sh` builds both from Apple's sources into `/build/libsystem`, which becomes the root filesystem.
+dyld loads programs and their libraries. libSystem is the C library and everything else that every program links with. `packages/libsystem/build.sh` builds both, and the Objective-C runtime, from Apple's sources into `/build/libsystem`, which becomes the root filesystem.
 
 ## How it is built
 
@@ -10,6 +10,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - **LLVM:** `llvm.sh` builds the C++ library, the unwinder and the compiler's runtime. dyld includes the C++ library; other programs use it as `libc++.1.dylib`.
 - **Locales:** `locales.sh` compiles FreeBSD's definitions, which come from Unicode's CLDR, with `localedef` from Apple's adv_cmds. Apple no longer publishes its own. The two systems use the same format for the categories that are plain text.
 - **Linking:** The libraries depend on each other in circles, so they are linked twice. In the first round `packages/libsystem/ld` ignores missing symbols. The second links against the results of the first, and fails if anything is missing.
+- **Objective-C:** libdispatch, libxpc and Blocks use libobjc, which itself uses libSystem, so it takes part in both rounds. As on macOS, they link it upward, so that its initializers run after theirs. The linker places each class of libdispatch right before the functions of that kind of object, which libdispatch relies on.
 
 ## Replacements for closed parts
 
@@ -39,12 +40,13 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | libsystem_trace | Follow macOS 26's interface, and do not load CoreFoundation when a process starts |
 | libxpc | Report that a process holds no entitlements of its own, as Libnotify aborts if it holds all of them |
 | llvm | Export the compiler's runtime |
+| objc4 | Build with clang 19, without DTrace and Rosetta, and look for Swift's runtime by name |
 | removefile | Build without purgeable files, a feature of APFS |
 | xnu (0008) | Build libsyscall without the USB family's error messages |
 
 ## Limitations
 
-- There is no Objective-C runtime. Blocks, dispatch objects and XPC objects are not Objective-C objects.
+- Sending `copy` or another message of `NSObject` to a block fails, as CoreFoundation provides these on macOS. `Block_copy` works.
 - Compared with macOS, libm lacks the variants for `#pragma STDC FENV_ACCESS`, half precision and the geometric functions of `<simd/simd.h>`. Most functions that no public header declares are missing throughout libSystem.
 - CommonCrypto has no public-key cryptography, big numbers or SHA-3.
 - There is no shared cache, so dyld loads each library from its own file, and the kernel logs two messages about it for every program that starts, unless `vm.shared_region_trace_level` is 0, which the init system sets.
@@ -53,4 +55,4 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - Nothing provides the services that some functions ask for: the bootstrap server (see [init.md](init.md)), notifyd, syslogd, opendirectoryd and configd.
 - libsystem_sandbox can compile profiles, but nothing enforces them.
 
-The init system, [CoreFoundation](corefoundation.md) and the [shell and utilities](userland.md) run on it in QEMU. Of the locales, `en_US.UTF-8` and `de_DE.UTF-8` have been tried.
+The init system, [CoreFoundation](corefoundation.md) and the [shell and utilities](userland.md) run on it in QEMU, as do tests of Objective-C classes, exceptions, blocks, dispatch queues and XPC objects, and of libm's additions. So do unmodified macOS builds of ripgrep, fzf, jq, tmux, SQLite, bc, pbzip2, dialog and cmatrix. Of the locales, `en_US.UTF-8` and `de_DE.UTF-8` have been tried.

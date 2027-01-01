@@ -1,0 +1,58 @@
+Build with clang 19, without DTrace and Rosetta, and look for Swift by name
+---
+--- a/runtime/NSObject.mm
++++ b/runtime/NSObject.mm
+@@ -110,14 +110,12 @@ static void _initializeSwiftRefcountingThenCallRelease(id objc);
+ PtrauthGlobalAtomicFunction<id(*)(id)> swiftRetain{&_initializeSwiftRefcountingThenCallRetain};
+ PtrauthGlobalAtomicFunction<void(*)(id)> swiftRelease{&_initializeSwiftRefcountingThenCallRelease};
+ 
+-extern "C" id swift_retain(id);
+-extern "C" void swift_release(id);
+ 
+ ALWAYS_INLINE
+ static void _initializeSwiftRefcounting() {
+-    swiftRetain.store(swift_retain, memory_order_relaxed);
++    swiftRetain.store((id(*)(id))dlsym(RTLD_DEFAULT, "swift_retain"), memory_order_relaxed);
+     ASSERT(swiftRetain.load(memory_order_relaxed));
+-    swiftRelease.store(swift_release, memory_order_relaxed);
++    swiftRelease.store((void(*)(id))dlsym(RTLD_DEFAULT, "swift_release"), memory_order_relaxed);
+     ASSERT(swiftRelease.load(memory_order_relaxed));
+ }
+ 
+--- a/runtime/llvm-type_traits.h
++++ b/runtime/llvm-type_traits.h
+@@ -18,6 +18,7 @@
+ #define HAVE_STD_IS_TRIVIALLY_COPYABLE 1
+ 
+ #include <cstddef>
++#include <type_traits>
+ #include <utility>
+ 
+ #ifndef __has_feature
+--- a/runtime/objc-config.h
++++ b/runtime/objc-config.h
+@@ -368,7 +368,7 @@
+ // other platforms. visionOS sets TARGET_OS_IOS in the internal SDK so we need
+ // to explicitly exclude that
+ #if   (TARGET_OS_OSX || TARGET_OS_IOS) && !TARGET_OS_VISION && !TARGET_OS_SIMULATOR
+-#define OBJC_USE_ROSETTA 1
++#define OBJC_USE_ROSETTA 0
+ #else
+ #define OBJC_USE_ROSETTA 0
+ #endif
+--- a/runtime/objc-ptrauth.h
++++ b/runtime/objc-ptrauth.h
+@@ -35,6 +35,13 @@
+ #else
+ #define UNUSED_WITHOUT_PTRAUTH __unused
+ #define __ptrauth(key, address, discriminator)
++#define __ptrauth_cxx_vtable_pointer
++#define __ptrauth_objc_method_list_imp
++#define __ptrauth_objc_method_list_pointer
++#define __ptrauth_objc_sel
++#define __ptrauth_restricted_intptr(key, address, discriminator)
++#define ptrauth_key_method_list_pointer ptrauth_key_process_dependent_data
++#define ptrauth_function_pointer_type_discriminator(type) 0
+ #endif
+ 
+ #if __has_feature(ptrauth_calls)

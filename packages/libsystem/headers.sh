@@ -121,5 +121,6 @@ headers syslog libsystem_asl
 headers copyfile copyfile
 headers removefile removefile
 headers CommonCrypto CommonCrypto
+headers objc4 objc 'MACOSPUBLIC_OTHERWISEPRIVATE_HEADERS_FOLDER_PATH=$(DSTROOT)/usr/include/objc'
 # Some of the projects have empty versions of these.
 standins

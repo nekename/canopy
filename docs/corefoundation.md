@@ -22,7 +22,7 @@ CoreFoundation is built with its own runtime rather than Swift's, so that object
 
 ## Limitations
 
-- There is no Objective-C runtime, so objects are not bridged to those of Foundation.
+- It is built without Objective-C, so its objects are not bridged to those of Foundation.
 - Message ports with a name need the bootstrap server, notifications between processes notifyd, and user notifications a program that shows them. None of them exists yet.
 - Preferences are read and written directly, as there is no cfprefsd.
 

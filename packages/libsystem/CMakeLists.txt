@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(canopy-libsystem C CXX ASM)
+project(canopy-libsystem C CXX OBJC OBJCXX ASM)
 
 # The parts of libSystem that have no Xcode project that can be used: Apple does not publish them, or their projects
 # need more than xcbuild supports. build.sh links the results.
@@ -10,9 +10,10 @@ set(PUREDARWIN ${UPSTREAM}/PureDarwin/src/Libraries)
 set(SDK ${CMAKE_OSX_SYSROOT})
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_OBJC_STANDARD 17)
 
 add_compile_options(-w -Os -fno-stack-protector
-    $<$<COMPILE_LANGUAGE:C,CXX>:-fdollars-in-identifiers> $<$<COMPILE_LANGUAGE:C>:-Wno-int-conversion>
+    $<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fdollars-in-identifiers> $<$<COMPILE_LANGUAGE:C>:-Wno-int-conversion>
     $<$<COMPILE_LANGUAGE:C>:-Wno-incompatible-function-pointer-types>)
 add_compile_definitions(PRIVATE=1 __DARWIN_ONLY_UNIX_CONFORMANCE=1 _FORTIFY_SOURCE=0)
 set(PRIVATE_HEADERS ${SDK}/System/Library/Frameworks/System.framework/PrivateHeaders)
@@ -123,7 +124,7 @@ set(MIG_SOURCES ${mig}/helperServer.c)
 foreach(name helper job job_forward job_reply internal domain)
     list(APPEND MIG_SOURCES ${mig}/${name}User.c)
 endforeach()
-file(GLOB XPC_SOURCES ${SOURCES}/libxpc/*.c ${X}/libnv/*.c)
+file(GLOB XPC_SOURCES ${SOURCES}/libxpc/*.[cm] ${X}/libnv/*.c)
 set_source_files_properties(${MIG_SOURCES} PROPERTIES COMPILE_OPTIONS "-include;core.h")
 add_library(xpc_objects OBJECT ${XPC_SOURCES} ${MIG_SOURCES})
 target_include_directories(xpc_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/mig ${SOURCES}/libxpc ${SOURCES}/libxpc/include
@@ -138,7 +139,9 @@ target_include_directories(system_trace_objects PRIVATE ${SOURCES}/libsystem_tra
 add_library(system_coreservices_objects OBJECT coreservices.c)
 
 # libsystem_sandbox
-add_library(system_sandbox_objects OBJECT ${PUREDARWIN}/libsandbox/sandbox.c ${PUREDARWIN}/libsandbox/sbpl.c)
+add_library(system_sandbox_objects OBJECT ${PUREDARWIN}/libsandbox/sandbox.c ${PUREDARWIN}/libsandbox/sbpl.c
+    ${X}/launchd/pd_sandbox_check.c)
+set_source_files_properties(${X}/launchd/pd_sandbox_check.c PROPERTIES COMPILE_OPTIONS "-iquote;${X}/launchd/System-compat")
 target_include_directories(system_sandbox_objects PRIVATE ${PUREDARWIN}/libsandbox ${PUREDARWIN}/libsandbox/include ${SOURCES}/Libc/darwin)
 
 # corecrypto
@@ -178,19 +181,39 @@ add_library(system_configuration_objects OBJECT ${S}/dnsinfo/dnsinfo_copy.c ${S}
 target_include_directories(system_configuration_objects BEFORE PRIVATE ${PUREDARWIN}/libSystemConfiguration/pd-compat-include
     ${PUREDARWIN}/libSystemConfiguration/nwi ${S}/libSystemConfiguration ${S}/dnsinfo ${S}/nwi ${S}/config-agent-info ${CC}/include)
 
+# libobjc
+set(O ${SOURCES}/objc4/runtime)
+file(GLOB OBJC_ASSEMBLY ${O}/*-x86_64.s ${O}/objc-sel-table.s ${O}/Messengers.subproj/objc-msg-x86_64.s)
+file(GLOB OBJC_SOURCES ${O}/*.m ${O}/*.mm)
+assembly(${OBJC_ASSEMBLY})
+# Every DTrace probe as a macro that does nothing
+file(STRINGS ${O}/objc-probes.d PROBES REGEX "^ *probe ")
+set(PROBES_HEADER "")
+foreach(probe ${PROBES})
+    string(REGEX REPLACE "^ *probe ([a-z_]+).*" "\\1" probe "${probe}")
+    string(REPLACE "__" "_" probe "${probe}")
+    string(TOUPPER "${probe}" probe)
+    string(APPEND PROBES_HEADER "#define OBJC_RUNTIME_${probe}(...)\n#define OBJC_RUNTIME_${probe}_ENABLED() 0\n")
+endforeach()
+file(CONFIGURE OUTPUT objc/objc-probes.h CONTENT "${PROBES_HEADER}")
+add_library(objc_objects OBJECT ${OBJC_SOURCES} ${OBJC_ASSEMBLY})
+target_include_directories(objc_objects BEFORE PRIVATE ${O} ${CMAKE_CURRENT_BINARY_DIR}/objc ${SOURCES}/llvm/libunwind/include)
+target_compile_definitions(objc_objects PRIVATE NDEBUG=1 OS_OBJECT_USE_OBJC=0)
+target_compile_options(objc_objects PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden -fno-common
+    $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-weak;-fno-rtti;-std=gnu++20>)
+
 # libdispatch
 set(D ${SOURCES}/libdispatch)
 mig(${D}/src/protocol.defs)
 mig(${D}/src/firehose/firehose.defs -I${D}/src/firehose)
 mig(${D}/src/firehose/firehose_reply.defs -I${D}/src/firehose)
-file(GLOB DISPATCH_SOURCES ${D}/src/*.c ${D}/src/block.cpp ${D}/src/event/*.c)
+file(GLOB DISPATCH_SOURCES ${D}/src/*.c ${D}/src/block.cpp ${D}/src/event/*.c ${D}/src/*.m ${D}/src/*.mm)
 list(APPEND DISPATCH_SOURCES ${D}/src/shims/lock.c ${D}/src/shims/yield.c ${D}/src/firehose/firehose_buffer.c)
 list(FILTER DISPATCH_SOURCES EXCLUDE REGEX "event_(epoll|windows)|introspection\\.c")
-add_library(dispatch_objects OBJECT ${DISPATCH_SOURCES} objc_classes.c ${mig}/protocolUser.c ${mig}/protocolServer.c
+add_library(dispatch_objects OBJECT ${DISPATCH_SOURCES} ${mig}/protocolUser.c ${mig}/protocolServer.c
     ${mig}/firehoseUser.c ${mig}/firehose_replyServer.c)
-target_include_directories(dispatch_objects BEFORE PRIVATE ${D} ${D}/private ${D}/src ${mig})
-# There is no Objective-C runtime yet
-target_compile_definitions(dispatch_objects PRIVATE __DARWIN_NON_CANCELABLE=1 USE_OBJC=0 HAVE_OBJC=0 DISPATCH_USE_DTRACE=0
+target_include_directories(dispatch_objects BEFORE PRIVATE dispatch ${D} ${D}/private ${D}/src ${mig})
+target_compile_definitions(dispatch_objects PRIVATE __DARWIN_NON_CANCELABLE=1 USE_OBJC=1 HAVE_OBJC=1 DISPATCH_USE_DTRACE=0
     OS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1 DISPATCH_SEND_ACTIVITY_IN_MSGV=1 __PTHREAD_EXPOSE_INTERNALS__=1)
 target_compile_options(dispatch_objects PRIVATE -fblocks -fvisibility=hidden -fno-common -momit-leaf-frame-pointer
     $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions> $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)

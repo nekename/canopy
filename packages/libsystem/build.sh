@@ -14,7 +14,7 @@ export CANOPY_SDK=$sdk CANOPY_CFLAGS=-fdefine-target-os-macros
 mkdir -p $obj
 for project in CommonCrypto Libc Libinfo Libnotify Libsystem PureDarwin/src/Libraries/libsystem_trace \
     PureDarwin/src/Libraries/XPC/libxpc configd copyfile dyld libclosure libdispatch libmalloc libplatform \
-    libpthread mDNSResponder removefile syslog xnu; do
+    libpthread mDNSResponder objc4 removefile syslog xnu; do
     $root/patches/apply.sh $project
 done
 cp -p $root/upstream/PureDarwin/src/Libraries/libSystem/libc/gen/crypt_sha512.c /build/src/Libc/gen/
@@ -63,7 +63,28 @@ library() {
     $clang -dynamiclib -nostdlib -isysroot $sdk -install_name "/usr/lib/system/lib$1.dylib" -umbrella System \
         -compatibility_version 1 -current_version 1 -L$libraries -L$sdk/usr/local/lib -lCrashReporterClient \
         $objects "${@:2}" \
-        -Wl,-dead_strip_dylibs "${others[@]}" -o "$output/lib$1.dylib"
+        -Wl,-dead_strip_dylibs -Wl,-upward-lobjc -Wl,-upward-lc++abi "${others[@]}" -o "$output/lib$1.dylib"
+}
+
+# cxx <directory> links the C++ library
+cxx() {
+    local name inputs
+    for name in c++abi:c++abi c++.1:c++; do
+        inputs=(-Wl,-force_load,$llvm/lib${name#*:}.a)
+        [ $name = c++abi:c++abi ] || inputs+=(-Wl,-reexport_library,$1/libc++abi.dylib)
+        $clang -dynamiclib -nostdlib -isysroot $sdk -install_name /usr/lib/lib${name%:*}.dylib -compatibility_version 1 \
+            -current_version 1 "${inputs[@]}" -L$1 -L$sdk/usr/local/lib -lSystem -lCrashReporterClient -o $1/lib${name%:*}.dylib
+    done
+}
+
+# objc [options...] links libobjc, which libSystem's parts use although it uses libSystem itself
+objc() {
+    echo "Linking objc"
+    $clang -dynamiclib -nostdlib -isysroot $sdk -install_name /usr/lib/libobjc.A.dylib -compatibility_version 1 \
+        -current_version 228 -L$sdk/usr/local/lib $(find $cmake/CMakeFiles/objc_objects.dir -name '*.o') "$@" -lCrashReporterClient \
+        -Wl,-unexported_symbols_list,/build/src/objc4/unexported_symbols -Wl,-sectalign,__DATA,__objc_data,0x1000 \
+        -o $sdk/usr/lib/libobjc.A.dylib
+    ln -sfn libobjc.A.dylib $sdk/usr/lib/libobjc.dylib
 }
 
 crash_reporter=CR_LDFLAGS=-lCrashReporterClient
@@ -77,8 +98,7 @@ all_libraries() {
     project_library libmalloc libsystem_malloc system_malloc $crash_reporter LIBFEATUREFLAGS_LDFLAGS=
     project_library Libc libsystem_darwin.dylib system_darwin
     project_library Libc libsystem_collections system_collections
-    project_library libclosure Blocks-dynamic system_blocks \
-        GCC_PREPROCESSOR_DEFINITIONS="HAVE_OBJC=0 HAVE_UNWIND=1" OBJC_LDFLAGS=
+    project_library libclosure Blocks-dynamic system_blocks
     project_library Libinfo Libinfo system_info LIBFEATUREFLAGS_LDFLAGS=
     # xcbuild does not know the way in which this project refers to its settings.
     project_library Libnotify libnotify system_notify -xcconfig xcodeconfig/libnotify.xcconfig
@@ -89,7 +109,9 @@ all_libraries() {
     library unwind -Wl,-force_load,$llvm/libunwind.a
     library system_m -Wl,-force_load,$cmake/openlibm/libopenlibm.a -Wl,-unexported_symbol,'_openlibm_*'
     library system_platform -Wl,-alias_list,/build/src/libplatform/xcodeconfig/libplatform.aliases
-    library dispatch -Wl,-alias_list,/build/src/libdispatch/xcodeconfig/libdispatch.aliases
+    # Each of its classes has to come right before the functions of the same kind of object.
+    library dispatch -Wl,-order_file,/build/src/libdispatch/xcodeconfig/libdispatch.order \
+        -Wl,-alias_list,/build/src/libdispatch/xcodeconfig/libdispatch.aliases
     library dyld -Wl,-no_inits,-data_const,-dead_strip,-fixup_chains -Wl,-unexported_symbol,'__ZNSt3*' \
         -Wl,-load_hidden,$llvm/libc++abi.a -Wl,-load_hidden,$llvm/libc++.a
     for name in commonCrypto corecrypto macho system_configuration system_dnssd system_sandbox xpc; do
@@ -106,6 +128,8 @@ all_libraries() {
     -o $obj/empty.dylib
 output=$libraries
 export CANOPY_LD=$root/packages/libsystem/ld
+cxx $sdk/usr/lib
+objc
 system_c
 all_libraries
 
@@ -123,15 +147,11 @@ project Libsystem System
 cp $obj/Libsystem/out/libSystem.B.dylib $dst/usr/lib/
 (cd /build/src/Libsystem && PLATFORM_NAME=macosx xcodescripts/create_dylib_symlinks.sh $dst build normal)
 
-# The C++ library
-for name in c++abi:c++abi c++.1:c++; do
-    libraries=(-Wl,-force_load,$llvm/lib${name#*:}.a)
-    [ $name = c++abi:c++abi ] || libraries+=(-Wl,-reexport_library,$dst/usr/lib/libc++abi.dylib)
-    $clang -dynamiclib -nostdlib -isysroot $sdk -install_name /usr/lib/lib${name%:*}.dylib -compatibility_version 1 \
-        -current_version 1 "${libraries[@]}" -L$dst/usr/lib -L$sdk/usr/local/lib -lSystem -lCrashReporterClient -o $dst/usr/lib/lib${name%:*}.dylib
-done
+cxx $dst/usr/lib
 ln -s libc++.1.dylib $dst/usr/lib/libc++.dylib
 cp -a $dst/usr/lib/lib* $sdk/usr/lib/
+objc -lc++ -lc++abi -lSystem
+cp -a $sdk/usr/lib/libobjc.* $dst/usr/lib/
 # Linux and the BSDs have some of libSystem's functions in librt, so many projects link with it.
 ln -sfn libSystem.dylib $sdk/usr/lib/librt.dylib
 cp -r $llvm/../include/c++ $sdk/usr/include/
