@@ -1,0 +1,19 @@
+Wait for input on the console with poll and kqueue
+
+XNU only lets programs wait for /dev/console with select. On macOS, hardly anyone uses it, but on Canopy it is where
+people log in without a desktop. It leads to a terminal, which the filter for terminals can wait for.
+---
+--- a/bsd/dev/i386/conf.c
++++ b/bsd/dev/i386/conf.c
+@@ -244,7 +244,10 @@
+ };
+ const int nchrdev = sizeof(cdevsw) / sizeof(cdevsw[0]);
+ 
+-uint64_t cdevsw_flags[sizeof(cdevsw) / sizeof(cdevsw[0])];
++uint64_t cdevsw_flags[sizeof(cdevsw) / sizeof(cdevsw[0])] = {
++	/* The console passes selects on to a struct tty. */
++	[0] = CDEVSW_SELECT_KQUEUE,
++};
+ 
+ #include        <sys/vnode.h> /* for VCHR and VBLK */
+ /*

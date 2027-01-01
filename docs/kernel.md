@@ -23,6 +23,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0015 | Leave out messages that say nothing is wrong |
 | 0016 | Do not wait 30 seconds for NVRAM, which the boot loader does not provide |
 | 0017 | Let programs set the base address of the FS segment, which those for Linux need (from PureDarwin) |
+| 0018 | Wait for input on `/dev/console` with `poll` and kqueue, not only with `select` |
 
 ## Differences from Apple's kernel
 
