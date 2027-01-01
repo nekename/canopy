@@ -1,0 +1,25 @@
+[package]
+description = "The part of Apple's library for network settings that programs use to find proxies and check connections"
+version = "1405.120.5"
+
+# Apple's own needs its daemon, configd.
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu", "libffi", "libxml2"]
+script = """
+DYNAMIC_INIT
+apple=/canopy/upstream/configd/SystemConfiguration.fproj
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/SystemConfiguration.framework"
+mkdir -p "$framework/Versions/A" include/Security
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/SystemConfiguration "$framework/SystemConfiguration"
+cp -r $apple include/SystemConfiguration
+grep '^#define.*kSCNetworkReachabilityOption' $apple/SCPrivate.h > include/SystemConfiguration/SCPrivate.h
+echo 'typedef const struct AuthorizationOpaqueRef *AuthorizationRef;' > include/Security/Security.h
+${CC} -w -Os -fblocks -dynamiclib -Iinclude ${CPPFLAGS} \\
+    $apple/SCSchemaDefinitions.c $apple/SCDKeys.c "${COOKBOOK_RECIPE}/store.c" \\
+    /canopy/upstream/PureDarwin/src/Libraries/SystemConfiguration/pd_sc_reachability.c ${LDFLAGS} -framework CoreFoundation \\
+    -current_version 1405.120.5 -compatibility_version 1 \\
+    -install_name /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration \\
+    -o "$framework/Versions/A/SystemConfiguration"
+"""

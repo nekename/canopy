@@ -16,6 +16,7 @@ Programs for macOS expect these in every installation, so they are in every imag
 | `libarchive.2`, `libbz2.1.0`, `libcurl.4`, `libexpat.1`, `libffi`, `liblzma.5`, `libpam.2`, `libpcap.A`, `libsqlite3`, `libxslt.1`, `libz.1` | Their own projects, with links where macOS has another name |
 | `libcompression` | PureDarwin. It only has DEFLATE, and reports an error for the other formats |
 | CoreServices, CFNetwork | PureDarwin |
+| SystemConfiguration | The keys from Apple's configd, connection checks from PureDarwin, and `store.c`. Apple's own needs configd, which Canopy does not have, so programs find no proxies and are not told of changes to the network |
 
 ## Libraries for other programs
 

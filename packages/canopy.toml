@@ -58,6 +58,7 @@ starship = {}
 su = {}
 sudo = {}
 system_cmds = {}
+systemconfiguration = {}
 tcpdump = {}
 text_cmds = {}
 tmux = {}
