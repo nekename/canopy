@@ -400,3 +400,23 @@
 	path = upstream/zlib
 	url = https://github.com/madler/zlib.git
 	shallow = true
+[submodule "upstream/cosmic-epoch"]
+	path = upstream/cosmic-epoch
+	url = https://github.com/pop-os/cosmic-epoch.git
+	shallow = true
+[submodule "upstream/dav1d"]
+	path = upstream/dav1d
+	url = https://code.videolan.org/videolan/dav1d.git
+	shallow = true
+[submodule "upstream/greetd"]
+	path = upstream/greetd
+	url = https://git.sr.ht/~kennylevinsen/greetd
+	shallow = true
+[submodule "upstream/pop-icon-theme"]
+	path = upstream/pop-icon-theme
+	url = https://github.com/pop-os/icon-theme.git
+	shallow = true
+[submodule "upstream/hicolor-icon-theme"]
+	path = upstream/hicolor-icon-theme
+	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git
+	shallow = true
