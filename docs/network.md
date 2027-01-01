@@ -13,7 +13,7 @@ dhcpcd writes the name servers to `/etc/resolv.conf` and then makes mdnsd read t
 
 libSystem asks mdnsd through the socket `/var/run/mDNSResponder`, as on macOS. Fixed addresses can be set in `/etc/dhcpcd.conf`. An address stays when dhcpcd is stopped.
 
-On the desktop, `networkmanager1` shows the connections to COSMIC's settings and dock, and turns them on and off through dhcpcd.
+On the desktop, `networkmanager1` shows the connections to COSMIC's settings and dock, and turns them on and off through dhcpcd. It adds, chooses and removes Wi-Fi networks through wpa_supplicant, which saves them, and looks for networks every 30 seconds while there is no connection.
 
 The server for SSH is installed but does not run. `sudo touch /etc/s6/services/default/contents.d/sshd` and a restart turn it on. Its keys are created when it first starts.
 
@@ -21,7 +21,7 @@ The server for SSH is installed but does not run. `sudo touch /etc/s6/services/d
 
 ## Wi-Fi
 
-[wpa_supplicant](https://w1.fi/wpa_supplicant/), in FreeBSD's version, connects every Wi-Fi card to the networks in `/etc/wpa_supplicant.conf`, and dhcpcd then configures it. Administrators can add networks with `wpa_cli`, which also saves them:
+[wpa_supplicant](https://w1.fi/wpa_supplicant/), in FreeBSD's version, connects every Wi-Fi card to the networks in `/etc/wpa_supplicant.conf`, and dhcpcd then configures it. Administrators can add networks in the desktop's settings, or with `wpa_cli`, which also saves them:
 
 ```
 wpa_cli -i en1 scan
@@ -44,6 +44,8 @@ wpa_cli -i en1 save_config
 ## Limitations
 
 - Networks with only WPA3 do not work, and neither do [many Wi-Fi cards](freebsd.md#wi-fi). No card has been tested.
+- With several Wi-Fi cards, each only learns after a restart of networks that were added or removed for another one, and may overwrite them when it saves its own.
+- Canopy does not provide access points. FreeBSD's code for them crashed the kernel once in a test with two copies of `hostapd`.
 - A PCI Express card that is plugged in while the system runs is not found.
 - OpenSSH does not confine the part of the server that talks to people who have not logged in, other than through its own user without rights.
 

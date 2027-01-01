@@ -9,7 +9,13 @@ dependencies = ["glib", "glib.dev", "libintl"]
 script = """
 DYNAMIC_INIT
 mkdir -p "${COOKBOOK_STAGE}/usr"/{libexec,share/dbus-1/{system.d,system-services}}
-${CC} -Os ${CPPFLAGS} $(x86_64-apple-darwin-pkg-config --cflags gio-unix-2.0) "${COOKBOOK_RECIPE}/networkmanager1.c" \\
+# wpa_supplicant's library for programs that control it
+wpa=/build/src/freebsd/contrib/wpa/src
+mkdir -p include/CoreServices
+touch include/CoreServices/CoreServices.h
+${CC} -Os -DCONFIG_CTRL_IFACE -DCONFIG_CTRL_IFACE_UNIX ${CPPFLAGS} -Iinclude -I$wpa -I$wpa/utils -I$wpa/common \\
+    $(x86_64-apple-darwin-pkg-config --cflags gio-unix-2.0) "${COOKBOOK_RECIPE}"/{networkmanager1,wifi}.c \\
+    $wpa/common/wpa_ctrl.c $wpa/utils/{os_unix,common,wpa_debug}.c \\
     ${LDFLAGS} $(x86_64-apple-darwin-pkg-config --libs gio-unix-2.0) -o "${COOKBOOK_STAGE}/usr/libexec/networkmanager1"
 cp "${COOKBOOK_RECIPE}/org.freedesktop.NetworkManager.conf" "${COOKBOOK_STAGE}/usr/share/dbus-1/system.d/"
 cat > "${COOKBOOK_STAGE}/usr/share/dbus-1/system-services/org.freedesktop.NetworkManager.service" <<'X'

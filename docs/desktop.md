@@ -19,7 +19,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
 | settings1 | Changes the language, time zone, clock and name of the machine through the D-Bus interfaces of systemd's localed, timedated and hostnamed (Canopy's own) |
-| networkmanager1 | Shows and changes the settings of wired networks through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) (Canopy's own) |
+| networkmanager1 | Shows and changes the network connections through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) and, for Wi-Fi, [wpa_supplicant](network.md#wi-fi) (Canopy's own) |
 | dillo, xdg-utils | A small web browser without JavaScript, and `xdg-open`, which opens links and files |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, cosmic-sound-theme, fonts | Icons, mouse cursors, wallpapers, sounds, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
@@ -119,12 +119,12 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- There is no Bluetooth, Wi-Fi or suspending.
+- There is no Bluetooth or suspending.
 - COSMIC's store and initial setup are not included.
 - The media player does not play H.264 and HEVC, as in most MP4 files, see [libraries.md](libraries.md#limitations).
 - The system monitor does not show disks and what programs read and write.
 - Dillo has no JavaScript, so many websites do not work in it.
-- Network settings show wired connections and turn them on and off. Fixed addresses are set in `/etc/dhcpcd.conf`, see [network.md](network.md).
+- Network settings turn wired connections on and off and choose Wi-Fi networks, but adding hidden networks, sharing and further options do not work. Wi-Fi is on again after a restart. Fixed addresses are set in `/etc/dhcpcd.conf`, see [network.md](network.md).
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use OpenGL through GLX do not work.
 - Virtual machines have no Vulkan on the host's card, as VirtIOGPU cannot map its memory. They use lavapipe.
@@ -132,7 +132,7 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs.
 
-COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, dock and its menus, launcher, application library and overview of workspaces, the terminal, files and settings, tiling, both themes, locking and unlocking, also with a wrong password, and turning off.
+COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, dock and its menus, launcher, application library and overview of workspaces, the terminal, files and settings, tiling, both themes, locking and unlocking, also with a wrong password, and turning off. Wi-Fi was tested with [simulated cards](freebsd.md#wi-fi): choosing a network with a right and a wrong password, disconnecting, connecting to a saved network, forgetting it, and turning Wi-Fi off and on. Networks with user names (WPA-Enterprise) have not been tested.
 
 Also tested there: playing and recording through PipeWire, the volume in the dock, its display and the settings, which is remembered; turning the wired network off and on; the whole desktop in Japanese; the on-screen keyboard; opening a website, a video and a picture with `xdg-open`; a screenshot through the portal; the image viewer, the system monitor, and the media player with MJPEG and FLAC; Dillo through Xwayland.
 
