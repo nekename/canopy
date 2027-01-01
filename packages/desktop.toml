@@ -30,3 +30,4 @@ sdl3 = {}
 seatd = {}
 vulkan-loader = {}
 wayland = {}
+xwayland = {}

@@ -787,6 +787,10 @@
 	path = upstream/xrandr
 	url = https://gitlab.freedesktop.org/xorg/app/xrandr.git
 	shallow = true
+[submodule "upstream/xserver"]
+	path = upstream/xserver
+	url = https://gitlab.freedesktop.org/xorg/xserver.git
+	shallow = true
 
 # Graphics
 [submodule "upstream/elftoolchain"]

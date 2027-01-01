@@ -34,6 +34,8 @@ COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from 
 
 ### Sound
 [PipeWire](https://pipewire.org/) mixes the sound of programs. It starts with the session, and then starts WirePlumber, which decides which devices to use, and its server for programs that use PulseAudio. [pw-oss](https://github.com/shkhln/pw-oss) connects it to [FreeBSD's drivers](freebsd.md#sound), and follows devices that are plugged in through the kernel's events. The recipes are in `packages/recipes/sound`.
+### X11
+Xwayland shows the windows of X11 programs, and cosmic-comp starts it. Its sockets are in `/tmp/.X11-unix`, which the service `x11-sockets` creates. `packages/recipes/x11` also has X.Org's libraries. OpenGL works through EGL, but not through GLX, as Mesa is built without X11.
 ## Libraries and services
 [libraries.md](libraries.md) has the libraries that are there for programs in general.
 
@@ -101,12 +103,11 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 ## Limitations
 
 - There is no Bluetooth, suspending, or settings for networks, which need BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
-- Programs for X11 do not run, as there is no Xwayland.
 - COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
 - COSMIC is only in English, and there are no fonts for Chinese, Japanese and Korean.
 - Links in programs do not open, as there is no `xdg-open` and no web browser.
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
-- Programs that only use desktop OpenGL through GLX need X11, which Canopy does not have.
+- Programs that only use OpenGL through GLX do not work.
 - Virtual machines have no Vulkan on the host's card, as VirtIOGPU cannot map its memory. They use lavapipe.
 - libudev knows less about devices than on Linux, such as which driver they use.
 

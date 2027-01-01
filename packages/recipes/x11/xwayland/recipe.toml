@@ -1,0 +1,31 @@
+[package]
+description = "Shows the windows of X11 programs on Wayland desktops"
+version = "26.1.0"
+dependencies = ["libx11", "mesa", "xkeyboard-config"]
+
+[source]
+path = "/build/src/xserver"
+
+[build]
+template = "custom"
+dependencies = [
+    "expat", "expat.dev", "fontconfig", "fontconfig.dev", "freetype", "freetype.dev", "libdrm", "libdrm.dev", "libepoxy",
+    "libepoxy.dev", "libx11", "libx11.dev", "mesa", "mesa.dev", "pixman", "pixman.dev", "wayland", "wayland.dev",
+    "wayland-protocols",
+]
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dglx=false -Dxvfb=false -Dxwayland_ei=false -Dlibdecor=false -Dsystemd_notify=false -Ddocs=false -Ddevel-docs=false \\
+    -Ddocs-pdf=false -Dsha1=CommonCrypto -Dxkb_dir=/usr/share/X11/xkb -Dxkb_bin_dir=/usr/bin -Dxkb_output_dir=/tmp
+# Programs connect to it through sockets in this directory, which all users share.
+services="${COOKBOOK_STAGE}/etc/s6/services"
+mkdir -p "$services"/{x11-sockets/dependencies.d,default/contents.d}
+touch "$services/default/contents.d/x11-sockets"
+echo oneshot > "$services/x11-sockets/type"
+printf '%s\\n' 'if { mkdir -p /tmp/.X11-unix }' 'chmod 1777 /tmp/.X11-unix' > "$services/x11-sockets/up"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/lib/pkgconfig/**"]
