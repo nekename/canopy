@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [sound](#sound) and [raw HID devices](#usb-and-raw-hid-devices).
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [sound](#sound), [raw HID devices](#usb-and-raw-hid-devices) and [Wi-Fi](#wi-fi).
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
@@ -104,6 +104,25 @@ Tested in QEMU with four CPUs, by sending and receiving 128 MB each over four TC
 - Only one port of a card with two msk or sk ports is available.
 - Virtual functions cannot be created.
 - FreeBSD's drivers for server cards that need its Linux layer or firmware files, such as bnxt, ice and mlx5, are left out, and so are USB adapters.
+
+## Wi-Fi
+
+`packages/kexts/FreeBSDWireless` has the drivers that FreeBSD takes from Linux. They run on PDLinuxKPI, which also contains net80211, FreeBSD's implementation of Wi-Fi. Their firmware is in the packages `firmware-iwlwifi` and `firmware-rtw`, with its licences in `/usr/share/licenses`.
+
+| Drivers | Hardware | State |
+| --- | --- | --- |
+| iwlwifi | Intel, from the 7260 and 3160 of 2013 to Wi-Fi 7 | Only built |
+| rtw88 | Realtek RTL8723DE, RTL8821CE, RTL8822BE and RTL8822CE | Only built |
+| rtw89 | Realtek RTL8851BE, RTL8852AE, RTL8852BE, RTL8852BTE, RTL8852CE and RTL8922AE | Only built |
+
+- `Controller.cpp` extends PureDarwin's Ethernet class with net80211's ioctls, as on FreeBSD. Only root may change settings or read keys. It copies their data, because the layer does not check addresses.
+- net80211's events are kernel events with the vendor `org.freebsd.net80211`, as XNU uses the numbers of FreeBSD's routing messages for others. Their data is the index of the interface, followed by what FreeBSD sends.
+- The patch for rtw88 is for cards that are not behind a bridge. Patch 0021 for PureDarwin's layer lets extensions extend its class and pass on events.
+- `pd_wlan_debug` in the boot arguments, along with `fbsdkpi_debug=1`, selects net80211's messages for the log.
+- FreeBSD reaches the speeds of Wi-Fi 5 at most, and does not support WPA3.
+- Cards connected through USB or SDIO, and those from other manufacturers, do not work.
+
+QEMU has no Wi-Fi card. The path from net80211 to programs was tested with FreeBSD's simulated cards, wtap, which are not included: [connecting](network.md#wi-fi) to a network with WPA2, sending and receiving encrypted packets, and losing and finding the network again.
 
 ## What has been tested
 

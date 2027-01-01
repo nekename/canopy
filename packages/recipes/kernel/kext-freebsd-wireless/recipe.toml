@@ -1,0 +1,14 @@
+[package]
+description = "FreeBSD's drivers for Wi-Fi cards"
+version = "0.1"
+dependencies = ["firmware-iwlwifi", "firmware-rtw", "kernel", "kext-freebsd", "kext-linux"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/FreeBSDWireless.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/FreeBSDWireless.kext"
+"""

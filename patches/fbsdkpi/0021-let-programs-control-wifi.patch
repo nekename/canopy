@@ -1,0 +1,81 @@
+Let programs control Wi-Fi as on FreeBSD, through net80211's ioctls and events, in place of Apple's interface. Extensions
+choose the class of their interface for it, and there can be more drivers for LinuxKPI.
+---
+--- a/pd/lkpi/pd_lkpi_libkern.c
++++ b/pd/lkpi/pd_lkpi_libkern.c
+@@ -271,9 +271,12 @@ bus_topo_unlock(void)
+ {
+ }
+ 
++void pd_netif_event(struct ifnet *ifp, int what, const void *data, size_t len);
++
+ void
+ rt_ieee80211msg(struct ifnet *ifp, int what, void *data, size_t len)
+ {
++	pd_netif_event(ifp, what, data, len);
+ }
+ 
+ void
+--- a/pd/pd_driver.c
++++ b/pd/pd_driver.c
+@@ -967,3 +967,24 @@ pd_fbsd_mbuf_copydata(void *chain, void *buffer, size_t max)
+ 	m_copydata(m, 0, len, buffer);
+ 	return len;
+ }
++
++void *
++pd_fbsd_interface(void *cookie)
++{
++	for (int i = 0; i < MAX_DEVICES; i++) {
++		if (gDevices[i] != NULL && sCookies[i] == cookie)
++			return gDevices[i];
++	}
++	return NULL;
++}
++
++void (*pd_fbsd_wlan_event)(void *cookie, int what, const void *data, size_t len);
++
++void
++pd_netif_event(struct ifnet *ifp, int what, const void *data, size_t len)
++{
++	int slot = cookie_slot(ifp);
++
++	if (slot >= 0 && sCookies[slot] != NULL && pd_fbsd_wlan_event != NULL)
++		pd_fbsd_wlan_event(sCookies[slot], what, data, len);
++}
+--- a/pd/pd_fbsd_attach.h
++++ b/pd/pd_fbsd_attach.h
+@@ -63,6 +63,11 @@ int pd_fbsd_add_multi(void *ifp, const uint8_t mac[6]);
+ int pd_fbsd_get_link(void *ifp, int *up, uint64_t *baudrate);
+ uint32_t pd_fbsd_get_mtu(void *ifp);
+ 
++// the ifnet of a controller, or NULL
++void *pd_fbsd_interface(void *cookie);
++// gets the events of wifi interfaces, which FreeBSD puts in routing messages
++extern void (*pd_fbsd_wlan_event)(void *cookie, int what, const void *data, size_t len);
++
+ // media, described as speed in mbit (0 for autoselect) and duplex, with the
+ // driver's own media word kept so it can be selected again
+ struct pd_fbsd_medium {
+--- a/pd/pd_lkpi_glue.c
++++ b/pd/pd_lkpi_glue.c
+@@ -29,7 +29,7 @@
+ #define PCI_BASE_ADDRESS_SPACE_IO	0x01
+ #define PCI_BASE_ADDRESS_TYPE_64	0x04
+ 
+-#define PD_LKPI_MAX_DRIVERS	4
++#define PD_LKPI_MAX_DRIVERS	32
+ #define PD_LKPI_MAX_ROOTS	24
+ 
+ extern void (*pd_fbsd_prepare_device)(device_t dev);
+--- a/xnu/PDFBSDEthernet.h
++++ b/xnu/PDFBSDEthernet.h
+@@ -19,7 +19,7 @@
+ #include "IO80211Controller.h"
+ #include "pd_wlan.h"
+ #define PDFBSD_BASE IO80211Controller
+-#else
++#elif !defined(PDFBSD_BASE)
+ #define PDFBSD_BASE IOEthernetController
+ #endif
+ 

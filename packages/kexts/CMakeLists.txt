@@ -57,6 +57,7 @@ add_subdirectory(FreeBSDKPI)
 add_subdirectory(PDLinuxKPI)
 add_subdirectory(Graphics)
 add_subdirectory(FreeBSDNetwork)
+add_subdirectory(FreeBSDWireless)
 add_subdirectory(FreeBSDPeripherals)
 add_subdirectory(openzfs)
 add_subdirectory(msdosfs)
@@ -64,6 +65,6 @@ add_subdirectory(/build/src/PDEventFD PDEventFD)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
 foreach(kext PDFreeBSDKPI.kext PDLinuxKPI.kext PDDRM.kext PDDRMi915.kext PDDRMamdgpu.kext PDDRMradeon.kext
-    PDDRMnouveau.kext FirmwareDisplay.kext VirtIOGPU.kext FreeBSDNetwork.kext FreeBSDPeripherals.kext)
+    PDDRMnouveau.kext FirmwareDisplay.kext VirtIOGPU.kext FreeBSDNetwork.kext FreeBSDWireless.kext FreeBSDPeripherals.kext)
     target_include_directories(${kext} BEFORE PRIVATE /build/sdk/usr/include)
 endforeach()

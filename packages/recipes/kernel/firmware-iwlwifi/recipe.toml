@@ -1,0 +1,16 @@
+[package]
+description = "Firmware for Intel Wi-Fi cards"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+# Each card only works with the version that the driver knows, which is the number at the end of the name.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}"/{Library/Firmware,usr/share/licenses/firmware-iwlwifi}
+cd "${COOKBOOK_SOURCE}/intel/iwlwifi"
+cp *-{17,29,36,46,77,89,100}.ucode *.pnvm "${COOKBOOK_STAGE}/Library/Firmware/"
+cp "${COOKBOOK_SOURCE}/LICENSES/LICENCE.iwlwifi-firmware" "${COOKBOOK_STAGE}/usr/share/licenses/firmware-iwlwifi/"
+"""

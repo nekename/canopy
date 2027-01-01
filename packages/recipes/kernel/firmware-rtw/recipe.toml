@@ -1,0 +1,19 @@
+[package]
+description = "Firmware for Realtek Wi-Fi cards"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+for driver in rtw88 rtw89; do
+    ./copy-firmware.sh -p $driver/ "${COOKBOOK_STAGE}/Library/Firmware"
+done
+# The driver does not know these chips.
+rm "${COOKBOOK_STAGE}"/Library/Firmware/rtw89/rtw8922d*
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-rtw"
+cp LICENSES/LICENCE.rtlwifi-firmware.txt "${COOKBOOK_STAGE}/usr/share/licenses/firmware-rtw/"
+"""

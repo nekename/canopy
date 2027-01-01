@@ -28,6 +28,7 @@ jq = {}
 kernel = {}
 kext-freebsd-network = {}
 kext-freebsd-peripherals = {}
+kext-freebsd-wireless = {}
 kext-msdosfs = {}
 kext-zfs = {}
 less = {}

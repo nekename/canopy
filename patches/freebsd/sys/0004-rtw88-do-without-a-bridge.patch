@@ -1,0 +1,13 @@
+Cards need not be behind a bridge that the driver can look up.
+---
+--- a/sys/contrib/dev/rtw88/pci.c
++++ b/sys/contrib/dev/rtw88/pci.c
+@@ -1883,7 +1883,7 @@
+ 	}
+ 
+ 	/* Disable PCIe ASPM L1 while doing NAPI poll for 8821CE */
+-	if (rtwdev->chip->id == RTW_CHIP_TYPE_8821C && bridge->vendor == PCI_VENDOR_ID_INTEL)
++	if (rtwdev->chip->id == RTW_CHIP_TYPE_8821C && bridge && bridge->vendor == PCI_VENDOR_ID_INTEL)
+ 		rtwpci->rx_no_aspm = true;
+ 
+ 	rtw_pci_phy_cfg(rtwdev);
