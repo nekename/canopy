@@ -1,0 +1,17 @@
+Start playing with whole frames of silence
+
+Converting the length between sample rates can give part of a frame, which
+shifts every sample after it and leaves only noise.
+---
+--- a/sys/dev/sound/pcm/channel.c
++++ b/sys/dev/sound/pcm/channel.c
+@@ -650,7 +650,8 @@
+ 		if (c->parentchannel == NULL) {
+ 			if (c->direction == PCMDIR_PLAY)
+ 				sndbuf_fillsilence_rl(b,
+-				    sndbuf_xbytes(bs->bufsize, bs, b));
++				    rounddown(sndbuf_xbytes(bs->bufsize, bs, b),
++				    b->align));
+ 			if (snd_verbose > 3)
+ 				device_printf(c->dev,
+ 				    "%s(): %s starting! (%s/%s) "

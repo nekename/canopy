@@ -15,3 +15,5 @@ struct thread;
 void selrecord(struct thread *td, struct selinfo *info);
 void selwakeup(struct selinfo *info);
 #define seldrain(info)
+#define selwakeuppri(info, priority) selwakeup(info)
+#define SEL_WAITING(info) ((info)->si_file != 0)

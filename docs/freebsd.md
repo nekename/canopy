@@ -40,6 +40,25 @@ FreeBSDStorage also has the drivers for keyboards, mice, touchpads and the like,
 - `/dev/hidraw` and `/dev/uinput`, which some programs use for security keys and virtual devices, are not provided.
 - Workarounds that FreeBSD applies to the PS/2 controllers of some older Chromebooks and ThinkPads are left out.
 
+## Sound
+
+FreeBSDStorage has FreeBSD's sound drivers as well, as USB headsets need its USB stack, with FreeBSD's layer for playing, recording and mixing. Programs find them as FreeBSD's `/dev/dsp0`, `/dev/mixer0` and so on, and `/dev/sndstat`, which [PipeWire](desktop.md#sound) uses for the desktop.
+
+- `compat/sound.h` and `sound.c` have what the drivers expect beyond the others. Their mixers and channels are objects with methods that are no devices, and sound devices are numbered from 0.
+- `/dev/sndstat` always gives the long list, as there are no sysctls to tell which card a device belongs to.
+
+| Drivers | Devices | State |
+| --- | --- | --- |
+| snd_hda | HD Audio, as in most computers since 2005 | Works with QEMU's intel-hda. Recording gives silence, as QEMU had nothing to record |
+| snd_uaudio | USB headsets, microphones and speakers | Playing works with QEMU's USB sound card, which cannot record |
+| snd_ich, snd_es137x | Intel's AC'97 controllers, and Ensoniq's AudioPCI | Playing works with QEMU's AC97 and ES1370. Recording has not been tested |
+| snd_als4000, snd_atiixp, snd_cmi, snd_cs4281, snd_csa, snd_emu10k1, snd_emu10kx, snd_envy24, snd_envy24ht, snd_fm801, snd_hdsp, snd_hdspe, snd_maestro3, snd_neomagic, snd_solo, snd_t4dwave, snd_via8233, snd_via82c686, snd_vibes | Other PCI sound cards | Only built |
+
+- Laptops whose speakers or microphones are on I2C, SoundWire or Intel's DSP instead of HD Audio have no sound.
+- HDMI and DisplayPort outputs have not been tested.
+- A patch keeps cards from playing only noise if they run at another rate than the mixer.
+- USB devices for MIDI have no nodes, and there is no `/dev/dsp` for the default device.
+
 ## Network
 
 `packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDStorage, whose disks use it too.
@@ -80,6 +99,6 @@ Storage was tested in QEMU, by writing a pattern, reading it back and comparing 
 | sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |
 
-Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes and sysctls are only provided for input devices. Messages about devices that come and go, which FreeBSD's devd passes on to programs, are kernel events with the vendor `org.freebsd.devctl`.
+Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes are only provided for input and sound devices, and sysctls for input devices. Messages about devices that come and go, which FreeBSD's devd passes on to programs, are kernel events with the vendor `org.freebsd.devctl`.
 
 The kernel collection is linked even if an extension uses a symbol that nothing defines, and calling it panics. Check for these when adding a driver.

@@ -50,7 +50,38 @@
 	DRIVER(siis, pci) \
 	DRIVER(siisch, siis) \
 	DRIVER(smartpqi, pci) \
+	DRIVER(snd_als4000, pci) \
+	DRIVER(snd_atiixp, pci) \
+	DRIVER(snd_cmi, pci) \
+	DRIVER(snd_cs4281, pci) \
+	DRIVER(snd_csa, pci) \
+	DRIVER(snd_csapcm, csa) \
+	DRIVER(snd_emu10k1, pci) \
+	DRIVER(snd_emu10kx, pci) \
+	DRIVER(snd_emu10kx_pcm, emu10kx) \
+	DRIVER(snd_envy24, pci) \
+	DRIVER(snd_envy24ht, pci) \
+	DRIVER(snd_es137x, pci) \
+	DRIVER(snd_fm801, pci) \
+	DRIVER(snd_hda, hdac) \
+	DRIVER(snd_hda, hdacc) \
+	DRIVER(snd_hda, pci) \
+	DRIVER(snd_hda_pcm, hdaa) \
+	DRIVER(snd_hdsp, pci) \
+	DRIVER(snd_hdsp_pcm, hdsp) \
+	DRIVER(snd_hdspe, pci) \
+	DRIVER(snd_hdspe_pcm, hdspe) \
+	DRIVER(snd_ich, pci) \
+	DRIVER(snd_maestro3, pci) \
+	DRIVER(snd_neomagic, pci) \
+	DRIVER(snd_solo, pci) \
+	DRIVER(snd_t4dwave, pci) \
+	DRIVER(snd_uaudio, uhub) \
+	DRIVER(snd_via8233, pci) \
+	DRIVER(snd_via82c686, pci) \
+	DRIVER(snd_vibes, pci) \
 	DRIVER(sym, pci) \
+	DRIVER(ua_pcm, uaudio) \
 	DRIVER(uhci, pci) \
 	DRIVER(uhub, uhub) \
 	DRIVER(uhub, usbus) \

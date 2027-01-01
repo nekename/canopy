@@ -177,6 +177,12 @@ device_find_child(device_t dev, const char *name, int unit)
 	return (found);
 }
 
+// sound.c has the one for sound devices, and the extension for the network has none.
+__attribute__((weak)) void
+sound_forget(device_t dev)
+{
+}
+
 // The layer's versions do not tell the bus.
 static int
 detach_child(device_t dev, device_t child)
@@ -187,6 +193,8 @@ detach_child(device_t dev, device_t child)
 	if (!device_is_attached(child))
 		return (0);
 	error = device_detach(child);
+	if (error == 0)
+		sound_forget(child);
 	if (error == 0 && detached != NULL)
 		detached(dev, child);
 	return (error);
@@ -315,4 +323,16 @@ int
 usb_check_request(struct usb_device *device, struct usb_device_request *request)
 {
 	return (0);
+}
+
+void
+device_set_descf(device_t dev, const char *format, ...)
+{
+	char description[128];
+	va_list ap;
+
+	va_start(ap, format);
+	vsnprintf(description, sizeof(description), format, ap);
+	va_end(ap);
+	device_set_desc_copy(dev, description);
 }

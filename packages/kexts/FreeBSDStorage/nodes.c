@@ -1,4 +1,4 @@
-// Device nodes for input devices. Other drivers' character devices exist only as objects for them to hold on to.
+// Device nodes for input and sound devices. Other drivers' character devices exist only as objects for them to hold on to.
 #include <sys/param.h>
 #include <sys/conf.h>
 #include <sys/fcntl.h>
@@ -18,7 +18,14 @@ nodes_init(void *unused)
 	sx_init(&nodes_lock, "device nodes");
 	mtx_init(&users_lock, "device node users", NULL, MTX_DEF);
 }
-SYSINIT(nodes, SI_SUB_DRIVERS, SI_ORDER_FIRST, nodes_init, NULL);
+// Before the drivers, some of which create nodes when they start
+SYSINIT(nodes, SI_SUB_LOCK, SI_ORDER_ANY, nodes_init, NULL);
+
+static bool
+is_input(struct cdev *dev)
+{
+	return (strncmp(dev->si_name, "input/", 6) == 0);
+}
 
 int
 make_dev_s(struct make_dev_args *args, struct cdev **result, const char *format, ...)
@@ -36,7 +43,8 @@ make_dev_s(struct make_dev_args *args, struct cdev **result, const char *format,
 	vsnprintf(dev->si_name, sizeof(dev->si_name), format, ap);
 	va_end(ap);
 
-	if (strncmp(dev->si_name, "input/", 6) == 0) {
+	if (is_input(dev) || strncmp(dev->si_name, "dsp", 3) == 0 || strncmp(dev->si_name, "mixer", 5) == 0 ||
+	    strncmp(dev->si_name, "midi", 4) == 0 || strcmp(dev->si_name, "sndstat") == 0) {
 		sx_xlock(&nodes_lock);
 		for (int i = NODES - 1; i >= 0; i--) {
 			if (nodes[i] == NULL)
@@ -62,6 +70,15 @@ make_dev_s(struct make_dev_args *args, struct cdev **result, const char *format,
 	return (0);
 }
 
+static void
+close_file(struct cdev *file)
+{
+	if (file->si_destructor != NULL)
+		file->si_destructor(file->si_private);
+	if (is_input(file))
+		atomic_add_int(&files_open, -1);
+}
+
 // Closes what programs have open, like FreeBSD's version. Their later calls fail.
 void
 destroy_dev(struct cdev *dev)
@@ -78,8 +95,7 @@ destroy_dev(struct cdev *dev)
 				msleep(file, &users_lock, 0, "devdrn", 0);
 			mtx_unlock(&users_lock);
 			LIST_REMOVE(file, si_link);
-			file->si_destructor(file->si_private);
-			atomic_add_int(&files_open, -1);
+			close_file(file);
 		}
 		sx_xunlock(&nodes_lock);
 		node_unpublish(dev->si_node);
@@ -91,7 +107,7 @@ int
 node_open(int node, int flags, struct cdev **result)
 {
 	struct cdev *dev, *file;
-	struct thread td = {};
+	struct thread td = { .td_proc = &(struct proc){} };
 	int error;
 
 	sx_xlock(&nodes_lock);
@@ -99,13 +115,16 @@ node_open(int node, int flags, struct cdev **result)
 		sx_xunlock(&nodes_lock);
 		return (ENXIO);
 	}
-	error = dev->si_devsw->d_open(dev, flags, 0, &td);
+	dev->si_private = NULL;
+	dev->si_destructor = NULL;
+	error = dev->si_devsw->d_open == NULL ? 0 : dev->si_devsw->d_open(dev, flags | O_NONBLOCK, 0, &td);
 	if (error == 0) {
 		file = malloc(sizeof(*file), M_TEMP, M_WAITOK);
 		*file = *dev; // with what d_open left in si_private and si_destructor
 		file->si_users = 0;
 		LIST_INSERT_HEAD(&dev->si_files, file, si_link);
-		atomic_add_int(&files_open, 1);
+		if (is_input(dev))
+			atomic_add_int(&files_open, 1);
 		*result = file;
 	}
 	sx_xunlock(&nodes_lock);
@@ -118,8 +137,7 @@ node_close(struct cdev *file)
 	sx_xlock(&nodes_lock);
 	if (!file->si_gone) {
 		LIST_REMOVE(file, si_link);
-		file->si_destructor(file->si_private);
-		atomic_add_int(&files_open, -1);
+		close_file(file);
 	}
 	sx_xunlock(&nodes_lock);
 	free(file, M_TEMP);
@@ -152,10 +170,12 @@ int
 node_transfer(struct cdev *file, void *xnu_uio, long size, int write)
 {
 	struct uio uio = { .uio_resid = size, .uio_rw = write ? UIO_WRITE : UIO_READ, .uio_xnu = xnu_uio };
+	d_read_t *transfer;
 
 	if (!enter(file))
 		return (ENODEV);
-	return (leave(file, (write ? file->si_devsw->d_write : file->si_devsw->d_read)(file, &uio, O_NONBLOCK)));
+	transfer = write ? file->si_devsw->d_write : file->si_devsw->d_read;
+	return (leave(file, transfer == NULL ? ENODEV : transfer(file, &uio, O_NONBLOCK)));
 }
 
 int
@@ -175,18 +195,20 @@ node_ioctl(struct cdev *file, unsigned long command, void *data, int flags)
 
 	if (!enter(file))
 		return (ENODEV);
-	return (leave(file, file->si_devsw->d_ioctl(file, command, data, flags, &td)));
+	return (leave(file, file->si_devsw->d_ioctl == NULL ? ENOTTY :
+	    file->si_devsw->d_ioctl(file, command, data, flags, &td)));
 }
 
 // A device that is gone is ready, so that programs find out.
 int
-node_poll(struct cdev *file, int number)
+node_poll(struct cdev *file, int number, int write)
 {
 	struct thread td = { .td_file = number };
 
-	if (!enter(file))
+	// Input devices always take output.
+	if ((write && is_input(file)) || file->si_devsw->d_poll == NULL || !enter(file))
 		return (1);
-	return (leave(file, file->si_devsw->d_poll(file, POLLIN, &td) != 0));
+	return (leave(file, file->si_devsw->d_poll(file, write ? POLLOUT : POLLIN, &td) != 0));
 }
 
 void

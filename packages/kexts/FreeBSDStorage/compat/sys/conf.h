@@ -17,6 +17,8 @@ typedef int d_read_t(struct cdev *dev, struct uio *uio, int flags);
 typedef d_read_t d_write_t;
 typedef int d_poll_t(struct cdev *dev, int events, struct thread *td);
 typedef int d_kqfilter_t(struct cdev *dev, struct knote *note);
+struct vm_object;
+typedef int d_mmap_single_t(struct cdev *dev, vm_ooffset_t *offset, vm_size_t size, struct vm_object **object, int prot);
 typedef int dumper_t(void *arg, void *virtual, off_t offset, size_t length);
 
 struct cdevsw {
@@ -31,6 +33,7 @@ struct cdevsw {
 	d_strategy_t *d_strategy;
 	d_poll_t *d_poll;
 	d_kqfilter_t *d_kqfilter;
+	d_mmap_single_t *d_mmap_single;
 };
 
 struct cdev {

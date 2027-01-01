@@ -24,6 +24,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel.c
         ${CMAKE_CURRENT_SOURCE_DIR}/nodes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/ps2.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/sound.c
         ${FREEBSD}/cam/cam.c
         ${FREEBSD}/cam/cam_iosched.c
         ${FREEBSD}/cam/cam_periph.c
@@ -40,6 +41,10 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/cam/scsi/scsi_da.c
         ${FREEBSD}/cam/scsi/scsi_xpt.c
         ${FREEBSD}/cam/scsi/smp_all.c
+        ${FREEBSD}/contrib/libnv/cnvlist.c
+        ${FREEBSD}/contrib/libnv/dnvlist.c
+        ${FREEBSD}/contrib/libnv/nvlist.c
+        ${FREEBSD}/contrib/libnv/bsd_nvpair.c
         ${FREEBSD}/kern/kern_sema.c
         ${FREEBSD}/kern/subr_clock.c
         ${FREEBSD}/kern/subr_disk.c
@@ -48,6 +53,7 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/libkern/bsearch.c
         ${FREEBSD}/libkern/strcasestr.c
         ${FREEBSD}/libkern/strspn.c
+        ${FREEBSD}/libkern/strstr.c
         ${FREEBSD}/dev/aac/aac.c
         ${FREEBSD}/dev/aac/aac_cam.c
         ${FREEBSD}/dev/aac/aac_disk.c
@@ -159,6 +165,63 @@ add_fbsdkpi_driver(FreeBSDStorage
         ${FREEBSD}/dev/smartpqi/smartpqi_response.c
         ${FREEBSD}/dev/smartpqi/smartpqi_sis.c
         ${FREEBSD}/dev/smartpqi/smartpqi_tag.c
+        ${FREEBSD}/dev/sound/midi/midi.c
+        ${FREEBSD}/dev/sound/midi/mpu401.c
+        ${FREEBSD}/dev/sound/midi/mpu_if.c
+        ${FREEBSD}/dev/sound/midi/mpufoi_if.c
+        ${FREEBSD}/dev/sound/pci/als4000.c
+        ${FREEBSD}/dev/sound/pci/atiixp.c
+        ${FREEBSD}/dev/sound/pci/cmi.c
+        ${FREEBSD}/dev/sound/pci/cs4281.c
+        ${FREEBSD}/dev/sound/pci/csa.c
+        ${FREEBSD}/dev/sound/pci/csapcm.c
+        ${FREEBSD}/dev/sound/pci/emu10k1.c
+        ${FREEBSD}/dev/sound/pci/emu10kx-pcm.c
+        ${FREEBSD}/dev/sound/pci/emu10kx.c
+        ${FREEBSD}/dev/sound/pci/envy24.c
+        ${FREEBSD}/dev/sound/pci/envy24ht.c
+        ${FREEBSD}/dev/sound/pci/es137x.c
+        ${FREEBSD}/dev/sound/pci/fm801.c
+        ${FREEBSD}/dev/sound/pci/hda/hdaa.c
+        ${FREEBSD}/dev/sound/pci/hda/hdaa_patches.c
+        ${FREEBSD}/dev/sound/pci/hda/hdac.c
+        ${FREEBSD}/dev/sound/pci/hda/hdac_if.c
+        ${FREEBSD}/dev/sound/pci/hda/hdacc.c
+        ${FREEBSD}/dev/sound/pci/hdsp-pcm.c
+        ${FREEBSD}/dev/sound/pci/hdsp.c
+        ${FREEBSD}/dev/sound/pci/hdspe-pcm.c
+        ${FREEBSD}/dev/sound/pci/hdspe.c
+        ${FREEBSD}/dev/sound/pci/ich.c
+        ${FREEBSD}/dev/sound/pci/maestro3.c
+        ${FREEBSD}/dev/sound/pci/neomagic.c
+        ${FREEBSD}/dev/sound/pci/solo.c
+        ${FREEBSD}/dev/sound/pci/spicds.c
+        ${FREEBSD}/dev/sound/pci/t4dwave.c
+        ${FREEBSD}/dev/sound/pci/via8233.c
+        ${FREEBSD}/dev/sound/pci/via82c686.c
+        ${FREEBSD}/dev/sound/pci/vibes.c
+        ${FREEBSD}/dev/sound/pcm/ac97.c
+        ${FREEBSD}/dev/sound/pcm/ac97_if.c
+        ${FREEBSD}/dev/sound/pcm/buffer.c
+        ${FREEBSD}/dev/sound/pcm/channel.c
+        ${FREEBSD}/dev/sound/pcm/channel_if.c
+        ${FREEBSD}/dev/sound/pcm/dsp.c
+        ${FREEBSD}/dev/sound/pcm/feeder.c
+        ${FREEBSD}/dev/sound/pcm/feeder_chain.c
+        ${FREEBSD}/dev/sound/pcm/feeder_eq.c
+        ${FREEBSD}/dev/sound/pcm/feeder_format.c
+        ${FREEBSD}/dev/sound/pcm/feeder_if.c
+        ${FREEBSD}/dev/sound/pcm/feeder_matrix.c
+        ${FREEBSD}/dev/sound/pcm/feeder_mixer.c
+        ${FREEBSD}/dev/sound/pcm/feeder_rate.c
+        ${FREEBSD}/dev/sound/pcm/feeder_volume.c
+        ${FREEBSD}/dev/sound/pcm/mixer.c
+        ${FREEBSD}/dev/sound/pcm/mixer_if.c
+        ${FREEBSD}/dev/sound/pcm/sound.c
+        ${FREEBSD}/dev/sound/pcm/vchan.c
+        ${FREEBSD}/dev/sound/sndstat.c
+        ${FREEBSD}/dev/sound/usb/uaudio.c
+        ${FREEBSD}/dev/sound/usb/uaudio_pcm.c
         ${FREEBSD}/dev/sym/sym_hipd.c
         ${FREEBSD}/dev/usb/usb_busdma.c
         ${FREEBSD}/dev/usb/usb_core.c
@@ -208,6 +271,9 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
     "SHELL:-iquote ${FREEBSD}/dev/mmc"
     "SHELL:-iquote ${FREEBSD}/dev/mvs"
     "SHELL:-iquote ${FREEBSD}/dev/sdhci"
+    "SHELL:-iquote ${FREEBSD}/dev/sound/midi"
+    "SHELL:-iquote ${FREEBSD}/dev/sound/pci/hda"
+    "SHELL:-idirafter ${FREEBSD}/dev/sound/pcm"
     "SHELL:-iquote ${FREEBSD}/dev/usb"
     "SHELL:-idirafter ${FREEBSD}"
     "SHELL:-idirafter ${FREEBSD}/.."
@@ -218,5 +284,8 @@ target_compile_options(FreeBSDStorage_driver PRIVATE
 set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
 set_property(SOURCE ${FREEBSD}/dev/evdev/evdev.c APPEND PROPERTY
     COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/evdev-sysctl.h)
+get_target_property(sources FreeBSDStorage_driver SOURCES)
+list(FILTER sources INCLUDE REGEX "/sound|/libnv/")
+set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/sound.h)
 target_include_directories(FreeBSDStorage.kext PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(FreeBSDStorage.kext PRIVATE IOStorageFamilyHeaders)

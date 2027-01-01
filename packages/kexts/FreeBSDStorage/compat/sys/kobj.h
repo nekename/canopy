@@ -28,12 +28,15 @@ void kobj_error_method(void);
 
 // Numbers for the methods that the layer does not call itself. packages/kexts/freebsd.sh lists the generated ones.
 enum {
-	ID_bus_add_child = ID_other,
+	ID_bus_activate_resource = ID_other,
+	ID_bus_add_child,
 	ID_bus_child_deleted,
 	ID_bus_child_detached,
 	ID_bus_child_pnpinfo,
+	ID_bus_deactivate_resource,
 	ID_bus_driver_added,
 	ID_bus_get_device_path,
+	ID_bus_probe_nomatch,
 	ID_bus_write_ivar,
 	ID_device_identify,
 #include <method_ids.h>

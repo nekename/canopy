@@ -1,5 +1,5 @@
-// Gives programs FreeBSD's input devices as nodes in /dev. XNU tells a driver only which device number a call is for,
-// so each open file gets a number of its own, as in PureDarwin's PDDRMDri. Programs only see that of the node.
+// Gives programs FreeBSD's input and sound devices as nodes in /dev. XNU tells a driver only which device number a call
+// is for, so each open file gets a number of its own, as in PureDarwin's PDDRMDri. Programs only see that of the node.
 #include <IOKit/IOLib.h>
 #include <kern/thread_call.h>
 #include <miscfs/devfs/devfs.h>
@@ -92,31 +92,36 @@ static int close(dev_t dev, int, int, proc_t)
 	return 0;
 }
 
-static int read(dev_t dev, uio_t uio, int flags)
+static int transfer(dev_t dev, uio_t uio, int flags, int write)
 {
 	int number = minor(dev) >> 8;
 
 	for (;;) {
 		uint32_t wakeups = FILE(dev).wakeups;
-		int error = node_transfer(FILE(dev).file, uio, uio_resid(uio), 0);
+		int error = node_transfer(FILE(dev).file, uio, uio_resid(uio), write);
 
 		if (error != EWOULDBLOCK || (flags & IO_NDELAY))
 			return error;
-		if (node_poll(FILE(dev).file, number))
+		if (node_poll(FILE(dev).file, number, write))
 			continue;
 		lck_mtx_lock(files_lock);
 		error = 0;
 		while (!error && FILE(dev).wakeups == wakeups)
-			error = msleep(&FILE(dev), files_lock, PCATCH, "input", nullptr);
+			error = msleep(&FILE(dev), files_lock, PCATCH, "devnode", nullptr);
 		lck_mtx_unlock(files_lock);
 		if (error)
 			return error;
 	}
 }
 
-static int write(dev_t dev, uio_t uio, int)
+static int read(dev_t dev, uio_t uio, int flags)
 {
-	return node_transfer(FILE(dev).file, uio, uio_resid(uio), 1);
+	return transfer(dev, uio, flags, 0);
+}
+
+static int write(dev_t dev, uio_t uio, int flags)
+{
+	return transfer(dev, uio, flags, 1);
 }
 
 static int ioctl(dev_t dev, u_long command, caddr_t data, int flags, proc_t)
@@ -126,11 +131,9 @@ static int ioctl(dev_t dev, u_long command, caddr_t data, int flags, proc_t)
 
 static int select(dev_t dev, int which, void *link, proc_t proc)
 {
-	if (which == FWRITE)
-		return 1;
 	// Anything that arrives after this wakes the program.
 	selrecord(proc, &FILE(dev).waiting, link);
-	return node_poll(FILE(dev).file, minor(dev) >> 8);
+	return node_poll(FILE(dev).file, minor(dev) >> 8, which == FWRITE);
 }
 
 static const struct cdevsw devsw = {
@@ -298,7 +301,7 @@ void node_forget(const void *device)
 // Runs before I/O Kit starts any driver.
 __attribute__((constructor)) static void start()
 {
-	lck_grp_t *group = lck_grp_alloc_init("input nodes", LCK_GRP_ATTR_NULL);
+	lck_grp_t *group = lck_grp_alloc_init("device nodes", LCK_GRP_ATTR_NULL);
 
 	files_lock = lck_mtx_alloc_init(group, LCK_ATTR_NULL);
 	nodes_lock = lck_mtx_alloc_init(group, LCK_ATTR_NULL);

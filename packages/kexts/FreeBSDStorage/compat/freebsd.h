@@ -173,7 +173,7 @@ struct root_hold_token {
 
 struct intr_config_hook;
 #define config_intrhook_oneshot(func, arg) (func)(arg)
-#define device_set_descf(dev, format, ...) device_set_desc(dev, format)
+void device_set_descf(device_t dev, const char *format, ...);
 #define device_disable(dev)
 typedef enum { DS_NOTPRESENT = 10, DS_ATTACHED = 30 } device_state_t;
 device_state_t device_get_state(device_t dev);
@@ -284,7 +284,6 @@ long strtol(const char *string, char **end, int base);
 #define MTX_NOWITNESS 0
 #define resettodr()
 #define validbcd(bcd) ((bcd) < 0xa0 && ((bcd) & 0xf) < 0xa)
-#define selwakeuppri(info, priority)
 
 void pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t *parent, bus_size_t *alignment,
     bus_addr_t *boundary, bus_addr_t *lowaddr, bus_addr_t *highaddr, bus_size_t *maxsize, int *nsegments,
@@ -297,6 +296,7 @@ void pd_bus_dma_tag_parameters(bus_dma_tag_t tag, bus_dma_tag_t *parent, bus_siz
 struct thread {
 	int td_no_sleeping, td_critnest, td_file;
 	long td_retval[2];
+	struct proc *td_proc;
 };
 #undef curthread
 #define curthread (&(struct thread){ 0 })

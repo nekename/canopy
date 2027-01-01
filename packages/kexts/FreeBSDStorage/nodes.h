@@ -17,7 +17,7 @@ int node_open(int node, int flags, struct cdev **file);
 void node_close(struct cdev *file);
 int node_transfer(struct cdev *file, void *uio, long size, int write);
 int node_ioctl(struct cdev *file, unsigned long command, void *data, int flags);
-int node_poll(struct cdev *file, int number);
+int node_poll(struct cdev *file, int number, int write);
 
 // Called by the FreeBSD side.
 void node_publish(int node, const char *name, int uid, int gid, int mode);
