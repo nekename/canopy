@@ -13,7 +13,6 @@
 #define __assert_unreachable() __builtin_unreachable()
 #define INTR_TYPE_AV 64
 #define cv_broadcastpri(cv, priority) cv_broadcast(cv)
-#define cv_timedwait_sig cv_timedwait
 #define bus_generic_activate_resource kobj_error_method
 #define bus_generic_deactivate_resource kobj_error_method
 #define devfs_foreach_cdevpriv(dev, func, arg) 0
@@ -22,7 +21,6 @@
 #define dev_ref(dev)
 // The layer keeps a bitmap of the numbers, which cannot have INT_MAX of them.
 #define new_unrhdr(first, last, mutex) new_unrhdr(first, 1023, mutex)
-#define D_TRACKCLOSE 0
 #define strdup_flags(string, type, flags) strdup(string, type)
 #define vasprintf(string, type, format, args) sound_vasprintf(string, format, args)
 int sound_vasprintf(char **string, const char *format, va_list args);
@@ -30,10 +28,6 @@ int sound_vasprintf(char **string, const char *format, va_list args);
 char *sound_strndup(const char *string, size_t length);
 #define bus_get_resource(dev, type, rid, start, count) \
 	(*(start) = pci_read_config(dev, rid, 4) & ~3, *(count) = 0, 0)
-#undef DEV_MODULE
-#define DEV_MODULE(name, handler, arg) \
-	static moduledata_t name##_module = { #name, handler, arg }; \
-	DECLARE_MODULE(name, name##_module, SI_SUB_DRIVERS, SI_ORDER_MIDDLE)
 
 // Mixers, channels and so on are objects with methods, but not devices. sound.c creates them.
 struct kobj {
@@ -64,19 +58,4 @@ static struct cdev *const i_dev = NULL;
 #define devfs_set_cdevpriv(data, destructor) (i_dev->si_private = (data), i_dev->si_destructor = (destructor), 0)
 #define devfs_get_cdevpriv(data) (*(data) = i_dev->si_private, 0)
 
-#undef make_dev
-#define make_dev sound_make_dev
-struct cdev *sound_make_dev(struct cdevsw *devsw, int unit, int uid, int gid, int mode, const char *format, ...);
-
-// Sound devices are numbered from 0, as their number is in the name of their nodes. Other devices keep the layer's.
-int sound_unit(device_t dev);
-const char *sound_nameunit(device_t dev);
-void *sound_softc(int unit);
-#define SOUND_DEVICES 32
-#define device_get_unit(dev) sound_unit(dev)
-#define device_get_nameunit(dev) sound_nameunit(dev)
-#undef devclass_get_softc
-#undef devclass_get_maxunit
-#define devclass_create(name) ((devclass_t)1)
-#define devclass_get_softc(class, unit) sound_softc(unit)
-#define devclass_get_maxunit(class) SOUND_DEVICES
+#define devclass_create(name) devclass_find(name)

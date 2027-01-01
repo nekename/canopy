@@ -80,6 +80,60 @@ device_get_state(device_t dev)
 	return (device_is_attached(dev) ? DS_ATTACHED : DS_NOTPRESENT);
 }
 
+// Devices on drivers' own buses, in the places that their numbers allow. Each driver counts its devices from 0, as on
+// FreeBSD, since the numbers are in the names of nodes. Others keep the layer's, which are unique but arbitrary.
+static device_t numbered[256]; // changed with Giant held
+
+device_t
+compat_find_device(const char *driver, int unit)
+{
+	device_t found = NULL;
+
+	mtx_lock(&Giant);
+	for (int i = 0; i < nitems(numbered); i++) {
+		if (numbered[i] != NULL && numbered[i]->unit == unit &&
+		    strcmp(numbered[i]->driver->name, driver) == 0)
+			found = numbered[i];
+	}
+	mtx_unlock(&Giant);
+	return (found);
+}
+
+static void
+number_device(device_t dev)
+{
+	int unit = 0, free = -1;
+
+	mtx_lock(&Giant);
+	for (int i = 0; i < nitems(numbered); i++) {
+		if (numbered[i] == dev) {
+			mtx_unlock(&Giant);
+			return;
+		}
+		if (numbered[i] == NULL)
+			free = i;
+	}
+	while (compat_find_device(dev->driver->name, unit) != NULL)
+		unit++;
+	if (free != -1) {
+		dev->unit = unit;
+		snprintf(dev->nameunit, sizeof(dev->nameunit), "%s%d", dev->driver->name, unit);
+		numbered[free] = dev;
+	}
+	mtx_unlock(&Giant);
+}
+
+static void
+forget_number(device_t dev)
+{
+	mtx_lock(&Giant);
+	for (int i = 0; i < nitems(numbered); i++) {
+		if (numbered[i] == dev)
+			numbered[i] = NULL;
+	}
+	mtx_unlock(&Giant);
+}
+
 int
 device_probe(device_t dev)
 {
@@ -88,7 +142,7 @@ device_probe(device_t dev)
 	if (driver == NULL || device_set_driver(dev, driver) != 0)
 		return (ENXIO);
 	strlcpy(dev->device_name, driver->name, sizeof(dev->device_name));
-	snprintf(dev->nameunit, sizeof(dev->nameunit), "%s%d", driver->name, dev->unit);
+	number_device(dev);
 	// Again, as what the driver kept went with the data that it had while it was being chosen.
 	dev->methods.device_probe(dev);
 	return (0);
@@ -119,6 +173,17 @@ compat_attaching_child(void)
 	return (child);
 }
 
+// The extensions whose devices have nodes have others.
+__attribute__((weak)) void
+compat_describe(device_t dev)
+{
+}
+
+__attribute__((weak)) void
+compat_forget(device_t dev)
+{
+}
+
 int
 device_probe_and_attach(device_t dev)
 {
@@ -129,6 +194,8 @@ device_probe_and_attach(device_t dev)
 		return (0);
 	if (dev->driver == NULL && (error = device_probe(dev)) != 0)
 		return (error);
+	number_device(dev);
+	compat_describe(dev);
 	mtx_lock(&Giant);
 	LIST_INSERT_HEAD(&attaching, &this, link);
 	error = device_attach(dev);
@@ -177,12 +244,6 @@ device_find_child(device_t dev, const char *name, int unit)
 	return (found);
 }
 
-// sound.c has the one for sound devices, and the extension for the network has none.
-__attribute__((weak)) void
-sound_forget(device_t dev)
-{
-}
-
 // The layer's versions do not tell the bus.
 static int
 detach_child(device_t dev, device_t child)
@@ -193,8 +254,6 @@ detach_child(device_t dev, device_t child)
 	if (!device_is_attached(child))
 		return (0);
 	error = device_detach(child);
-	if (error == 0)
-		sound_forget(child);
 	if (error == 0 && detached != NULL)
 		detached(dev, child);
 	return (error);
@@ -212,6 +271,8 @@ compat_delete_child(device_t dev, device_t child)
 		return (error);
 	if (deleted != NULL)
 		deleted(dev, child);
+	compat_forget(child);
+	forget_number(child);
 	return ((device_delete_child)(dev, child));
 }
 
@@ -314,15 +375,6 @@ compat_shutdown(void)
 {
 	EVENTHANDLER_INVOKE(shutdown_post_sync, 0);
 	EVENTHANDLER_INVOKE(shutdown_final, 0);
-}
-
-// Would check requests that programs make, and here only drivers make any.
-struct usb_device;
-struct usb_device_request;
-int
-usb_check_request(struct usb_device *device, struct usb_device_request *request)
-{
-	return (0);
 }
 
 void

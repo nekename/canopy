@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The other is for [sound](#sound).
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [sound](#sound) and [raw HID devices](#usb-and-raw-hid-devices).
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
@@ -26,7 +26,7 @@ USB comes with FreeBSD's whole USB stack, but only with its drivers for disks, i
 
 Keyboards, mice, touchpads and the like are in `/dev/input` with the interface of Linux's evdev, which libinput reads.
 
-- `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 8 bits are the same for every file of a device. Programs only see the number of the node. The sysctls in `kern.evdev.input` describe the devices, as on FreeBSD.
+- `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 10 bits are the same for every file of a device. Programs only see the number of the node. The sysctls in `kern.evdev.input` describe the devices, as on FreeBSD.
 - `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
 - `ps2.c` attaches PS/2 keyboards and mice to the controller that PDACPIPlatform finds.
 
@@ -39,8 +39,25 @@ Keyboards, mice, touchpads and the like are in `/dev/input` with the interface o
 | hgame, ps4dshock, ps5dsense, xb360gp | Game controllers | Only built |
 
 - Touchpads and touchscreens connected through I2C, as in most recent laptops, do not work, nor do Apple's touchpads from before 2008.
-- `/dev/hidraw` and `/dev/uinput`, which some programs use for security keys and virtual devices, are not provided.
 - Workarounds that FreeBSD applies to the PS/2 controllers of some older Chromebooks and ThinkPads are left out.
+
+## USB and raw HID devices
+
+Programs can also talk to devices themselves, through the same nodes as on FreeBSD:
+
+| Nodes | Purpose | Who may use them | State |
+| --- | --- | --- | --- |
+| `/dev/hidraw*` | HID devices of any kind, such as key pads with displays, lights and fan controllers | Group `admin`, and only root for keyboards and mice, which would show what others type | Work |
+| `/dev/u2f/*` | Security keys | Group `admin` | Only built |
+| `/dev/uinput` | Virtual input devices | Root | Works |
+| `/dev/ugen*`, `/dev/usb/*`, `/dev/usbctl` | Any USB device, through libusb | Root | Work for listing and describing devices. Transfers have not been tested |
+
+[hidapi and libusb](libraries.md) use them, and `usbconfig` lists and configures USB devices. The sysctls in `dev` say which device a node belongs to, as on FreeBSD, but only have its description, parent and location.
+
+- Patch 0003 gives the group `admin` access to HID devices, which only root has on FreeBSD.
+- Programs get what a driver copies to and from them through `pdos_copyin` and `pdos_copyout`, as the layer's own `copyin` and `copyout` do not check addresses.
+
+Tested in QEMU with a USB keyboard and tablet: listing them with hidapi, also as an administrator who is not root, reading descriptors and input, writing output reports, unplugging a device while a program reads from it and plugging it in again, and reading from a virtual keyboard.
 
 ## Sound
 
@@ -59,7 +76,7 @@ FreeBSD's sound drivers come with its layer for playing, recording and mixing. P
 - Laptops whose speakers or microphones are on I2C, SoundWire or Intel's DSP instead of HD Audio have no sound.
 - HDMI and DisplayPort outputs have not been tested.
 - The patch keeps cards from playing only noise if they run at another rate than the mixer.
-- USB devices for MIDI have no nodes, and there is no `/dev/dsp` for the default device.
+- USB devices for MIDI have not been tested, and there is no `/dev/dsp` for the default device.
 
 ## Network
 
@@ -101,6 +118,6 @@ Storage was tested in QEMU, by writing a pattern, reading it back and comparing 
 | sdhci (SD cards) | Works, but only with changes to the driver for how QEMU differs from the hardware |
 | aac, aacraid, ciss, mpi3mr, mpr, mps, mrsas, mvs, siis, smartpqi | Only built, as QEMU has no such hardware |
 
-Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes are only provided for input and sound devices, and sysctls for input devices. Messages about devices that come and go, which FreeBSD's devd passes on to programs, are kernel events with the vendor `org.freebsd.devctl`.
+Tunables such as `hw.nvme.io_entries` are read from the boot arguments. Device nodes are only provided for input, sound and USB devices. Messages about devices that come and go, which FreeBSD's devd passes on to programs, are kernel events with the vendor `org.freebsd.devctl`.
 
 The kernel collection is linked even if an extension uses a symbol that nothing defines, and calling it panics. Check for these when adding a driver.

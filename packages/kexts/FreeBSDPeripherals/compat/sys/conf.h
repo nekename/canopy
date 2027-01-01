@@ -16,6 +16,7 @@ typedef void d_strategy_t(struct bio *bp);
 typedef int d_read_t(struct cdev *dev, struct uio *uio, int flags);
 typedef d_read_t d_write_t;
 typedef int d_poll_t(struct cdev *dev, int events, struct thread *td);
+typedef void d_priv_dtor_t(void *data);
 typedef int d_kqfilter_t(struct cdev *dev, struct knote *note);
 struct vm_object;
 typedef int d_mmap_single_t(struct cdev *dev, vm_ooffset_t *offset, vm_size_t size, struct vm_object **object, int prot);
@@ -49,6 +50,7 @@ struct cdev {
 	void (*si_destructor)(void *data);
 	int si_users;
 	bool si_gone;
+	struct cdev *si_device; // that a file belongs to
 };
 
 // Drivers call these from functions that have the device or file in a variable of this name.
@@ -66,20 +68,24 @@ struct make_dev_args {
 
 #define D_VERSION 0
 #define D_DISK 0x0002
+#define D_TRACKCLOSE 0
 #define SI_UNMAPPED 0x0400
 #define UID_ROOT 0
 #define GID_WHEEL 0
 #define GID_OPERATOR 5
+#define GID_ADMIN 80
+#define GID_U2F GID_ADMIN
 #define GID_GAMES 13
 #define MAKEDEV_CHECKNAME 0
 #define MAKEDEV_WAITOK 0
 #define make_dev_alias_p(flags, dev, target, ...) ((void)(*(dev) = NULL), 0)
-#define make_dev_alias(target, ...) ((struct cdev *)NULL)
-#define make_dev(switch, ...) ((void)(switch), (struct cdev *)NULL)
+struct cdev *make_dev_alias(struct cdev *dev, const char *format, ...);
 #define devtoname(dev) ((dev)->si_name)
 #define physread NULL
 #define physwrite NULL
 
 #define make_dev_args_init(args) memset(args, 0, sizeof(*(args)))
+struct cdev *make_dev(struct cdevsw *devsw, int unit, int uid, int gid, int mode, const char *format, ...);
 int make_dev_s(struct make_dev_args *args, struct cdev **dev, const char *format, ...);
 void destroy_dev(struct cdev *dev);
+void delist_dev(struct cdev *dev);

@@ -1,0 +1,19 @@
+Let administrators use raw HID devices that are not keyboards or mice
+
+Programs for devices such as key pads with displays, lights and security keys
+should not have to run as root. Others could record what is typed.
+---
+--- a/sys/dev/hid/hidraw.c
++++ b/sys/dev/hid/hidraw.c
+@@ -232,8 +232,9 @@
+ 	mda.mda_flags = MAKEDEV_WAITOK;
+ 	mda.mda_devsw = &hidraw_cdevsw;
+ 	mda.mda_uid = UID_ROOT;
+-	mda.mda_gid = GID_OPERATOR;
+-	mda.mda_mode = 0600;
++	mda.mda_gid = GID_ADMIN;
++	mda.mda_mode = hid_is_keyboard(sc->sc_rdesc->data, sc->sc_rdesc->len) ||
++	    hid_is_mouse(sc->sc_rdesc->data, sc->sc_rdesc->len) ? 0600 : 0660;
+ 	mda.mda_si_drv1 = sc;
+ 
+ 	error = make_dev_s(&mda, &sc->dev, "hidraw%d", device_get_unit(self));

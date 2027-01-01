@@ -319,9 +319,35 @@ sbttotv(sbintime_t sbt)
 }
 void getnanotime(struct timespec *ts);
 
-// Only for requests from programs, which cannot reach the drivers.
+#include "../nodes.h"
+#include <sys/priv.h>
+#include <sys/signalvar.h>
+#define priv_check(td, privilege) (node_privileged() ? 0 : EPERM)
+#define IO_NDELAY O_NONBLOCK
+// The layer's own copy without checking that the memory is the program's
+int pdos_copyin(const void *from, void *to, size_t size);
+int pdos_copyout(const void *from, void *to, size_t size);
+#undef copyin
+#undef copyout
+#define copyin pdos_copyin
+#define copyout pdos_copyout
+#define copyinstr(from, to, size, length) node_copy_string(from, to, size)
+#define LA_LOCKED 1
+#define cv_timedwait_sig cv_timedwait
+// Single values in the memory of the program
+#define fueword(from, to) (copyin(from, to, sizeof(long)) == 0 ? 0 : -1)
+#define fueword32(from, to) (copyin(from, to, 4) == 0 ? 0 : -1)
+#define suword16(to, value) (copyout(&(uint16_t){ value }, to, 2) == 0 ? 0 : -1)
+#define suword32(to, value) (copyout(&(uint32_t){ value }, to, 4) == 0 ? 0 : -1)
+#define sx_sleep(...) EWOULDBLOCK // nodes.cpp waits instead of the drivers
+#undef DEV_MODULE
+#define DEV_MODULE(name, handler, arg) \
+	static moduledata_t name##_module = { #name, handler, arg }; \
+	DECLARE_MODULE(name, name##_module, SI_SUB_DRIVERS, SI_ORDER_MIDDLE)
+
+// Only for requests from programs that no node passes on.
 struct proc {
-	int p_pid;
+	int p_pid, p_pgid;
 	char p_comm[1];
 	struct {
 		int vm_map;
@@ -353,10 +379,16 @@ typedef int vm_prot_t;
 #define BUS_DMA_KEEP_PG_OFFSET 0 // the USB stack takes the offset from the address that it is given
 #define DECLARE_CLASS(name) extern driver_t name
 #define strdup(string, type) strdup(string)
-#define devclass_find(name) NULL
-#define devclass_get_device(class, unit) NULL
-#define devclass_get_maxunit(class) (-1)
-#define devclass_get_softc(class, unit) NULL
+device_t compat_find_device(const char *driver, int unit);
+#define devclass_get_device(class, unit) ((class) == NULL ? NULL : compat_find_device(((driver_t *)(class))->name, unit))
+static inline void *
+devclass_get_softc(devclass_t class, int unit)
+{
+	device_t dev = devclass_get_device(class, unit);
+
+	return (dev == NULL ? NULL : device_get_softc(dev));
+}
+#define devclass_get_maxunit(class) 64
 #define pci_find_device(vendor, device) NULL
 #define DEVICE_SUSPEND(dev) compat_call(dev, ID_device_suspend)
 #define DEVICE_RESUME(dev) compat_call(dev, ID_device_resume)
@@ -404,11 +436,12 @@ typedef void bus_child_detached_t(device_t dev, device_t child);
 void compat_identify_children(device_t dev);
 #define bus_identify_children(dev) compat_identify_children(dev)
 #define bus_delayed_attach_children(dev) compat_attach_children(dev)
+void compat_describe(device_t dev); // in sysctls
+void compat_forget(device_t dev);
 int compat_delete_child(device_t dev, device_t child);
 #define device_delete_child(dev, child) compat_delete_child(dev, child)
 // Drivers only compare classes of devices, and each class here has one driver.
 driver_t *compat_driver(const char *name);
-#undef devclass_find
 #define devclass_find(name) ((devclass_t)compat_driver(name))
 #define device_get_devclass(dev) devclass_find(device_get_name(dev))
 #define taskqueue_swi_giant taskqueue_thread

@@ -19,6 +19,7 @@
 	DRIVER(hcons, hidbus) \
 	DRIVER(hgame, hidbus) \
 	DRIVER(hidbus, usbhid) \
+	DRIVER(hidraw, hidbus) \
 	DRIVER(hkbd, hidbus) \
 	DRIVER(hms, hidbus) \
 	DRIVER(hmt, hidbus) \
@@ -81,6 +82,7 @@
 	DRIVER(snd_via82c686, pci) \
 	DRIVER(snd_vibes, pci) \
 	DRIVER(sym, pci) \
+	DRIVER(u2f, hidbus) \
 	DRIVER(ua_pcm, uaudio) \
 	DRIVER(uhci, pci) \
 	DRIVER(uhub, uhub) \

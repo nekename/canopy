@@ -72,6 +72,7 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/evdev/evdev.c
         ${FREEBSD}/dev/evdev/evdev_mt.c
         ${FREEBSD}/dev/evdev/evdev_utils.c
+        ${FREEBSD}/dev/evdev/uinput.c
         ${FREEBSD}/dev/hid/bcm5974.c
         ${FREEBSD}/dev/hid/hconf.c
         ${FREEBSD}/dev/hid/hcons.c
@@ -81,6 +82,7 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/hid/hidbus.c
         ${FREEBSD}/dev/hid/hidmap.c
         ${FREEBSD}/dev/hid/hidquirk.c
+        ${FREEBSD}/dev/hid/hidraw.c
         ${FREEBSD}/dev/hid/hkbd.c
         ${FREEBSD}/dev/hid/hms.c
         ${FREEBSD}/dev/hid/hmt.c
@@ -88,6 +90,7 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/hid/hsctrl.c
         ${FREEBSD}/dev/hid/ps4dshock.c
         ${FREEBSD}/dev/hid/ps5dsense.c
+        ${FREEBSD}/dev/hid/u2f.c
         ${FREEBSD}/dev/hid/xb360gp.c
         ${FREEBSD}/dev/kbd/kbd.c
         ${FREEBSD}/dev/mfi/mfi.c
@@ -225,14 +228,18 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/sym/sym_hipd.c
         ${FREEBSD}/dev/usb/usb_busdma.c
         ${FREEBSD}/dev/usb/usb_core.c
+        ${FREEBSD}/dev/usb/usb_debug.c
+        ${FREEBSD}/dev/usb/usb_dev.c
         ${FREEBSD}/dev/usb/usb_device.c
         ${FREEBSD}/dev/usb/usb_dynamic.c
         ${FREEBSD}/dev/usb/usb_error.c
+        ${FREEBSD}/dev/usb/usb_generic.c
         ${FREEBSD}/dev/usb/usb_handle_request.c
         ${FREEBSD}/dev/usb/usb_hid.c
         ${FREEBSD}/dev/usb/usb_hub.c
         ${FREEBSD}/dev/usb/usb_if.c
         ${FREEBSD}/dev/usb/usb_lookup.c
+        ${FREEBSD}/dev/usb/usb_mbuf.c
         ${FREEBSD}/dev/usb/usb_msctest.c
         ${FREEBSD}/dev/usb/usb_parse.c
         ${FREEBSD}/dev/usb/usb_process.c
