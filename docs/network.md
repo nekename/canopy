@@ -1,6 +1,6 @@
 # Network
 
-Every wired network card is configured when it has a connection, without any settings. [freebsd.md](freebsd.md#network) lists the drivers.
+Every network card is configured when it has a connection. Only [Wi-Fi](#wi-fi) needs settings. [freebsd.md](freebsd.md#network) lists the drivers.
 
 | Service | Purpose | Source |
 | --- | --- | --- |
@@ -19,16 +19,31 @@ The server for SSH is installed but does not run. `sudo touch /etc/s6/services/d
 
 `/etc/services` and `/etc/protocols` are FreeBSD's.
 
+## Wi-Fi
+
+[wpa_supplicant](https://w1.fi/wpa_supplicant/), in FreeBSD's version, connects every Wi-Fi card to the networks in `/etc/wpa_supplicant.conf`, and dhcpcd then configures it. Administrators can add networks with `wpa_cli`, which also saves them:
+
+```
+wpa_cli -i en1 scan
+wpa_cli -i en1 scan_results
+wpa_cli -i en1 add_network
+wpa_cli -i en1 set_network 0 ssid '"name"'
+wpa_cli -i en1 set_network 0 psk '"password"'
+wpa_cli -i en1 enable_network 0
+wpa_cli -i en1 save_config
+```
+
 ## Patches
 
 | Project | Purpose |
 | --- | --- |
 | dhcpcd | Send requests from interfaces without an address, attach IPv6 to them, and add their link-local address, which the kernel leaves to others |
+| wpa_supplicant | Receive [net80211's events](freebsd.md#wi-fi), and those for cards that come and go, as Darwin's kernel events |
 | mDNSResponder | Build without AWDL, Apple's peer-to-peer Wi-Fi |
 
 ## Limitations
 
-- There is no Wi-Fi.
+- Networks with only WPA3 do not work, and neither do [many Wi-Fi cards](freebsd.md#wi-fi). No card has been tested.
 - A PCI Express card that is plugged in while the system runs is not found.
 - OpenSSH does not confine the part of the server that talks to people who have not logged in, other than through its own user without rights.
 

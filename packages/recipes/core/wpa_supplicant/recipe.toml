@@ -1,0 +1,35 @@
+[package]
+description = "Connects to Wi-Fi networks"
+version = "2.12"
+dependencies = ["ca-certificates"]
+
+[source]
+path = "/build/src/freebsd/contrib/wpa"
+
+[build]
+template = "custom"
+dependencies = ["libpcap", "libpcap.dev", "openssl", "openssl.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./wpa/
+mkdir -p include/{CoreServices,net}
+touch include/CoreServices/CoreServices.h
+ln -sfn /build/src/fbsdkpi/freebsd/net80211 include/net80211
+ln -sfn /build/src/freebsd/sys/net/if_media.h include/net/
+cp "${COOKBOOK_RECIPE}/config" wpa/wpa_supplicant/.config
+make -C wpa/wpa_supplicant -j "${COOKBOOK_MAKE_JOBS}" CC="${CC}" \\
+    EXTRA_CFLAGS="-w -Os ${CPPFLAGS} -I$PWD/include -include ${COOKBOOK_RECIPE}/darwin.h" LDFLAGS="${LDFLAGS}"
+mkdir -p "${COOKBOOK_STAGE}"/{etc/s6/services/{wpa_supplicant/dependencies.d,default/contents.d},usr/{bin,sbin,share/man/man{5,8}}}
+cp wpa/wpa_supplicant/{wpa_supplicant,wpa_cli} "${COOKBOOK_STAGE}/usr/sbin/"
+cp wpa/wpa_supplicant/wpa_passphrase "${COOKBOOK_STAGE}/usr/bin/"
+install -m 600 "${COOKBOOK_RECIPE}/wpa_supplicant.conf" "${COOKBOOK_STAGE}/etc/"
+services="${COOKBOOK_STAGE}/etc/s6/services"
+echo longrun > $services/wpa_supplicant/type
+touch $services/default/contents.d/wpa_supplicant
+cat > $services/wpa_supplicant/run <<'X'
+#!/usr/bin/execlineb -P
+# Connects to the Wi-Fi networks in /etc/wpa_supplicant.conf, with every card that there is or will be.
+fdmove -c 2 1
+/usr/sbin/wpa_supplicant -M -i en* -D bsd -c /etc/wpa_supplicant.conf
+X
+"""

@@ -18,7 +18,7 @@ git -C $src remote add origin "$url"
 git -C $src sparse-checkout set sys/cam \
     sys/dev/{aac,aacraid,ahci,atkbdc,ciss,evdev,hid,kbd,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sound,sym,usb,virtio,vmware/pvscsi} \
     sys/dev/{ae,age,alc,ale,aq,bce,bfe,bge,dc,e1000,et,fxp,igc,ixgbe,ixl,jme,le,mii,msk,nfe,nge,re,rge,rl,sge,sis,sk,ste,stge,vge,virtio,vmware/vmxnet3,vr,xl} \
-    sys/contrib/dev/{iwlwifi,rtw88,rtw89} sys/contrib/libnv sys/geom sys/isa sys/kern sys/libkern sys/net sys/sys sys/tools contrib/{libxo,mandoc} lib/{libc/net,libusb,libutil,libxo} \
+    sys/contrib/dev/{iwlwifi,rtw88,rtw89} sys/contrib/libnv sys/geom sys/isa sys/kern sys/libkern sys/net sys/sys sys/tools contrib/{libxo,mandoc,wpa} lib/{libc/net,libusb,libutil,libxo} \
     usr.bin/mandoc usr.sbin/{pw,services_mkdb,usbconfig}
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD

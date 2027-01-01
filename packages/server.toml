@@ -69,6 +69,7 @@ traceroute = {}
 tree = {}
 tzdata = {}
 usbconfig = {}
+wpa_supplicant = {}
 xz = {}
 zfs = {}
 zstd = {}

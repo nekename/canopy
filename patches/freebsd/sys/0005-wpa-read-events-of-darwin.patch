@@ -1,0 +1,156 @@
+Read net80211's events, and those of interfaces that come and go, from Darwin's kernel events. Its routing messages
+have neither.
+---
+--- a/contrib/wpa/src/drivers/driver_bsd.c
++++ b/contrib/wpa/src/drivers/driver_bsd.c
+@@ -28,6 +28,12 @@
+ #include <net/ethernet.h>
+ #endif
+ #include <net/route.h>
++
++#ifdef __APPLE__
++/* Canopy's Wi-Fi drivers are FreeBSD's. */
++#define __FreeBSD__ 15
++#include <sys/kern_event.h>
++#endif
+ 
+ #ifdef __DragonFly__
+ #include <netproto/802_11/ieee80211_ioctl.h>
+@@ -46,6 +52,21 @@
+ #if __NetBSD__
+ #include <net80211/ieee80211_netbsd.h>
+ #endif
++#ifdef __APPLE__
++/* FreeBSD's messages that Darwin reports as kernel events */
++#define RTM_IEEE80211	0xfe
++#define RTM_IFANNOUNCE	0xff
++#define IFAN_ARRIVAL	0
++#define IFAN_DEPARTURE	1
++struct if_announcemsghdr {
++	u_short	ifan_msglen;
++	u_char	ifan_version;
++	u_char	ifan_type;
++	u_short	ifan_index;
++	char	ifan_name[IFNAMSIZ];
++	u_short	ifan_what;
++};
++#endif
+ 
+ #include "l2_packet/l2_packet.h"
+ 
+@@ -53,6 +74,9 @@
+ 	void		*ctx;
+ 	int		sock;			/* socket for 802.11 ioctls */
+ 	int		route;			/* routing socket for events */
++#ifdef __APPLE__
++	int		events;			/* socket for kernel events */
++#endif
+ 	struct dl_list	ifaces;			/* list of interfaces */
+ };
+ 
+@@ -786,6 +810,61 @@
+ }
+ #endif /* SO_RERROR */
+ 
++#ifdef __APPLE__
++/* Turns a kernel event into the message that FreeBSD would send. */
++static int
++bsd_convert_event(struct bsd_driver_global *global, char *buf)
++{
++	struct kern_event_msg *kev = (struct kern_event_msg *) buf;
++	char msg[2048];
++	struct if_announcemsghdr *ifan = (struct if_announcemsghdr *) msg;
++	struct net_event_data *net = (struct net_event_data *) kev->event_data;
++	/* The kernel only knows this name once there has been an event. */
++	struct kev_vendor_code vendor = {
++		.vendor_string = "org.freebsd.net80211"
++	};
++	size_t len = kev->total_size - offsetof(struct kern_event_msg,
++						event_data);
++
++	os_memset(ifan, 0, sizeof(*ifan));
++	ifan->ifan_version = RTM_VERSION;
++	if (kev->vendor_code != KEV_VENDOR_APPLE &&
++	    ioctl(global->events, SIOCGKEVVENDOR, &vendor) == 0 &&
++	    kev->vendor_code == vendor.vendor_code) {
++		len -= sizeof(u_int32_t);
++		if (len > sizeof(msg) - sizeof(*ifan))
++			return -1;
++		ifan->ifan_type = RTM_IEEE80211;
++		ifan->ifan_index = kev->event_data[0];
++		ifan->ifan_what = kev->event_code;
++		os_memcpy(&ifan[1], &kev->event_data[1], len);
++	} else if (kev->vendor_code == KEV_VENDOR_APPLE &&
++		   kev->kev_class == KEV_NETWORK_CLASS &&
++		   kev->kev_subclass == KEV_DL_SUBCLASS &&
++		   (kev->event_code == KEV_DL_IF_ATTACHED ||
++		    kev->event_code == KEV_DL_IF_DETACHED)) {
++		len = 0;
++		ifan->ifan_type = RTM_IFANNOUNCE;
++		os_snprintf(ifan->ifan_name, sizeof(ifan->ifan_name), "%s%u",
++			    net->if_name, net->if_unit);
++		ifan->ifan_index = if_nametoindex(ifan->ifan_name);
++		ifan->ifan_what = kev->event_code == KEV_DL_IF_ATTACHED ?
++			IFAN_ARRIVAL : IFAN_DEPARTURE;
++		if (ifan->ifan_what == IFAN_DEPARTURE) {
++			struct bsd_driver_data *drv =
++				bsd_get_drvname(global, ifan->ifan_name);
++			if (drv)
++				ifan->ifan_index = drv->ifindex;
++		}
++	} else {
++		return -1;
++	}
++	ifan->ifan_msglen = sizeof(*ifan) + len;
++	os_memcpy(buf, msg, ifan->ifan_msglen);
++	return 0;
++}
++#endif /* __APPLE__ */
++
+ static void
+ bsd_wireless_event_receive(int sock, void *ctx, void *sock_ctx)
+ {
+@@ -813,6 +892,11 @@
+ 		return;
+ 	}
+ 
++#ifdef __APPLE__
++	if (sock == global->events &&
++	    bsd_convert_event(global, event_buf) < 0)
++		return;
++#endif /* __APPLE__ */
+ 	rtm = (struct rt_msghdr *) event_buf;
+ 	if (rtm->rtm_version != RTM_VERSION) {
+ 		wpa_printf(MSG_DEBUG, "Invalid routing message version=%d",
+@@ -1834,6 +1918,20 @@
+ 
+ 	eloop_register_read_sock(global->route, bsd_wireless_event_receive,
+ 				 NULL, global);
++#ifdef __APPLE__
++	{
++		struct kev_request all = { KEV_ANY_VENDOR, 0, 0 };
++
++		global->events = socket(PF_SYSTEM, SOCK_RAW, SYSPROTO_EVENT);
++		if (global->events < 0 ||
++		    ioctl(global->events, SIOCSKEVFILT, &all) < 0)
++			wpa_printf(MSG_ERROR, "kernel events: %s",
++				   strerror(errno));
++		eloop_register_read_sock(global->events,
++					 bsd_wireless_event_receive, NULL,
++					 global);
++	}
++#endif /* __APPLE__ */
+ 
+ 	return global;
+ 
+@@ -1849,6 +1947,10 @@
+ {
+ 	struct bsd_driver_global *global = priv;
+ 
++#ifdef __APPLE__
++	eloop_unregister_read_sock(global->events);
++	(void) close(global->events);
++#endif /* __APPLE__ */
+ 	eloop_unregister_read_sock(global->route);
+ 	(void) close(global->route);
+ 	(void) close(global->sock);
