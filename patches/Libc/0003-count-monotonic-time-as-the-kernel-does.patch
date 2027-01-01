@@ -1,0 +1,71 @@
+Count monotonic time from the same moment as mach_absolute_time
+
+The time comes from the time of day and the time of booting otherwise, which starts later and drifts apart from what
+graphics drivers report. Programs compare the two to decide when to draw.
+---
+--- a/gen/clock_gettime.c
++++ b/gen/clock_gettime.c
+@@ -83,14 +83,6 @@
+         if (ret) return 0;
+         return timeval2nsec(tv);
+     }
+-    case CLOCK_MONOTONIC: {
+-        struct timeval tv;
+-        uint64_t boottime;
+-        int ret = _mach_boottime_usec(&boottime, &tv);
+-        if (ret) return 0;
+-        boottime *= NSEC_PER_USEC;
+-        return timeval2nsec(tv) - boottime;
+-    }
+     case CLOCK_PROCESS_CPUTIME_ID: {
+         struct rusage ru;
+         int ret = getrusage(RUSAGE_SELF, &ru);
+@@ -112,6 +104,7 @@
+     uint64_t mach_time;
+ 
+     switch(clock_id){
++    case CLOCK_MONOTONIC:
+     case CLOCK_MONOTONIC_RAW:
+         mach_time = mach_continuous_time();
+         break;
+@@ -145,18 +138,6 @@
+         TIMEVAL_TO_TIMESPEC(&tv, tp);
+         return ret;
+     }
+-    case CLOCK_MONOTONIC: {
+-        struct timeval tv;
+-        uint64_t boottime_usec;
+-        int ret = _mach_boottime_usec(&boottime_usec, &tv);
+-        struct timeval boottime = {
+-            .tv_sec = boottime_usec / USEC_PER_SEC,
+-            .tv_usec = boottime_usec % USEC_PER_SEC
+-        };
+-        timersub(&tv, &boottime, &tv);
+-        TIMEVAL_TO_TIMESPEC(&tv, tp);
+-        return ret;
+-    }
+     case CLOCK_PROCESS_CPUTIME_ID: {
+         struct rusage ru;
+         int ret = getrusage(RUSAGE_SELF, &ru);
+@@ -164,6 +145,7 @@
+         TIMEVAL_TO_TIMESPEC(&ru.ru_utime, tp);
+         return ret;
+     }
++    case CLOCK_MONOTONIC:
+     case CLOCK_MONOTONIC_RAW:
+     case CLOCK_MONOTONIC_RAW_APPROX:
+     case CLOCK_UPTIME_RAW:
+@@ -187,12 +169,12 @@
+ {
+     switch(clk_id){
+     case CLOCK_REALTIME:
+-    case CLOCK_MONOTONIC:
+     case CLOCK_PROCESS_CPUTIME_ID:
+         res->tv_nsec = NSEC_PER_USEC;
+         res->tv_sec = 0;
+         return 0;
+ 
++    case CLOCK_MONOTONIC:
+     case CLOCK_MONOTONIC_RAW:
+     case CLOCK_MONOTONIC_RAW_APPROX:
+     case CLOCK_UPTIME_RAW:
