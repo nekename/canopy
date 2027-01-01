@@ -52,4 +52,4 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 - Nothing provides the services that some functions ask for: the bootstrap server (see [init.md](init.md)), notifyd, syslogd, opendirectoryd and configd.
 - libsystem_sandbox can compile profiles, but nothing enforces them.
 
-The checks in `packages/init/check-libsystem.c`, the init system, [CoreFoundation](corefoundation.md) and the [shell and utilities](userland.md) run on it in QEMU. Of the locales, `en_US.UTF-8` and `de_DE.UTF-8` have been tried.
+The init system, [CoreFoundation](corefoundation.md) and the [shell and utilities](userland.md) run on it in QEMU. Of the locales, `en_US.UTF-8` and `de_DE.UTF-8` have been tried.

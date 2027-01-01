@@ -26,4 +26,4 @@ CoreFoundation is built with its own runtime rather than Swift's, so that object
 - Message ports with a name need the bootstrap server, notifications between processes notifyd, and user notifications a program that shows them. None of them exists yet.
 - Preferences are read and written directly, as there is no cfprefsd.
 
-`packages/init/check-corefoundation.c` checks property lists, dates, run loops with Mach ports and encodings at every boot. Nothing else has been tested.
+Property lists, dates, run loops with Mach ports and encodings have been tested in QEMU, and the desktop uses it. Nothing else has been tested.
