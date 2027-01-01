@@ -1,0 +1,34 @@
+[package]
+description = "PureDarwin's CoreServices and CFNetwork"
+version = "1.0"
+
+# CFNetwork's functions are in CoreServices, which programs also expect to export them, and CFNetwork passes them on.
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu", "libffi", "libxml2"]
+script = """
+DYNAMIC_INIT
+source=/canopy/upstream/PureDarwin/src
+frameworks="${COOKBOOK_STAGE}/System/Library/Frameworks"
+for framework in CoreServices CFNetwork; do
+    mkdir -p "$frameworks/$framework.framework/Versions/A/Headers"
+    ln -s A "$frameworks/$framework.framework/Versions/Current"
+    ln -s Versions/Current/Headers Versions/Current/$framework "$frameworks/$framework.framework/"
+done
+cp $source/Libraries/CoreServices/include/CoreServices/*.h "$frameworks/CoreServices.framework/Headers/"
+cp $source/Frameworks/CFNetwork/*.h "$frameworks/CFNetwork.framework/Headers/"
+link() {
+    framework=$1; shift
+    ${CC} -w -Os -fblocks -dynamiclib -F"$frameworks" ${CPPFLAGS} -I"${COOKBOOK_SYSROOT}/usr/include" "$@" ${LDFLAGS} \\
+        -framework CoreFoundation -current_version 1 -compatibility_version 1 \\
+        -install_name /System/Library/Frameworks/$framework.framework/Versions/A/$framework \\
+        -o "$frameworks/$framework.framework/Versions/A/$framework"
+}
+link CoreServices $source/Libraries/CoreServices/*.c $source/Frameworks/CFNetwork/*.c -framework Foundation \\
+    -Wl,-reexport_framework,CoreFoundation -Wl,-reexported_symbols_list,$source/Libraries/CoreServices/CoreServices.reexports
+link CFNetwork -xc /dev/null -Wl,-reexport_framework,CoreServices -Wl,-reexport_framework,Foundation
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["System/Library/Frameworks/**/Headers", "System/Library/Frameworks/**/Headers/**"]

@@ -10,6 +10,7 @@ bzip2 = {}
 ca-certificates = {}
 chrony = {}
 corefoundation = {}
+coreservices = {}
 coreutils = {}
 curl = {}
 diffutils = {}

@@ -15,6 +15,7 @@ Programs for macOS expect these in every installation, so they are in every imag
 | `libresolv.9`, `libutil` | Apple's libresolv and libutil |
 | `libarchive.2`, `libbz2.1.0`, `libcurl.4`, `libexpat.1`, `libffi`, `liblzma.5`, `libpam.2`, `libpcap.A`, `libsqlite3`, `libxslt.1`, `libz.1` | Their own projects, with links where macOS has another name |
 | `libcompression` | PureDarwin. It only has DEFLATE, and reports an error for the other formats |
+| CoreServices, CFNetwork | PureDarwin |
 
 ## Libraries for other programs
 
