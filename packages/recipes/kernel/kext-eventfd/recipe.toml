@@ -1,0 +1,14 @@
+[package]
+description = "Kernel extension for Linux's event counters"
+version = "1.0"
+dependencies = ["kernel"]
+
+[source]
+path = "/build/kexts/System/Library/Extensions/PDEventFD.kext"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Extensions"
+cp -a "${COOKBOOK_SOURCE}" "${COOKBOOK_STAGE}/System/Library/Extensions/PDEventFD.kext"
+"""

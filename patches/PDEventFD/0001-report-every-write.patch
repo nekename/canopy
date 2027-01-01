@@ -1,0 +1,33 @@
+Report every write to those who wait for edges
+
+Linux does so even if nobody has read the counter since the last write. Programs that use Rust's mio, such as Firefox,
+never read it, so they only woke up once.
+---
+--- a/PDEventFD.c
++++ b/PDEventFD.c
+@@ -193,7 +193,8 @@
+ 	}
+ }
+ 
+-// select, poll and kqueue: with CDEVSW_SELECT_KQUEUE the return is the byte count ready
++// select, poll and kqueue: with CDEVSW_SELECT_KQUEUE the return is the byte count ready. Each write wakes those who wait
++// for edges, also if the counter was not read since the last one, so they are recorded even if it is ready
+ static int
+ efd_select(dev_t dev, int which, void *wql, struct proc *p)
+ {
+@@ -205,13 +206,11 @@
+ 		if (which == FREAD) {
+ 			if (e->count)
+ 				ready = 8;
+-			else
+-				selrecord(p, &e->rsel, wql);
++			selrecord(p, &e->rsel, wql);
+ 		} else if (which == FWRITE) {
+ 			if (e->count < EFD_MAX)
+ 				ready = 8;
+-			else
+-				selrecord(p, &e->wsel, wql);
++			selrecord(p, &e->wsel, wql);
+ 		}
+ 	}
+ 	lck_mtx_unlock(efd_lock);

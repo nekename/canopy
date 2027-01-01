@@ -59,6 +59,7 @@ add_subdirectory(FreeBSDNetwork)
 add_subdirectory(FreeBSDStorage)
 add_subdirectory(openzfs)
 add_subdirectory(msdosfs)
+add_subdirectory(/build/src/PDEventFD PDEventFD)
 
 # The FreeBSD layer would otherwise find XNU's own, older copies of these headers.
 foreach(kext PDFreeBSDKPI.kext PDLinuxKPI.kext PDDRM.kext PDDRMi915.kext PDDRMamdgpu.kext PDDRMradeon.kext

@@ -21,6 +21,7 @@ XNU contains no hardware drivers. Everything beyond the CPU comes from extension
 | PDLinuxKPI, PDDRM and drivers | [Graphics](graphics.md) | Linux and FreeBSD, ported by PureDarwin |
 | zfs | [Root filesystem](zfs.md) | [OpenZFS on macOS](https://github.com/openzfsonosx/openzfs-fork), unmodified |
 | msdosfs | FAT12, FAT16 and FAT32, such as the EFI system partition ([tools](userland.md)) | Apple, unmodified |
+| PDEventFD | Event counters for Linux programs, at `/dev/eventfd` | PureDarwin |
 
 macOS loads msdosfs through a daemon when it is first needed. On Canopy, `packages/kexts/msdosfs/CMakeLists.txt` adds an entry to its property list that makes the kernel start it at boot.
 
@@ -36,3 +37,4 @@ They are built with PureDarwin's CMake functions. Apple's are from the macOS 26.
 | AppleI386PCI | A port to 64 bits and the current IOPCIFamily, including message-signalled interrupts, which IOPCIFamily leaves to Apple's closed ACPI driver, and a lock shared with PDACPIPlatform (from PureDarwin) |
 | IONetworkingFamily | Error numbers for packets that could not be sent (from PureDarwin), and names for interfaces (`en0`, `en1`), which configd gives them on macOS. They are numbered in the order in which their drivers start, so with several cards the numbers can change |
 | PDFreeBSDKPI | The size of device registers, which it reported as zero, drivers that provide a bus, such as a disk controller with ports, interrupts that have both a filter and a handler or share a line, copies of DMA tags, DMA tags of a bus further up, the order in which drivers are preferred, 28 instead of 8 PCI devices, private data for drivers while they are probed, a global lock that a thread can take more than once, message-signalled interrupts of the kind that the driver asks for, and in the Ethernet class, separate buffers for receive queues and a count of packets sent. [graphics.md](graphics.md) has those for graphics |
+| PDEventFD | Report every write to those who wait for edges, as Linux does |
