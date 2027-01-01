@@ -130,6 +130,12 @@ CLASS(SecCertificate, .finalize = freeCertificate, .equal = equalCertificates, .
 CLASS(SecPolicy, .finalize = freePolicy)
 CLASS(SecTrust, .finalize = freeTrust)
 
+// There are never any of these.
+typedef struct { CFRuntimeBase base; } *SecIdentityRef, *SecKeyRef, *SecKeychainItemRef;
+CLASS(SecIdentity)
+CLASS(SecKey)
+CLASS(SecKeychainItem)
+
 static Boolean is(CFTypeRef object, CFTypeID type) {
     return object && CFGetTypeID(object) == type;
 }
@@ -262,6 +268,11 @@ OSStatus SecTrustSetVerifyDate(SecTrustRef trust, CFDateRef date) {
 
 // Only evaluates local certificates in any case
 OSStatus SecTrustSetNetworkFetchAllowed(SecTrustRef trust, Boolean allow) {
+    return errSecSuccess;
+}
+
+// Revocation is not checked, so there is no use for the server's word on it.
+OSStatus SecTrustSetOCSPResponse(SecTrustRef trust, CFTypeRef response) {
     return errSecSuccess;
 }
 
@@ -444,6 +455,17 @@ OSStatus SecItemUpdate(CFDictionaryRef query, CFDictionaryRef attributes) {
 OSStatus SecItemDelete(CFDictionaryRef query) {
     return errSecItemNotFound;
 }
+
+// The older interface to the keychain
+#define NO_KEYCHAIN(name) OSStatus name(void) { return errSecNotAvailable; }
+NO_KEYCHAIN(SecKeychainAddGenericPassword)
+NO_KEYCHAIN(SecKeychainCopyDefault)
+NO_KEYCHAIN(SecKeychainCopyDomainDefault)
+NO_KEYCHAIN(SecKeychainFindGenericPassword)
+NO_KEYCHAIN(SecKeychainItemDelete)
+NO_KEYCHAIN(SecKeychainItemFreeContent)
+NO_KEYCHAIN(SecKeychainItemModifyAttributesAndData)
+NO_KEYCHAIN(SecKeychainOpen)
 
 // Random numbers
 

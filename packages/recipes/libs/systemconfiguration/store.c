@@ -2,6 +2,8 @@
 #include <SystemConfiguration/SystemConfiguration.h>
 #include <unistd.h>
 
+const CFStringRef kSCDynamicStoreUseSessionKeys = CFSTR("UseSessionKeys");
+
 static _Thread_local int error;
 
 int SCError(void) {
