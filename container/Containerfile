@@ -1,14 +1,15 @@
 FROM docker.io/library/debian:trixie
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        autoconf automake autopoint bindgen bison ca-certificates clang cmake dosfstools ed fdisk flex \
-        fonts-noto-color-emoji fonts-noto-core fonts-noto-mono fonts-open-sans g++ gawk gcc-x86-64-linux-gnu \
-        gettext git git-lfs glslang-tools gperf hwdata libbsd-dev libc++-19-dev libc++abi-19-dev libclang-19-dev \
-        libclc-19 libclc-19-dev libexpat1-dev libfreetype-dev libllvmspirvlib-19-dev libltdl-dev libpng-dev \
-        librsvg2-bin libssl-dev libtool libxml2-dev lld llvm llvm-dev m4 make meson mtools nasm netpbm ninja-build \
-        original-awk ovmf patch pax perl \
-        pkg-config python3 python3-mako python3-packaging python3-yaml qemu-system-x86 rpcsvc-proto rsync rustup \
-        spirv-tools tcsh unifdef uuid-dev xsltproc xxd zlib1g-dev \
+        asciidoctor autoconf automake autopoint bindgen bison ca-certificates clang cmake dosfstools ed fdisk \
+        flex fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono fonts-open-sans g++ gawk \
+        gcc-x86-64-linux-gnu gettext git git-lfs glslang-tools glslc gperf hwdata libbsd-dev libc++-19-dev \
+        libc++abi-19-dev libclang-19-dev libclc-19 libclc-19-dev libexpat1-dev libfreetype-dev \
+        libglib2.0-dev-bin libllvmspirvlib-19-dev libltdl-dev libpng-dev librsvg2-bin libssl-dev libtool \
+        libxml2-dev lld llvm llvm-dev m4 make mtools nasm netpbm ninja-build original-awk ovmf patch pax perl \
+        pkg-config python3 python3-mako python3-packaging python3-pip python3-yaml qemu-system-x86 \
+        rpcsvc-proto rsync rustup sassc shared-mime-info spirv-tools tcsh texinfo unifdef uuid-dev w3m xmlto \
+        xsltproc xutils-dev xxd zlib1g-dev \
     && update-alternatives --set awk /usr/bin/original-awk \
     && ln -sf bash /bin/sh \
     && groupadd wheel \
@@ -17,8 +18,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Debian's Rust is too old for uutils, and has no standard library for Darwin.
 ENV RUSTUP_HOME=/opt/rustup
 RUN rustup toolchain install 1.101.0 --profile minimal --target x86_64-apple-darwin && rustup default 1.101.0
-# Debian's are too old for Mesa and COSMIC.
+# Debian's are too old for Mesa, COSMIC and fontconfig.
 RUN cargo install --locked --root /usr/local cbindgen@0.29.4 just@1.60.0 && rm -r ~/.cargo
+RUN pip install --break-system-packages --no-cache-dir meson==1.13.1
 
 # Stand-ins for the macOS tools that Apple's makefiles call by absolute path.
 COPY container/shims/xcrun container/shims/plutil container/shims/sw_vers /usr/bin/
