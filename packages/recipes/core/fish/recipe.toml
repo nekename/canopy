@@ -1,0 +1,19 @@
+[package]
+description = "The friendly interactive shell"
+version = "4.10.0"
+
+[source]
+path = "/build/src/fish-shell"
+
+# Its functions and completions are inside the program.
+[build]
+template = "custom"
+dependencies = ["libiconv"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+export PREFIX=/usr SYSCONFDIR=/etc PCRE2_SYS_STATIC=1
+"${COOKBOOK_CARGO}" build --release --locked --no-default-features --features localize-messages --bins
+install -D "${CARGO_TARGET_DIR}/${TARGET}"/release/{fish,fish_indent,fish_key_reader} -t "${COOKBOOK_STAGE}/usr/bin"
+rm -r "${CARGO_TARGET_DIR}"
+"""

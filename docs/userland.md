@@ -5,6 +5,8 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | Part | Source |
 | --- | --- |
 | Shell, also as `/bin/sh` | [Bash](https://www.gnu.org/software/bash/) |
+| fish, as an alternative | [fish](https://fishshell.com/) |
+| Prompt of both | [Starship](https://starship.rs/) |
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
 | `sysctl` | Apple's system_cmds |
@@ -18,7 +20,9 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 
 `/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the [accounts](accounts.md), the shell's settings and `/etc/hosts`.
 
-Bash is licensed under the GPLv3, so images that include it have to be distributed with its source. Nothing else links with it.
+`/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, change the shell in `/etc/passwd` to `/bin/fish`.
+
+Bash is licensed under the GPLv3, so images that include it have to be distributed with its source. fish is under the GPLv2 and others. Nothing else links with them.
 
 ## Patches
 
@@ -26,9 +30,12 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 | --- | --- |
 | ctrlc | Do not link the Objective-C runtime and Foundation, which it does not use |
 | coreutils | Use the patched ctrlc |
+| fish-shell | Watch for changes of universal variables with kqueue, as there is no notifyd |
 
 ## Limitations
 
+- Starship does not show batteries or notify, which needs more of macOS.
+- fish comes without its manual, and warns when it starts on a terminal that does not answer its questions.
 - `locate` and `updatedb` from findutils are left out, and uutils' grep has no `egrep` and `fgrep`.
 - `mount` needs the type of the file system (`-t msdos`), and there is no `/etc/fstab`.
 - Only the core of IOKit is there, without the parts for kinds of devices such as USB and power sources.
@@ -36,6 +43,6 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 - libutil has no `tzlink`, which needs XPC.
 - There is no awk, tar, ps, pager other than `more`, editor or manual, and nothing to compress files with.
 
-Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, and some of coreutils.
+Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, and Starship in both shells.
 
 The FAT tools and driver were tested in QEMU on a FAT32 partition: reading and writing large files and many small ones, long names, renaming, read-only mounts, checking and formatting. Linux's `fsck.vfat` finds no errors in the result.

@@ -24,6 +24,7 @@ mime
 notify openbsd
 notify-rust
 open openbsd
+os_info
 rfd openbsd
 rustls-native-certs
 rustls-platform-verifier
@@ -38,5 +39,6 @@ wgpu linux
 wgpu-core linux
 wgpu-core-deps-windows-linux-android linux
 wgpu-hal linux
+whoami openbsd
 window_clipboard
 winit

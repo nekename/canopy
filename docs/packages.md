@@ -25,7 +25,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 
 ## Rust crates
 
-COSMIC and the projects around it share hundreds of crates, some of which Cargo downloads from Git. `packages/recipes/cosmic/cosmic.sh`, which their recipes call, downloads the ones that a project's lock file names with `patches/crates.sh` and changes them before it builds:
+COSMIC and the projects around it, and Starship, share hundreds of crates, some of which Cargo downloads from Git. `packages/recipes/cosmic/cosmic.sh`, which their recipes call, downloads the ones that a project's lock file names with `patches/crates.sh` and changes them before it builds:
 
 - Most crates with parts for macOS expect its frameworks there, such as AppKit and Metal, and Wayland and D-Bus on other systems. `patches/crates/unix` lists the ones that should treat Canopy like one of those, by changing the names of systems in their conditions.
 - Libraries that are loaded by name get the names that they have on Darwin.

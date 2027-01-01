@@ -1,0 +1,21 @@
+[package]
+description = "A prompt for any shell"
+version = "1.28.1"
+
+[source]
+path = "/build/src/starship"
+
+[build]
+template = "custom"
+dependencies = ["libiconv"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+/canopy/patches/crates.sh "$PWD"
+# Batteries and notifications need parts of macOS that Canopy does not have.
+"${COOKBOOK_CARGO}" build --release --offline --no-default-features
+install -D "${CARGO_TARGET_DIR}/${TARGET}/release/starship" -t "${COOKBOOK_STAGE}/usr/bin"
+install -Dm644 "${COOKBOOK_RECIPE}/starship.toml" -t "${COOKBOOK_STAGE}/etc"
+install -Dm644 "${COOKBOOK_RECIPE}/starship.fish" -t "${COOKBOOK_STAGE}/etc/fish/conf.d"
+rm -r vendor "${CARGO_TARGET_DIR}"
+"""

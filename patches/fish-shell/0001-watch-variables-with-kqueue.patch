@@ -1,0 +1,37 @@
+Watch for changes of universal variables with kqueue
+
+fish does this on the BSDs. On macOS it asks notifyd, which Canopy does not have.
+---
+--- a/src/universal_notifier/mod.rs
++++ b/src/universal_notifier/mod.rs
+@@ -1,12 +1,9 @@
+ use std::{os::fd::RawFd, sync::LazyLock};
+ 
+-#[cfg(apple)]
+-mod notifyd;
+-
+ #[cfg(any(target_os = "android", target_os = "linux"))]
+ mod inotify;
+ 
+-#[cfg(bsd)]
++#[cfg(any(apple, bsd))]
+ mod kqueue;
+ 
+ #[cfg(all(test, any(apple, any(target_os = "android", target_os = "linux"), bsd)))]
+@@ -52,15 +49,11 @@
+ 
+ /// Create a notifier.
+ pub fn create_notifier() -> Box<dyn UniversalNotifier> {
+-    #[cfg(apple)]
+-    if let Some(notifier) = notifyd::NotifydNotifier::new() {
+-        return Box::new(notifier);
+-    }
+     #[cfg(any(target_os = "android", target_os = "linux"))]
+     if let Some(notifier) = inotify::InotifyNotifier::new() {
+         return Box::new(notifier);
+     }
+-    #[cfg(bsd)]
++    #[cfg(any(apple, bsd))]
+     if let Some(notifier) = kqueue::KqueueNotifier::new() {
+         return Box::new(notifier);
+     }
