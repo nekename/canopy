@@ -9,6 +9,7 @@ bc = {}
 bzip2 = {}
 ca-certificates = {}
 chrony = {}
+codesign = {}
 corefoundation = {}
 coreservices = {}
 coreutils = {}

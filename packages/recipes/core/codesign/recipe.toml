@@ -1,0 +1,16 @@
+[package]
+description = "Apple's tool that removes signatures from programs, and a stand-in for the one that signs them"
+version = "986"
+dependencies = ["coreutils"]
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+source=/canopy/upstream/cctools-port/cctools
+bin="${COOKBOOK_STAGE}/usr/bin"
+mkdir -p "$bin"
+${CC} -w -Os -I$source/include -DPACKAGE_NAME='"cctools"' -DPROGRAM_PREFIX='""' -DPACKAGE_VERSION='"986"' \\
+    $source/misc/codesign_allocate.c $(ls $source/libstuff/*.c | grep -v coff) ${LDFLAGS} -o "$bin/codesign_allocate"
+cp "${COOKBOOK_RECIPE}/codesign" "$bin/"
+"""

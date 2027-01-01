@@ -1,0 +1,10 @@
+#!/bin/sh
+# codesign --sign - [options] <files>: stands in for the one of macOS. Canopy does not check signatures, so this only
+# removes those of programs that have been changed, for which the kernel would print a warning.
+for file; do
+    case $file in -*) continue ;; esac
+    case $(od -An -N4 -tx1 "$file" 2> /dev/null | tr -d ' ') in cffaedfe | cafebabe | cafebabf) ;; *) continue ;; esac
+    # A link to the same file elsewhere keeps its signature.
+    codesign_allocate -i "$file" -r -o "$file.unsigned" && chmod "$(stat -c %a "$file")" "$file.unsigned" &&
+        mv -f "$file.unsigned" "$file" || exit
+done

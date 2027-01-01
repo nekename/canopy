@@ -12,4 +12,6 @@ Canopy follows PureDarwin in replacing them:
 
 Entitlements are the privileges that a program's signature says it holds. The stand-in reads them from the signature without verifying it, so an entitlement check in the kernel offers no protection against a program that was signed to pass it. Ordinary Unix permissions still apply.
 
+`codesign` does not sign anything. Programs that change others, such as [pixi](packages.md#programs-from-elsewhere), run it afterwards, and it removes the signature that no longer matches with Apple's `codesign_allocate`. The kernel would let the program run anyway, but print a warning for every part that has changed.
+
 Tested in QEMU: `DYLD_PRINT_LIBRARIES` works for an ordinary program, and is ignored in a setuid one and removed from its environment.
