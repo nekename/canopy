@@ -1,0 +1,17 @@
+[package]
+description = "Very fast compression program and library"
+version = "1.12.0"
+
+[source]
+path = "/build/src/lz4"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+COOKBOOK_SOURCE+=/build/cmake cookbook_cmake
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

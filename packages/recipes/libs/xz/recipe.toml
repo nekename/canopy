@@ -1,0 +1,17 @@
+[package]
+description = "Compression program and library"
+version = "5.8.5"
+
+[source]
+path = "/build/src/xz"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DXZ_NLS=OFF -DXZ_DOC=OFF -DBUILD_TESTING=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

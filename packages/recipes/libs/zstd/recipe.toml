@@ -1,0 +1,18 @@
+[package]
+description = "Fast compression program and library"
+version = "1.6.0"
+
+[source]
+path = "/build/src/zstd"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+COOKBOOK_SOURCE+=/build/cmake cookbook_cmake -DZSTD_BUILD_TESTS=OFF -DZSTD_PROGRAMS_LINK_SHARED=ON
+rm "${COOKBOOK_STAGE}/usr/lib/libzstd.a"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

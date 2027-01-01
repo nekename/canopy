@@ -1,0 +1,35 @@
+[package]
+description = "Compression program and library"
+version = "1.0.8"
+
+[source]
+path = "/build/src/bzip2"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}"
+mkdir -p "${COOKBOOK_STAGE}"/usr/{bin,include,lib/pkgconfig,share/man/man1}
+cd "${COOKBOOK_STAGE}/usr"
+${CC} -w -O2 -dynamiclib "$s"/{blocksort,huffman,crctable,randtable,compress,decompress,bzlib}.c -current_version 1.0.8 \\
+    -compatibility_version 1 -install_name /usr/lib/libbz2.1.dylib -o lib/libbz2.1.dylib
+ln -s libbz2.1.dylib lib/libbz2.dylib
+${CC} -w -O2 "$s/bzip2.c" lib/libbz2.dylib -o bin/bzip2
+${CC} -w -O2 "$s/bzip2recover.c" -o bin/bzip2recover
+for name in bunzip2 bzcat; do ln -s bzip2 bin/$name; done
+cp "$s/bzlib.h" include/
+cp "$s/bzip2.1" share/man/man1/
+cat > lib/pkgconfig/bzip2.pc <<'X'
+prefix=/usr
+Name: bzip2
+Description: Compression library
+Version: 1.0.8
+Libs: -L${prefix}/lib -lbz2
+Cflags: -I${prefix}/include
+X
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

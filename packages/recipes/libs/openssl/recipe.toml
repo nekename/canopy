@@ -1,0 +1,22 @@
+[package]
+description = "Encryption for network connections, and cryptography"
+version = "3.5.10"
+
+[source]
+path = "/build/src/openssl"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+# The compiler is already for Darwin, and the target only adds options for it.
+CC="${CC}" CROSS_COMPILE= "${COOKBOOK_SOURCE}/Configure" darwin64-x86_64-cc --prefix=/usr --libdir=lib --openssldir=/etc/ssl shared \\
+    no-tests no-docs ${CPPFLAGS} ${LDFLAGS}
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install_sw install_ssldirs DESTDIR="${COOKBOOK_STAGE}"
+rm "${COOKBOOK_STAGE}"/usr/lib/*.a
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/man/man3/**"]

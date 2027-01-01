@@ -2,6 +2,7 @@
 [packages]
 base = {}
 bash = {}
+bzip2 = {}
 coreutils = {}
 corefoundation = {}
 diffutils = {}
@@ -15,9 +16,11 @@ kext-freebsd-network = {}
 kext-freebsd-storage = {}
 kext-msdosfs = {}
 kext-zfs = {}
+libarchive = {}
 libiconv = {}
 libsystem = {}
 locales = {}
+lz4 = {}
 msdosfs = {}
 network_cmds = {}
 pkgutils = {}
@@ -26,6 +29,8 @@ starship = {}
 su = {}
 sudo = {}
 tzdata = {}
+xz = {}
+zstd = {}
 
 # Packages only contain files and links, so the directories that start out empty are here.
 [[files]]

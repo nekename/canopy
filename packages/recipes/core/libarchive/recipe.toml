@@ -1,0 +1,23 @@
+[package]
+description = "tar, cpio and unzip, and the library for archives behind them"
+version = "3.8.12"
+
+[source]
+path = "/build/src/libarchive"
+
+[build]
+template = "custom"
+dependencies = [
+    "bzip2", "bzip2.dev", "expat", "expat.dev", "libiconv", "libiconv.dev", "lz4", "lz4.dev", "openssl", "openssl.dev",
+    "xz", "xz.dev", "zlib", "zlib.dev", "zstd", "zstd.dev",
+]
+script = """
+DYNAMIC_INIT
+cookbook_cmake -DENABLE_TEST=OFF -DENABLE_LIBXML2=OFF -DENABLE_LIBB2=OFF -DENABLE_PCRE{,2}POSIX=OFF \\
+    -DENABLE_{TAR,CPIO,CAT,UNZIP}_SHARED=ON
+for name in tar cpio unzip; do ln -s bsd$name "${COOKBOOK_STAGE}/usr/bin/$name"; done
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/share/man/man3/**"]
