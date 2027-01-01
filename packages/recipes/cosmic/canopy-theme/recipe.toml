@@ -1,0 +1,21 @@
+[package]
+description = "Canopy's design for COSMIC: its themes, wallpaper and logo"
+version = "0.1.0"
+dependencies = ["hicolor-icon-theme"]
+
+[source]
+path = "/canopy/branding"
+
+# The program only runs here, so it is built for the container.
+[build]
+template = "custom"
+script = """
+share="${COOKBOOK_STAGE}/usr/share"
+mkdir -p "$share"/{backgrounds/canopy,icons/hicolor/{scalable,symbolic}/apps}
+env -i PATH="$PATH" HOME="$HOME" CARGO_HOME=/build/cargo XDG_CONFIG_HOME="$PWD/config" \\
+    cargo run --release --locked --manifest-path "${COOKBOOK_RECIPE}/Cargo.toml" --target-dir "$PWD/target"
+mv config/cosmic "$share/"
+python3 "${COOKBOOK_SOURCE}/wallpaper.py" | rsvg-convert -o "$share/backgrounds/canopy/rainforest.png"
+cp "${COOKBOOK_SOURCE}/leaf.svg" "$share/icons/hicolor/scalable/apps/canopy.svg"
+cp "${COOKBOOK_SOURCE}/leaf-white.svg" "$share/icons/hicolor/symbolic/apps/canopy-symbolic.svg"
+"""

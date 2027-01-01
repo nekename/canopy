@@ -16,6 +16,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | cosmic-greeter | Login and lock screens |
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
+| canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans and Noto Sans Mono |
 
 The lock screen is a program of the user, who cannot read their own password's hash, so the setuid program `check-password` checks it (see [accounts.md](accounts.md)). Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
@@ -26,7 +27,10 @@ Darwin has no virtual terminals, so the console is hidden while the login screen
 
 COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from `~/.config/cosmic`.
 
+- **Themes:** `packages/recipes/cosmic/canopy-theme` has the few choices that make up the light and dark themes, and derives the other colours from them with COSMIC's own library at build time. The light one is the default. The active window has a line of one pixel around it. The dock, its menus and the overviews are of frosted glass, and windows are opaque.
 - **Keyboard:** The layout is the US one, in the recipe of cosmic-comp.
+- **Dock:** It is along the bottom, with programs on the left, and the state of the system and the clock on the right. There is no panel. The defaults are in the patch for cosmic-panel.
+- **Wallpaper:** `/usr/share/backgrounds/canopy` is the default in the patch for cosmic-bg. COSMIC's own are there to choose from. The login screen shows Canopy's until somebody has logged in, and then theirs.
 
 ## Libraries and services
 
@@ -75,14 +79,16 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | mesa | Take the paths for Linux instead of those for macOS, identify a build by its Mach-O UUID, wait with Darwin's `ulock` in place of futexes, and compare descriptors with the kernel's `F_PD_SAMEFILE` (partly from PureDarwin) |
 | Vulkan-Loader | Offer Wayland windows |
 | elftoolchain (libelf) | Use the names of elfutils that Mesa expects |
-| greetd, cosmic-greeter | Change groups through the C library, and do without locking memory and Linux's `prctl` |
+| greetd, cosmic-greeter | Change groups through the C library, and do without locking memory and Linux's `prctl`. Use Canopy's wallpaper until somebody has logged in |
 | cosmic-settings-daemon, cosmic-osd | Leave out sound, which needs PipeWire, and run commands that Canopy has for shortcuts |
 | cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, PulseAudio, GVfs and searches on the web, and programs that Canopy lacks from the dock |
-| cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, and leave out applets that cannot work |
+| cosmic-app-library | Use Canopy's logo |
+| cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, leave out applets that cannot work, and have a dock in place of the panel |
+| cosmic-settings | Use the light theme by default |
 | cosmic-session, cosmic-idle | Start the lock screen when it is needed, as there is no logind to tell it |
 | cosmic-comp | Prepare the software renderer for previews of windows, without which they end the compositor. Not specific to Canopy |
 | cosmic-workspaces-epoch | Share memory through `memfd_create`, and convert device numbers |
-| cosmic-bg | Use wallpapers that are part of COSMIC |
+| cosmic-bg | Use Canopy's wallpaper |
 
 Most changes that Canopy needs are in the crates that these share, see [packages.md](packages.md#rust-crates).
 
@@ -99,6 +105,6 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 - libudev knows less about devices than on Linux, such as which driver they use.
 
 Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. 
-COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, panel and its menus, dock, launcher, application library and overview of workspaces, the terminal, files and settings, locking and unlocking, also with a wrong password, and turning off.
+COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, dock and its menus, launcher, application library and overview of workspaces, the terminal, files and settings, tiling, both themes, locking and unlocking, also with a wrong password, and turning off.
 
 Mesa has been tested in QEMU with a program that draws a spinning cube on the display with OpenGL ES, through llvmpipe and, with QEMU's own OpenGL support, through virgl. Creating a device works with lavapipe. The drivers for real cards have only been built.

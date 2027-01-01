@@ -2,9 +2,9 @@
 description = "Starts COSMIC's compositor, panel and other parts, and keeps them running"
 version = "1.12.0"
 dependencies = [
-    "cosmic-app-library", "cosmic-applets", "cosmic-bg", "cosmic-comp", "cosmic-idle", "cosmic-launcher",
-    "cosmic-notifications", "cosmic-osd", "cosmic-panel", "cosmic-randr", "cosmic-settings-daemon", "cosmic-workspaces",
-    "dbus",
+    "canopy-theme", "cosmic-app-library", "cosmic-applets", "cosmic-bg", "cosmic-comp", "cosmic-idle", "cosmic-launcher",
+    "cosmic-notifications", "cosmic-osd", "cosmic-panel", "cosmic-randr", "cosmic-settings-daemon",
+    "cosmic-workspaces", "dbus",
 ]
 
 [source]

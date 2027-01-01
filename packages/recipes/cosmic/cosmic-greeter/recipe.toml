@@ -2,8 +2,8 @@
 description = "COSMIC's login and lock screens"
 version = "1.12.0"
 dependencies = [
-    "cosmic-comp", "cosmic-icons", "dav1d", "dbus", "fonts", "greetd", "libinput", "libudev", "libxkbcommon", "mesa",
-    "openpam", "pam_modules", "seatd", "vulkan-loader", "wayland",
+    "canopy-theme", "cosmic-comp", "cosmic-icons", "dav1d", "dbus", "fonts", "greetd", "libinput", "libudev",
+    "libxkbcommon", "mesa", "openpam", "pam_modules", "seatd", "vulkan-loader", "wayland",
 ]
 
 [source]

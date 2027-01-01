@@ -1,0 +1,12 @@
+Use Canopy's logo, which the dock shows
+---
+--- a/data/com.system76.CosmicAppLibrary.desktop
++++ b/data/com.system76.CosmicAppLibrary.desktop
+@@ -6,6 +6,6 @@
+ Terminal=false
+ Categories=COSMIC;
+ Keywords=App;Application;Library;Launcher
+-Icon=com.system76.CosmicAppLibrary
++Icon=canopy
+ StartupNotify=true
+ NoDisplay=true

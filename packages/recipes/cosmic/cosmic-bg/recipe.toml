@@ -1,7 +1,7 @@
 [package]
 description = "Shows COSMIC's wallpaper"
 version = "1.12.0"
-dependencies = ["cosmic-icons", "dav1d", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+dependencies = ["canopy-theme", "cosmic-icons", "dav1d", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
 
 [source]
 path = "/build/src/cosmic-bg"
