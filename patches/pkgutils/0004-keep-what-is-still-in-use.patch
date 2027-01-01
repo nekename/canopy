@@ -1,0 +1,53 @@
+Keep what is still in use when removing packages
+
+Removing a package also removed all of its dependencies and what else used them, or never finished if one of these was
+protected. Report that a package is protected as well.
+---
+--- a/pkg-lib/src/library.rs
++++ b/pkg-lib/src/library.rs
+@@ -117,7 +117,12 @@
+     }
+ 
+     pub fn uninstall(&mut self, packages: Vec<PackageName>) -> Result<(), Error> {
+-        self.uninstall_inner(packages, 100)
++        self.uninstall_inner(packages.clone(), 100)?;
++        let installed = self.package_state.get_installed_list();
++        match packages.into_iter().find(|name| installed.contains(name)) {
++            Some(name) => Err(Error::ProtectedPackage(name)),
++            None => Ok(()),
++        }
+     }
+ 
+     fn uninstall_inner(&mut self, packages: Vec<PackageName>, iter: u32) -> Result<(), Error> {
+--- a/pkg-lib/src/package_state.rs
++++ b/pkg-lib/src/package_state.rs
+@@ -311,7 +311,13 @@
+         let mut packages_to_remove = packages.to_vec();
+ 
+         // Filter out protected packages. Caller can wipe out the list beforehand to skip this behaviour.
+-        packages_to_remove.retain(|name| !self.protected.contains(name));
++        // What they depend on stays as well.
++        let needed: BTreeSet<PackageName> = self
++            .protected
++            .iter()
++            .flat_map(|name| self.collect_all_dependencies(name))
++            .collect();
++        packages_to_remove.retain(|name| !self.protected.contains(name) && !needed.contains(name));
+ 
+         let remove_set: BTreeSet<&PackageName> = packages_to_remove.iter().collect();
+         let mut safe_to_remove = Vec::new();
+@@ -330,7 +336,13 @@
+                 .dependencies
+                 .iter()
+                 .filter(|&dep| {
+-                    !remove_set.contains(dep) && self.installed.get(dep).is_some_and(|p| !p.manual)
++                    // Only what nothing else uses
++                    !remove_set.contains(dep)
++                        && !self.protected.contains(dep)
++                        && !needed.contains(dep)
++                        && self.installed.get(dep).is_some_and(|p| {
++                            !p.manual && p.dependents.iter().all(|d| remove_set.contains(d))
++                        })
+                 })
+                 .cloned()
+                 .collect();

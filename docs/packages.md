@@ -57,14 +57,13 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 | redox | Build for Darwin: use options that Apple's linker has, find dependencies of Mach-O files, keep links when copying a source, use the patched redoxer, describe Darwin to CMake, and keep the build machine's libraries apart in Meson |
 | redoxer | Accept Darwin as a target |
 | kc-tools | Put extensions in order, allow more than 64, and fail instead of leaving one out |
-| pkgutils | Manage the running system on Darwin as on Redox, support repositories in directories, and keep setuid bits, which Linux clears when a file is written without full root rights, as in the container |
+| pkgutils | Manage the running system on Darwin as on Redox, support repositories in directories, keep setuid bits, which Linux clears when a file is written without full root rights, as in the container, exit with 1 after an error, and when removing a package, keep what others still use |
 | installer | Use the patched pkgutils |
 
 ## Limitations
 
 - Updates are not atomic. Each file is replaced in one step, but an interrupted update can leave a mix of old and new files.
 - Packages contain only files and links. Empty directories are in `packages/server.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
-- `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
 - A new release of libSystem does not rebuild the packages that use it, nor does a change to `branding` rebuild the boot loader.
 
 Tested in QEMU: installing a package over HTTP, and listing, searching, removing, installing and updating packages from a repository in a directory, including files that were added, removed and changed locally. Setuid programs keep their mode in the image and when `pkg` installs them. For the kernel: linking directly and through `pkg`, which gives the same file as the build machine, starting the result, a damaged extension, a kernel that cannot be loaded, and linking while running the previous one.

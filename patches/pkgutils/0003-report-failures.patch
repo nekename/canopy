@@ -1,0 +1,16 @@
+Report failures
+
+Exit with 1, so that scripts can tell. The text about the hint comes first, and the progress bars are gone by then.
+---
+--- a/pkg-cli/src/main.rs
++++ b/pkg-cli/src/main.rs
+@@ -229,8 +229,7 @@
+             // TODO: ask to rerun as sudo
+             eprintln!("Hint: You may need root privileges. Try running with 'sudo'.");
+         }
+-        // TODO: this hanging the terminal
+-        // process::exit(1);
++        process::exit(1);
+     }
+ }
+ 
