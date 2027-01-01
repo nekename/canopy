@@ -420,3 +420,15 @@
 	path = upstream/hicolor-icon-theme
 	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git
 	shallow = true
+[submodule "upstream/fish-shell"]
+	path = upstream/fish-shell
+	url = https://github.com/fish-shell/fish-shell.git
+	shallow = true
+[submodule "upstream/starship"]
+	path = upstream/starship
+	url = https://github.com/starship/starship.git
+	shallow = true
+[submodule "upstream/fastfetch"]
+	path = upstream/fastfetch
+	url = https://github.com/fastfetch-cli/fastfetch.git
+	shallow = true
