@@ -13,8 +13,8 @@ s="${COOKBOOK_SOURCE}"
 mkdir -p "${COOKBOOK_STAGE}"/usr/{bin,include,lib/pkgconfig,share/man/man1}
 cd "${COOKBOOK_STAGE}/usr"
 ${CC} -w -O2 -dynamiclib "$s"/{blocksort,huffman,crctable,randtable,compress,decompress,bzlib}.c -current_version 1.0.8 \\
-    -compatibility_version 1 -install_name /usr/lib/libbz2.1.dylib -o lib/libbz2.1.dylib
-ln -s libbz2.1.dylib lib/libbz2.dylib
+    -compatibility_version 1 -install_name /usr/lib/libbz2.1.0.dylib -o lib/libbz2.1.0.dylib
+ln -s libbz2.1.0.dylib lib/libbz2.dylib
 ${CC} -w -O2 "$s/bzip2.c" lib/libbz2.dylib -o bin/bzip2
 ${CC} -w -O2 "$s/bzip2recover.c" -o bin/bzip2recover
 for name in bunzip2 bzcat; do ln -s bzip2 bin/$name; done

@@ -1,0 +1,38 @@
+[package]
+description = "Library for text interfaces, as programs for macOS expect it"
+version = "6.0"
+
+[source]
+path = "/build/src/apple-ncurses"
+
+# The library exists for its name and its versions of symbols. The database of terminals comes from the newer ncurses.
+[build]
+template = "custom"
+dependencies = ["ncurses"]
+script = """
+DYNAMIC_INIT
+rsync -a "${COOKBOOK_SOURCE}/ncurses/" ./
+sed -i '/^lib_addch[[:space:]]/{p;s/lib_addch/nc_abi/}' ncurses/modules
+# The build machine's compiler does not know in which release of macOS something appeared.
+printf '#define __%s_AVAILABLE(x)\\n' OSX IOS TVOS WATCHOS > build.h
+CPPFLAGS+=" -DNCURSES_WANT_BASEABI -D_NCURSES_LIBBUILD -DNCURSES_OPAQUE=0 -DSIGWINCH=28"
+sh configure --host=x86_64-apple-darwin25 --prefix=/usr --with-shared --without-{normal,debug,ada,cxx,cxx-binding,manpages,tests,progs} \\
+    --enable-{termcap,widec,ext-colors} --disable-{lib-suffixes,stripping,db-install} --with-abi-version=5.4 \\
+    --with-build-cc=gcc --with-build-{cflags,ldflags}= --with-build-cppflags="-include $PWD/build.h" --with-default-terminfo-dir=/usr/share/terminfo
+# Apple's settings, and the header with the declarations of newer versions, are not made by configure.
+cp "${COOKBOOK_SOURCE}"/ncurses/include/{curses.head,ncurses_cfg.h} include/
+make -j "${COOKBOOK_MAKE_JOBS}" libs
+usr="${COOKBOOK_STAGE}/usr"
+mkdir -p "$usr"/{include,lib}
+for name in form menu ncurses panel; do
+    cp lib/lib$name.5.4.dylib "$usr/lib/"
+    ln -s lib$name.5.4.dylib "$usr/lib/lib$name.dylib"
+done
+for name in curses ncurses.5 termcap; do ln -s libncurses.5.4.dylib "$usr/lib/lib$name.dylib"; done
+cp include/{curses,ncurses_dll,term,termcap,unctrl}.h form/form.h menu/{eti,menu}.h panel/panel.h "$usr/include/"
+ln -s curses.h "$usr/include/ncurses.h"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

@@ -1,6 +1,7 @@
 # What the image contains, for Redox's installer. Dependencies are added automatically.
 [packages]
 adv_cmds = {}
+apple-ncurses = {}
 awk = {}
 base = {}
 bash = {}
@@ -29,8 +30,12 @@ kext-msdosfs = {}
 kext-zfs = {}
 less = {}
 libarchive = {}
+libbsm = {}
+libedit = {}
+libffi = {}
 libiconv = {}
 libsystem = {}
+libxslt = {}
 locales = {}
 lz4 = {}
 mandoc = {}
@@ -46,6 +51,7 @@ ripgrep = {}
 rsync = {}
 sed = {}
 shell_cmds = {}
+sqlite = {}
 starship = {}
 su = {}
 sudo = {}

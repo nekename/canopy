@@ -5,11 +5,14 @@ version = "6.6"
 [source]
 path = "/build/src/ncurses"
 
-# The build machine's tic compiles the terminal database.
+# The build machine's tic compiles the terminal database. Its directories get the names that macOS has: the first letter of
+# each terminal in hexadecimal.
 [build]
 template = "custom"
 script = """
 DYNAMIC_INIT
+# Apple's ncurses cannot read entries with larger numbers than this.
+sed 's/pairs#0x10000/pairs#0x7fff/' "${COOKBOOK_SOURCE}/misc/terminfo.src" > terminfo.src
 COOKBOOK_CONFIGURE_FLAGS+=(
     --host=x86_64-apple-darwin25
     --with-shared
@@ -21,17 +24,21 @@ COOKBOOK_CONFIGURE_FLAGS+=(
     --without-manpages
     --without-tests
     --enable-widec
-    --enable-mixed-case
+    --disable-mixed-case
     --with-build-cc=gcc
     --with-build-cflags=
     --with-build-cppflags=
     --with-build-ldflags=
     --with-tic-path=/usr/bin/tic
     --with-infocmp-path=/usr/bin/infocmp
+    --with-database="$PWD/terminfo.src"
     --with-default-terminfo-dir=/usr/share/terminfo
     --disable-stripping
 )
 cookbook_configure
+for directory in "${COOKBOOK_STAGE}"/usr/share/terminfo/?; do
+    mv "$directory" "${directory%?}$(printf %02x "'${directory: -1}")"
+done
 """
 
 [[optional-packages]]

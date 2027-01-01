@@ -1,0 +1,30 @@
+[package]
+description = "Library to edit a line of input, which also stands in for readline"
+version = "3.0"
+
+[source]
+path = "/build/src/libedit"
+
+[build]
+template = "custom"
+dependencies = ["apple-ncurses", "apple-ncurses.dev"]
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}"
+usr="${COOKBOOK_STAGE}/usr"
+mkdir -p "$usr"/{include/editline,include/readline,lib,share/man/man3,share/man/man5}
+# historyn.c and tokenizern.c include the files that they are variants of.
+${CC} -w -Os -dynamiclib -I"$s" -I"$s/src" -I"$s/local" ${CPPFLAGS} "$s"/src/*.c "$s"/local/{fcns,help,historyn,tokenizern}.c \\
+    ${LDFLAGS} -lncurses -Wl,-unexported_symbols_list,"$s/unexports" -current_version 3.0 -compatibility_version 2 \\
+    -install_name /usr/lib/libedit.3.dylib -o "$usr/lib/libedit.3.dylib"
+for name in libedit.2 libedit.3.0 libedit libreadline; do ln -s libedit.3.dylib "$usr/lib/$name.dylib"; done
+cp "$s/src/histedit.h" "$usr/include/"
+cp "$s/src/editline/readline.h" "$usr/include/editline/"
+for name in readline history; do ln -s ../editline/readline.h "$usr/include/readline/$name.h"; done
+cp "$s/doc/editline.3" "$usr/share/man/man3/"
+cp "$s/doc/editrc.5" "$usr/share/man/man5/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/share/man/man3/**"]

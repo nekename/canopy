@@ -1,0 +1,22 @@
+Name the library as macOS does when building with CMake, and compute its version as configure does
+---
+--- a/libxml2/CMakeLists.txt
++++ b/libxml2/CMakeLists.txt
+@@ -106,7 +106,7 @@
+ 	endif()
+ endforeach()
+ 
+-set(LIBXML_VERSION ${LIBXML_MAJOR_VERSION}0${LIBXML_MINOR_VERSION}0${LIBXML_MICRO_VERSION})
++math(EXPR LIBXML_VERSION "${LIBXML_MAJOR_VERSION} * 10000 + ${LIBXML_MINOR_VERSION} * 100 + ${LIBXML_MICRO_VERSION}")
+ set(LIBXML_VERSION_STRING "${LIBXML_VERSION}")
+ set(LIBXML_VERSION_EXTRA "")
+ set(LIBXML_VERSION_NUMBER ${LIBXML_VERSION})
+@@ -489,7 +489,7 @@
+ 	OUTPUT_NAME xml2
+ 	POSITION_INDEPENDENT_CODE ON
+ 	PREFIX lib
+-	VERSION ${PROJECT_VERSION}
++	VERSION ${LIBXML_MAJOR_VERSION}
+ )
+ 
+ if(MSVC)

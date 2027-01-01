@@ -1,6 +1,6 @@
 [package]
-description = "Library to read and write XML"
-version = "2.15.4"
+description = "Apple's version of the library to read and write XML"
+version = "2.9.13"
 
 [source]
 path = "/build/src/libxml2"
@@ -10,7 +10,10 @@ template = "custom"
 dependencies = ["libiconv", "libiconv.dev"]
 script = """
 DYNAMIC_INIT
-cookbook_cmake -DLIBXML2_WITH_{PYTHON,TESTS,ZLIB}=OFF
+COOKBOOK_SOURCE+=/libxml2
+# This would be the release since which one of its types is different.
+CFLAGS+=" '-Ddyld_2024_SU_E_os_versions=(dyld_build_version_t){}'"
+cookbook_cmake -DLIBXML2_WITH_{LZMA,PYTHON,TESTS,ZLIB}=OFF -DLIBXML2_WITH_XPTR_LOCS=ON
 """
 
 [[optional-packages]]

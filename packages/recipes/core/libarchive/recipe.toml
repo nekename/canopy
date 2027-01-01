@@ -15,6 +15,8 @@ script = """
 DYNAMIC_INIT
 cookbook_cmake -DENABLE_TEST=OFF -DENABLE_LIBXML2=OFF -DENABLE_LIBB2=OFF -DENABLE_PCRE{,2}POSIX=OFF \\
     -DENABLE_{TAR,CPIO,CAT,UNZIP}_SHARED=ON
+# macOS numbers the same library differently.
+ln -s libarchive.13.dylib "${COOKBOOK_STAGE}/usr/lib/libarchive.2.dylib"
 for name in tar cpio unzip; do ln -s bsd$name "${COOKBOOK_STAGE}/usr/bin/$name"; done
 """
 

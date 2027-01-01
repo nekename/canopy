@@ -1,0 +1,22 @@
+[package]
+description = "Library for the kernel's audit records and the identities of senders of messages"
+version = "1.1"
+
+[source]
+path = "/build/src/OpenBSM"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+s="${COOKBOOK_SOURCE}/openbsm"
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include/bsm,lib}
+cp "$s"/bsm/{audit_uevents,audit_filter,libbsm}.h "${COOKBOOK_STAGE}/usr/include/bsm/"
+${CC} -w -Os -dynamiclib -DHAVE_CONFIG_H -I"$s" -I"$s/config" ${CPPFLAGS} "$s"/libbsm/*.c ${LDFLAGS} \\
+    -current_version 0 -compatibility_version 0 -install_name /usr/lib/libbsm.0.dylib -o "${COOKBOOK_STAGE}/usr/lib/libbsm.0.dylib"
+ln -s libbsm.0.dylib "${COOKBOOK_STAGE}/usr/lib/libbsm.dylib"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

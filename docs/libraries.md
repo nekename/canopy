@@ -1,6 +1,23 @@
 # Libraries
 
-These libraries are there so that existing programs can be built for Canopy and run on it. Most are [packages](packages.md) in `packages/recipes/libs`, and those for sound and X11 are in `packages/recipes/sound` and `packages/recipes/x11`. The images only include the ones that something in them uses, and GTK and SDL on the desktop.
+These libraries are [packages](packages.md) in `packages/recipes/libs`, and those for sound and X11 are in `packages/recipes/sound` and `packages/recipes/x11`.
+
+## Libraries of macOS
+
+Programs for macOS expect these in every installation, so they are in every image, under the same names. [libSystem, libc++ and libobjc](libsystem.md) and [CoreFoundation, libicucore and libiconv](corefoundation.md) have their own notes.
+
+| Library | Source |
+| --- | --- |
+| `libncurses.5.4`, `libpanel.5.4`, `libform.5.4`, `libmenu.5.4` | Apple's ncurses. Canopy's own programs use the current [ncurses](https://invisible-island.net/ncurses/), and both use its database of terminals, which is laid out and limited in size as Apple's version needs |
+| `libedit.3`, also as `libreadline` | Apple's libedit |
+| `libxml2.2` | Apple's libxml2, patched to have its file name and version on macOS |
+| `libbsm.0` | Apple's OpenBSM |
+| `libresolv.9`, `libutil` | Apple's libresolv and libutil |
+| `libarchive.2`, `libbz2.1.0`, `libcurl.4`, `libexpat.1`, `libffi`, `liblzma.5`, `libpam.2`, `libpcap.A`, `libsqlite3`, `libxslt.1`, `libz.1` | Their own projects, with links where macOS has another name |
+
+## Libraries for other programs
+
+These are there so that existing programs can be built for Canopy. The images only include the ones that something in them uses, and GTK and SDL on the desktop.
 
 | Area | Libraries |
 | --- | --- |
@@ -8,9 +25,9 @@ These libraries are there so that existing programs can be built for Canopy and 
 | Drawing and text | Cairo, Pango, HarfBuzz, FreeType, Fontconfig, FriBidi, graphene, libepoxy |
 | Pictures | libpng, libjpeg-turbo, libwebp, libtiff, librsvg, gdk-pixbuf |
 | Sound and video | [FFmpeg](https://ffmpeg.org/), [GStreamer](https://gstreamer.freedesktop.org/), libsndfile, dav1d, PipeWire's library, and PulseAudio's, which talks to PipeWire |
-| Data | GLib, JSON-GLib, libxml2, libxslt, SQLite, libxo |
-| Compression | zlib, bzip2, xz, zstd, lz4, brotli, libarchive |
-| Network | OpenSSL, curl, nghttp2, libevent, libpcap, libresolv |
+| Data | GLib, JSON-GLib, libxo |
+| Compression | zstd, lz4, brotli |
+| Network | OpenSSL, nghttp2, libevent |
 | Languages | Lua, and Python, which is not in the images |
 
 Programs should be built as for Linux or FreeBSD, not as for macOS, as Canopy has none of its frameworks for windows, sound and pictures. Libraries that decide this by `__APPLE__` are patched, or told otherwise by their recipe:
