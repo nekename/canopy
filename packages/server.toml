@@ -67,6 +67,7 @@ tmux = {}
 traceroute = {}
 tree = {}
 tzdata = {}
+usbconfig = {}
 xz = {}
 zfs = {}
 zstd = {}

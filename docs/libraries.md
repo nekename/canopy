@@ -34,6 +34,7 @@ These are there so that existing programs can be built for Canopy. The images on
 | Data | GLib, JSON-GLib, libxo |
 | Compression | zstd, lz4, brotli |
 | Network | OpenSSL, nghttp2, libevent |
+| Devices | FreeBSD's libusb, and [HIDAPI](https://github.com/libusb/hidapi) for raw HID devices, which uses its backend for FreeBSD |
 | Languages | Lua, and Python, which is not in the images |
 
 Programs should be built as for Linux or FreeBSD, not as for macOS, as Canopy has none of its frameworks for windows, sound and pictures. Libraries that decide this by `__APPLE__` are patched, or told otherwise by their recipe:
@@ -44,6 +45,7 @@ Programs should be built as for Linux or FreeBSD, not as for macOS, as Canopy ha
 | gtk, SDL, sdl2-compat | Use Wayland and X11. SDL prefers Wayland and uses EGL with both |
 | libepoxy | Use EGL, from Mesa |
 | gstreamer | Run programs without Cocoa's event loop |
+| hidapi | Find devices through XNU's sysctls |
 
 Tested in QEMU: GTK's gallery of widgets and its node editor, which draws with OpenGL, Vulkan and Cairo, and small programs for SDL 3 and SDL 2 on Wayland, with OpenGL and PipeWire, and on X11. Most of the other libraries have only been used by the programs in the image.
 

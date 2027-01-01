@@ -1,0 +1,35 @@
+[package]
+description = "Library to use raw HID devices, such as key pads with displays, lights and security keys"
+version = "0.16.0"
+
+[source]
+path = "/build/src/hidapi"
+
+# Its build scripts would choose the version for macOS. Programs look for the library under all of these names.
+[build]
+template = "custom"
+dependencies = ["libusb", "libusb.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include/hidapi,lib/pkgconfig}
+cp "${COOKBOOK_SOURCE}/hidapi/hidapi.h" "${COOKBOOK_STAGE}/usr/include/hidapi/"
+mkdir -p dev/evdev
+touch dev/evdev/input.h
+${CC} -Wall -Os ${CPPFLAGS} -I"${COOKBOOK_SOURCE}/hidapi" -I. \\
+    -include "${COOKBOOK_RECIPE}/darwin.h" "${COOKBOOK_SOURCE}/freebsd/hid.c" \\
+    -dynamiclib -install_name /usr/lib/libhidapi.0.dylib ${LDFLAGS} -lusb -o "${COOKBOOK_STAGE}/usr/lib/libhidapi.0.dylib"
+for name in hidapi hidapi-hidraw hidapi-libusb; do
+    ln -sf libhidapi.0.dylib "${COOKBOOK_STAGE}/usr/lib/lib$name.dylib"
+    cat > "${COOKBOOK_STAGE}/usr/lib/pkgconfig/$name.pc" <<X
+Name: $name
+Description: Library to use raw HID devices
+Version: $(cat "${COOKBOOK_SOURCE}/VERSION")
+Libs: -L/usr/lib -lhidapi
+Cflags: -I/usr/include/hidapi
+X
+done
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

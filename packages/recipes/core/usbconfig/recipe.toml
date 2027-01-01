@@ -1,0 +1,16 @@
+[package]
+description = "FreeBSD's tool to list and set up USB devices"
+version = "15.2"
+
+[source]
+path = "/build/src/freebsd/usr.sbin/usbconfig"
+
+[build]
+template = "custom"
+dependencies = ["libusb", "libusb.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/usr/{sbin,share/man/man8}
+${CC} -w -Os ${CPPFLAGS} -include /canopy/packages/recipes/libs/libusb/darwin.h "${COOKBOOK_SOURCE}"/*.c ${LDFLAGS} -lusb -o "${COOKBOOK_STAGE}/usr/sbin/usbconfig"
+cp "${COOKBOOK_SOURCE}/usbconfig.8" "${COOKBOOK_STAGE}/usr/share/man/man8/"
+"""

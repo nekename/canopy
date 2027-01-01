@@ -1,0 +1,38 @@
+[package]
+description = "FreeBSD's library to use USB devices, with the interfaces of libusb 0.1 and 1.0"
+version = "15.2"
+
+[source]
+path = "/build/src/freebsd/lib/libusb"
+
+# Other programs need FreeBSD's headers for its USB and HID devices too.
+[build]
+template = "custom"
+dependencies = ["epoll-shim", "epoll-shim.dev"]
+script = """
+DYNAMIC_INIT
+include="${COOKBOOK_STAGE}/usr/include"
+mkdir -p "${COOKBOOK_STAGE}"/usr/lib/pkgconfig $include/dev/{hid,usb}
+cp /build/src/freebsd/sys/dev/hid/{hid,hidraw}.h $include/dev/hid/
+cp /build/src/freebsd/sys/dev/usb/{usb,usb_endian,usb_freebsd,usb_ioctl,usbdi}.h $include/dev/usb/
+cp "${COOKBOOK_SOURCE}"/{libusb,libusb20,libusb20_desc,usb}.h $include/
+# Darwin's headers lack these.
+for header in $include/{dev/*/,}*.h; do
+    sed -i "s,<sys/stdint.h>,<stdint.h>,; 1e cat ${COOKBOOK_RECIPE}/attributes.h" $header
+done
+mkdir netlink
+touch netlink/netlink_snl_generic.h
+${CC} -w -Os ${CPPFLAGS} -I"${COOKBOOK_STAGE}/usr/include" -I. -I"${COOKBOOK_SYSROOT}/usr/include/libepoll-shim" \\
+    -I"${COOKBOOK_RECIPE}" -DLIBUSB_GLOBAL_INCLUDE_FILE='"darwin.h"' \\
+    "${COOKBOOK_SOURCE}"/*.c -dynamiclib -install_name /usr/lib/libusb.3.dylib ${LDFLAGS} -lepoll-shim \\
+    -o "${COOKBOOK_STAGE}/usr/lib/libusb.3.dylib"
+ln -s libusb.3.dylib "${COOKBOOK_STAGE}/usr/lib/libusb.dylib"
+for version in 0.1 1.0 2.0; do
+    sed 's,@libdir@,/usr/lib,; s,@sharedlibdir@,/usr/lib,; s,@includedir@,/usr/include,' \\
+        "${COOKBOOK_SOURCE}/libusb-$version.pc.in" > "${COOKBOOK_STAGE}/usr/lib/pkgconfig/libusb-$version.pc"
+done
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

@@ -871,6 +871,10 @@
 	path = upstream/gvdb
 	url = https://gitlab.gnome.org/GNOME/gvdb.git
 	shallow = true
+[submodule "upstream/hidapi"]
+	path = upstream/hidapi
+	url = https://github.com/libusb/hidapi.git
+	shallow = true
 [submodule "upstream/hicolor-icon-theme"]
 	path = upstream/hicolor-icon-theme
 	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git

@@ -1,0 +1,18 @@
+diff --git a/freebsd/hid.c b/freebsd/hid.c
+index bd0b0a0..50b8ebd 100644
+--- a/freebsd/hid.c
++++ b/freebsd/hid.c
+@@ -224,9 +224,11 @@ static int hid_get_next_from_oid(int *oid, size_t *items, size_t total_items) {
+ 		if (recv_items < (total_items - 1) ||
+ 			memcmp(recv_oid, oid, (total_items - 1) * sizeof(int)))
+ 			break;
+-		if (recv_items != total_items)
++		/* Darwin only finds the values in a node */
++		if (recv_items < total_items || (*items == total_items &&
++			!memcmp(recv_oid, oid, total_items * sizeof(int))))
+ 			continue;
+-		memcpy(oid, recv_oid, recv_items * sizeof(int));
++		memcpy(oid, recv_oid, total_items * sizeof(int));
+ 		*items = total_items;
+ 		found = 1;
+ 		break;
