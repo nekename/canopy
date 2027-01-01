@@ -2,6 +2,30 @@
 
 `packages/desktop.toml` lists what the desktop image has beyond the server's. [graphics.md](graphics.md) describes the image and the drivers for graphics, and [freebsd.md](freebsd.md) those for input.
 
+## COSMIC
+
+The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmic-epoch` is its release, with each part as a submodule of its own (`git submodule update --init --recursive`), which the recipes in `packages/recipes/cosmic` build.
+
+| Package | Purpose |
+| --- | --- |
+| cosmic-session | Starts the parts of the desktop and keeps them running |
+| cosmic-comp | The compositor, which draws the windows |
+| cosmic-panel, cosmic-applets, cosmic-app-library, cosmic-launcher, pop-launcher, cosmic-workspaces | Panel and dock with what is in them, and the overviews of programs and windows |
+| cosmic-bg, cosmic-notifications, cosmic-osd, cosmic-idle, cosmic-randr, cosmic-settings-daemon | Wallpaper, notifications, dialogs, turning off the display, displays and settings |
+| cosmic-edit, cosmic-files, cosmic-settings, cosmic-term | Programs |
+| login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
+| cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans and Noto Sans Mono |
+
+Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
+
+Darwin has no virtual terminals, so the console is hidden while the desktop runs. The boot argument `serial=3` moves it to the serial port. Messages of the desktop are in `/run/uncaught-logs`.
+
+### Defaults
+
+COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from `~/.config/cosmic`.
+
+- **Keyboard:** The layout is the US one, in the recipe of cosmic-comp.
+
 ## Libraries and services
 
 | Package | Purpose |
@@ -49,14 +73,29 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | mesa | Take the paths for Linux instead of those for macOS, identify a build by its Mach-O UUID, wait with Darwin's `ulock` in place of futexes, and compare descriptors with the kernel's `F_PD_SAMEFILE` (partly from PureDarwin) |
 | Vulkan-Loader | Offer Wayland windows |
 | elftoolchain (libelf) | Use the names of elfutils that Mesa expects |
+| cosmic-settings-daemon, cosmic-osd | Leave out sound, which needs PipeWire, and run commands that Canopy has for shortcuts |
+| cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, PulseAudio, GVfs and searches on the web, and programs that Canopy lacks from the dock |
+| cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, and leave out applets that cannot work |
+| cosmic-session, cosmic-idle | Start the lock screen when it is needed, as there is no logind to tell it |
+| cosmic-comp | Prepare the software renderer for previews of windows, without which they end the compositor. Not specific to Canopy |
+| cosmic-workspaces-epoch | Share memory through `memfd_create`, and convert device numbers |
+| cosmic-bg | Use wallpapers that are part of COSMIC |
+
+Most changes that Canopy needs are in the crates that these share, see [packages.md](packages.md#rust-crates).
 
 ## Limitations
 
+- There is no sound, Bluetooth, suspending, or settings for networks, which need PipeWire, BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
+- Programs for X11 do not run, as there is no Xwayland.
+- COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
+- COSMIC is only in English, and there are no fonts for Chinese, Japanese and Korean.
+- Links in programs do not open, as there is no `xdg-open` and no web browser.
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use desktop OpenGL through GLX need X11, which Canopy does not have.
 - Virtual machines have no Vulkan on the host's card, as VirtIOGPU cannot map its memory. They use lavapipe.
 - libudev knows less about devices than on Linux, such as which driver they use.
 
-Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. libdisplay-info, pixman and Wayland have only been built.
+Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. 
+COSMIC has been tested in QEMU, where it draws without acceleration: the wallpaper, panel and its menus, dock, launcher, application library and overview of workspaces, the terminal, files and settings, and turning off.
 
 Mesa has been tested in QEMU with a program that draws a spinning cube on the display with OpenGL ES, through llvmpipe and, with QEMU's own OpenGL support, through virgl. Creating a device works with lavapipe. The drivers for real cards have only been built.

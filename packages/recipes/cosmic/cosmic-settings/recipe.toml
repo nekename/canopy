@@ -1,0 +1,21 @@
+[package]
+description = "COSMIC's settings"
+version = "1.12.0"
+dependencies = [
+    "cosmic-icons", "cosmic-randr", "dav1d", "fonts", "iokit", "libudev", "libxkbcommon", "mesa", "vulkan-loader",
+    "wayland",
+]
+
+[source]
+path = "/build/src/cosmic-settings"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "dav1d", "dav1d.dev", "iokit", "libiconv", "libinput", "libinput.dev", "libudev", "libudev.dev",
+    "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev",
+]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

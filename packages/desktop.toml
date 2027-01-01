@@ -2,6 +2,12 @@
 include = ["canopy.toml"]
 
 [packages]
+cosmic-edit = {}
+cosmic-files = {}
+cosmic-session = {}
+cosmic-settings = {}
+cosmic-term = {}
+cosmic-wallpapers = {}
 dbus = {}
 kext-amdgpu = {}
 kext-firmware-display = {}
@@ -12,6 +18,7 @@ kext-virtio-gpu = {}
 libdisplay-info = {}
 libinput = {}
 libxkbcommon = {}
+login1 = {}
 mesa = {}
 pixman = {}
 seatd = {}

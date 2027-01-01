@@ -1,0 +1,17 @@
+[package]
+description = "COSMIC's panel and dock"
+version = "1.12.0"
+dependencies = ["cosmic-applets", "cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+
+[source]
+path = "/build/src/cosmic-panel"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "mesa", "mesa.dev", "wayland", "wayland.dev",
+]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

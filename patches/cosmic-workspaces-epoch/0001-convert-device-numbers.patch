@@ -1,0 +1,35 @@
+Convert the numbers of devices, whose type differs on Darwin
+---
+--- a/src/backend/wayland/buffer.rs
++++ b/src/backend/wayland/buffer.rs
+@@ -87,7 +87,7 @@
+         let Some(feedback) = self.dmabuf_feedback.as_ref() else {
+             return Ok(None);
+         };
+-        let drm_dev = drm_dev.unwrap_or(feedback.main_device());
++        let drm_dev = drm_dev.unwrap_or(feedback.main_device() as _);
+         if let Some(vulkan) = &mut self.vulkan
+             && let Ok(Some(name)) = vulkan.device_name(drm_dev)
+         {
+@@ -203,7 +203,7 @@
+                 modifiers,
+                 formats.buffer_size,
+                 false,
+-                formats.dmabuf_device,
++                formats.dmabuf_device.map(|dev| dev as _),
+             ) {
+                 Ok(Some(buffer)) => {
+                     return buffer;
+--- a/src/backend/wayland/vulkan.rs
++++ b/src/backend/wayland/vulkan.rs
+@@ -70,8 +70,8 @@
+             let device_name =
+                 CStr::from_bytes_until_nul(bytemuck::cast_slice(&props.properties.device_name));
+ 
+-            let major = rustix::fs::major(dev) as _;
+-            let minor = rustix::fs::minor(dev) as _;
++            let major = rustix::fs::major(dev as _) as _;
++            let minor = rustix::fs::minor(dev as _) as _;
+             if (drm_props.primary_major, drm_props.primary_minor) == (major, minor)
+                 || (drm_props.render_major, drm_props.render_minor) == (major, minor)
+             {

@@ -1,0 +1,17 @@
+[package]
+description = "Library that decodes AV1 videos and AVIF images"
+version = "1.6.0"
+
+[source]
+path = "/build/src/dav1d"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+cookbook_meson -Denable_tools=false -Denable_tests=false
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

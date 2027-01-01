@@ -1,0 +1,32 @@
+Show some of COSMIC's own wallpapers by default, as Pop!_OS has the usual ones
+---
+--- a/data/dark/v1/all
++++ b/data/dark/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-dark.png"),
++    source: Path("/usr/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg"),
+     filter_by_theme: false,
+     rotation_frequency: 3600,
+     transition_duration: 500,
+--- a/data/light/v1/all
++++ b/data/light/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-light.png"),
++    source: Path("/usr/share/backgrounds/cosmic/round_moons_nasa.jpg"),
+     filter_by_theme: false,
+     rotation_frequency: 3600,
+     transition_duration: 500,
+--- a/data/v1/all
++++ b/data/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-dark.png"),
++    source: Path("/usr/share/backgrounds/cosmic/orion_nebula_nasa_heic0601a.jpg"),
+     filter_by_theme: #true,
+     rotation_frequency: 3600,
+     transition_duration: 500,

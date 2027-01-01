@@ -1,0 +1,16 @@
+[package]
+description = "COSMIC's file manager"
+version = "1.12.0"
+dependencies = ["cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+
+[source]
+path = "/build/src/cosmic-files"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+PACKAGES="cosmic-files cosmic-files-applet cosmic-files-thumbnailer"
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

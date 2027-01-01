@@ -20,9 +20,10 @@ touch "$services/default/contents.d/dbus"
 echo longrun > "$services/dbus/type"
 cat > "$services/dbus/run" <<'X'
 #!/usr/bin/execlineb -P
-# The bus that all users share.
+# The bus that all users share. /etc/profile makes users their own directories in /run/user, with their session's bus.
 fdmove -c 2 1
 if { mkdir -p /run/dbus /var/lib/dbus }
+if { install -d -m 1777 /run/user }
 if { dbus-uuidgen --ensure }
 /usr/bin/dbus-daemon --system --nofork --nopidfile
 X

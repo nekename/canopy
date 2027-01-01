@@ -1,0 +1,15 @@
+[package]
+description = "Command that lists and arranges displays"
+version = "1.12.0"
+dependencies = ["wayland"]
+
+[source]
+path = "/build/src/cosmic-randr"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

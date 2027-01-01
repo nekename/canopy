@@ -1,0 +1,14 @@
+[package]
+description = "COSMIC's icons"
+version = "1.12.0"
+dependencies = ["hicolor-icon-theme", "pop-icon-theme"]
+
+[source]
+path = "/build/src/cosmic-icons"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+just rootdir="${COOKBOOK_STAGE}" install
+"""

@@ -1,0 +1,13 @@
+[package]
+description = "The theme that programs add their icons to"
+version = "0.18"
+
+[source]
+path = "/build/src/hicolor-icon-theme"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+install -Dm644 index.theme COPYING -t "${COOKBOOK_STAGE}/usr/share/icons/hicolor"
+"""

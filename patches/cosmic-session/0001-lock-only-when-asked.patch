@@ -1,0 +1,14 @@
+Do not start the lock screen along with the session, as it only waits in the background if there is a logind
+---
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -346,9 +346,6 @@
+ 	let span = info_span!(parent: None, "cosmic-bg");
+ 	start_component("cosmic-bg", span, &process_manager, &env_vars).await;
+ 
+-	let span = info_span!(parent: None, "cosmic-greeter");
+-	start_component("cosmic-greeter", span, &process_manager, &env_vars).await;
+-
+ 	let span = info_span!(parent: None, "cosmic-files-applet");
+ 	start_component("cosmic-files-applet", span, &process_manager, &env_vars).await;
+ 

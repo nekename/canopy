@@ -1,0 +1,25 @@
+Compile the shaders for the software renderer as well, without which previews of windows end the compositor on machines
+whose GPU cannot render
+---
+--- a/src/backend/kms/mod.rs
++++ b/src/backend/kms/mod.rs
+@@ -67,7 +67,7 @@
+ pub(crate) use surface::Surface;
+ pub use surface::Timings;
+ 
+-use super::render::{CLEAR_COLOR, CursorMode, output_elements};
++use super::render::{CLEAR_COLOR, CursorMode, init_shaders, output_elements};
+ 
+ #[derive(Debug)]
+ pub struct KmsState {
+@@ -361,7 +361,9 @@
+         .ok_or_else(|| anyhow::anyhow!("no EGL device found with `EGL_MESA_device_software`"))?;
+     let display = unsafe { EGLDisplay::new(device)? };
+     let context = EGLContext::new(&display)?;
+-    unsafe { Ok(GlowRenderer::new(context)?) }
++    let mut renderer = unsafe { GlowRenderer::new(context)? };
++    init_shaders(std::borrow::BorrowMut::borrow_mut(&mut renderer))?;
++    Ok(renderer)
+ }
+ 
+ fn init_udev(

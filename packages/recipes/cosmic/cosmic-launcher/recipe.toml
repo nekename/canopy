@@ -1,0 +1,15 @@
+[package]
+description = "COSMIC's search for programs, windows and files"
+version = "1.12.0"
+dependencies = ["cosmic-icons", "fonts", "libxkbcommon", "mesa", "pop-launcher", "vulkan-loader", "wayland"]
+
+[source]
+path = "/build/src/cosmic-launcher"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

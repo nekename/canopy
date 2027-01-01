@@ -1,0 +1,16 @@
+[package]
+description = "Pop!_OS's icons and mouse cursors, which COSMIC's own icons add to"
+version = "3.5.1"
+
+[source]
+path = "/build/src/pop-icon-theme"
+
+[build]
+template = "custom"
+script = """
+icons="${COOKBOOK_STAGE}/usr/share/icons"
+mkdir -p "$icons/default"
+cp -R "${COOKBOOK_SOURCE}/Pop" "$icons/"
+cp "${COOKBOOK_SOURCE}/LICENSE" "$icons/Pop/"
+printf '[Icon Theme]\\nInherits=Pop\\n' > "$icons/default/index.theme"
+"""

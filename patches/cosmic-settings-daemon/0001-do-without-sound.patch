@@ -1,0 +1,126 @@
+Leave out the control of sound, which needs PipeWire
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -12,14 +12,9 @@
+ 
+ [workspace]
+ members = [
+-    "audio-client",
+-    "audio-core",
+-    "audio-server",
+     "config",
+     "cosmic-settings-daemon-config",
+     "geonames",
+-    "cosmic-pipewire",
+-    "varlink-server",
+ ]
+ 
+ [workspace.dependencies]
+@@ -37,11 +32,9 @@
+ cosmic-comp-config = { git = "https://github.com/pop-os/cosmic-comp" }
+ cosmic-config.workspace = true
+ a11y-zbus = { git = "https://github.com/pop-os/dbus-settings-bindings" }
+-cosmic-settings-audio-server = { path = "./audio-server" }
+ cosmic-settings-daemon-config = { path = "./cosmic-settings-daemon-config", features = [
+     "greeter",
+ ] }
+-cosmic-settings-varlink-server = { path = "./varlink-server" }
+ cosmic-theme.export = true
+ cosmic-theme.workspace = true
+ ddc-hi = "0.4.1"
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -51,8 +51,6 @@
+ static DBUS_PATH: &str = "/com/system76/CosmicSettingsDaemon";
+ 
+ struct SettingsDaemon {
+-    /// Directly access varlink daemon methods within the DBus daemon.
+-    varlink_daemon: Arc<tokio::sync::Mutex<cosmic_settings_varlink_server::DaemonInner>>,
+     logind_session: Option<LogindSessionProxy<'static>>,
+     a11y_session: Option<Mutex<a11y_zbus::StatusProxy<'static>>>,
+     display_brightness_device: BrightnessDevice,
+@@ -271,31 +269,9 @@
+         }
+     }
+ 
+-    async fn volume_up(&self) {
+-        if let Err(why) = self
+-            .varlink_daemon
+-            .lock()
+-            .await
+-            .audio_server
+-            .sink_volume_raise()
+-            .await
+-        {
+-            log::error!("Failed to raise volume: {}", why);
+-        }
+-    }
++    async fn volume_up(&self) {}
+ 
+-    async fn volume_down(&self) {
+-        if let Err(why) = self
+-            .varlink_daemon
+-            .lock()
+-            .await
+-            .audio_server
+-            .sink_volume_lower()
+-            .await
+-        {
+-            log::error!("Failed to lower volume: {}", why);
+-        }
+-    }
++    async fn volume_down(&self) {}
+ 
+     async fn watch_config(
+         &mut self,
+@@ -502,14 +478,6 @@
+ 
+     let result: zbus::Result<()> = task::LocalSet::new()
+         .run_until(async move {
+-            let (varlink_daemon, varlink_backend) = cosmic_settings_varlink_server::init().await;
+-            let varlink_daemon_context = varlink_daemon.0.clone();
+-
+-            task::spawn_local(async move {
+-                futures::future::select(Box::pin(varlink_daemon.run()), Box::pin(varlink_backend))
+-                    .await;
+-            });
+-
+             let backlights = match backlight_enumerate() {
+                 Ok(backlights) => backlights,
+                 Err(err) => {
+@@ -617,7 +585,6 @@
+             let watched_configs = Arc::new(RwLock::new(HashMap::new()));
+             let watched_states = Arc::new(RwLock::new(HashMap::new()));
+             let settings_daemon = SettingsDaemon {
+-                varlink_daemon: varlink_daemon_context.clone(),
+                 logind_session: logind_session.ok(),
+                 a11y_session: a11y_session.ok().map(Mutex::new),
+                 display_brightness_device,
+@@ -719,26 +686,6 @@
+                                 && key.as_str() == theme::COSMIC_COMP_CURSOR_SIZE_KEY
+                             {
+                                 theme::sync_gnome_cursor_size();
+-                            } else if id.as_str() == cosmic_settings_daemon_config::NAME {
+-                                let mut daemon = varlink_daemon_context.lock().await;
+-
+-                                let mono_sound = daemon
+-                                    .audio_server
+-                                    .backend
+-                                    .model
+-                                    .lock()
+-                                    .await
+-                                    .daemon_config_context
+-                                    .get::<bool>("mono_sound");
+-
+-                                match mono_sound {
+-                                    Ok(enabled) => {
+-                                        _ = daemon.audio_server.set_mono(enabled).await;
+-                                    }
+-                                    Err(_) => {
+-                                        tracing::warn!("failed to update settings daemon config");
+-                                    }
+-                                }
+                             }
+                             let read_guard = settings_daemon.watched_configs.read().await;
+                             let Some((conn, path, _)) = read_guard.get(&(id.to_string(), version))

@@ -1,0 +1,13 @@
+Lock the screen by starting the lock screen, as there is no logind to do so
+---
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -173,7 +173,7 @@
+         let command = self
+             .system_actions
+             .get(&shortcuts::action::System::LockScreen)
+-            .map_or("loginctl lock-session", |s| s.as_str());
++            .map_or("cosmic-greeter", |s| s.as_str());
+         crate::run_command(command.to_string());
+     }
+ 

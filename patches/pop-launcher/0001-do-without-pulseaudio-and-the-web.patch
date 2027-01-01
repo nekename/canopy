@@ -1,0 +1,41 @@
+Leave out the control of PulseAudio, which depends on Linux, and searches on the web, for which there is no browser
+---
+--- a/bin/src/main.rs
++++ b/bin/src/main.rs
+@@ -27,7 +27,6 @@
+             "files" => plugins::files::main().await,
+             "pop-launcher" => service::main().await,
+             "pop-shell" => plugins::pop_shell::main().await,
+-            "pulse" => plugins::pulse::main().await,
+             "recent" => plugins::recent::main().await,
+             "scripts" => plugins::scripts::main().await,
+             "terminal" => plugins::terminal::main().await,
+--- a/justfile
++++ b/justfile
+@@ -1,5 +1,5 @@
+ ID := 'pop-launcher'
+-plugins := 'calc desktop_entries files find pop_shell pulse recent scripts terminal web cosmic_toplevel'
++plugins := 'calc desktop_entries files find pop_shell recent scripts terminal cosmic_toplevel'
+ 
+ rootdir := ''
+ debug := '0'
+--- a/plugins/Cargo.toml
++++ b/plugins/Cargo.toml
+@@ -7,7 +7,6 @@
+ publish = false
+ 
+ [dependencies]
+-async-pidfd = "0.1.5"
+ fork = "0.11"
+ freedesktop-desktop-entry = "0.8.4"
+ human_format = "1.2.1"
+--- a/plugins/src/lib.rs
++++ b/plugins/src/lib.rs
+@@ -7,7 +7,6 @@
+ pub mod files;
+ pub mod find;
+ pub mod pop_shell;
+-pub mod pulse;
+ pub mod recent;
+ pub mod scripts;
+ pub mod terminal;

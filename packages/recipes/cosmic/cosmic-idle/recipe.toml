@@ -1,0 +1,15 @@
+[package]
+description = "Turns off the display and locks the screen after a while"
+version = "1.12.0"
+dependencies = ["cosmic-icons", "fonts", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+
+[source]
+path = "/build/src/cosmic-idle"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

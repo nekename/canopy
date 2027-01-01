@@ -1,0 +1,20 @@
+[package]
+description = "What COSMIC's panel shows, such as the time and running programs"
+version = "1.12.0"
+dependencies = [
+    "cosmic-icons", "dbus", "fonts", "libinput", "libudev", "libxkbcommon", "mesa", "vulkan-loader", "wayland",
+]
+
+[source]
+path = "/build/src/cosmic-applets"
+
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "dbus", "dbus.dev", "libiconv", "libinput", "libinput.dev", "libudev", "libudev.dev",
+    "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev",
+]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh"
+"""

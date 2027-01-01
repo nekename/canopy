@@ -1,0 +1,15 @@
+[package]
+description = "Finds what COSMIC's launcher offers"
+version = "1.12.0"
+dependencies = ["libxkbcommon", "wayland"]
+
+[source]
+path = "/build/src/pop-launcher"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "libiconv", "libxkbcommon", "libxkbcommon.dev", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../cosmic.sh" -p pop-launcher-bin
+"""
