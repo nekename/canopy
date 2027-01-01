@@ -7,8 +7,8 @@ template = "custom"
 script = """
 fonts="${COOKBOOK_STAGE}/usr/share/fonts"
 mkdir -p "$fonts" "${COOKBOOK_STAGE}/usr/share/licenses/fonts"
-for package in fonts-noto-color-emoji fonts-noto-core fonts-noto-mono fonts-open-sans; do
-    cp $(dpkg -L $package | grep 'ttf$') "$fonts/"
+for package in fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono fonts-open-sans; do
+    cp $(dpkg -L $package | grep -E 'ttf$|SansCJK.*ttc$') "$fonts/"
     cp /usr/share/doc/$package/copyright "${COOKBOOK_STAGE}/usr/share/licenses/fonts/$package"
 done
 """

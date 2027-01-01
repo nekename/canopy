@@ -1,0 +1,23 @@
+[package]
+description = "Lets desktops change the language, time zone, clock and name of the system, in place of parts of systemd"
+version = "0.1.0"
+dependencies = ["dbus", "init", "tzdata"]
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev", "libintl"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}/usr"/{libexec,share/dbus-1/{system.d,system-services}}
+${CC} -Os ${CPPFLAGS} $(x86_64-apple-darwin-pkg-config --cflags gio-2.0) "${COOKBOOK_RECIPE}/settings1.c" ${LDFLAGS} \\
+    $(x86_64-apple-darwin-pkg-config --libs gio-2.0) -o "${COOKBOOK_STAGE}/usr/libexec/settings1"
+cp "${COOKBOOK_RECIPE}/org.freedesktop.settings1.conf" "${COOKBOOK_STAGE}/usr/share/dbus-1/system.d/"
+for name in locale1 timedate1 hostname1; do
+    cat > "${COOKBOOK_STAGE}/usr/share/dbus-1/system-services/org.freedesktop.$name.service" <<X
+[D-BUS Service]
+Name=org.freedesktop.$name
+Exec=/usr/libexec/settings1
+User=root
+X
+done
+"""

@@ -16,8 +16,9 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | cosmic-greeter | Login and lock screens |
 | greetd | The service that shows the login screen, checks the password and starts the session |
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
+| settings1 | Changes the language, time zone, clock and name of the machine through the D-Bus interfaces of systemd's localed, timedated and hostnamed (Canopy's own) |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
-| cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans and Noto Sans Mono |
+| cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
 
 The lock screen is a program of the user, who cannot read their own password's hash, so the setuid program `check-password` checks it (see [accounts.md](accounts.md)). Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
 
@@ -34,6 +35,8 @@ COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from 
 
 ### Sound
 [PipeWire](https://pipewire.org/) mixes the sound of programs. It starts with the session, and then starts WirePlumber, which decides which devices to use, and its server for programs that use PulseAudio. [pw-oss](https://github.com/shkhln/pw-oss) connects it to [FreeBSD's drivers](freebsd.md#sound), and follows devices that are plugged in through the kernel's events. The recipes are in `packages/recipes/sound`.
+### Languages
+COSMIC comes in the languages that its programs have been translated to. People choose theirs in the settings, which offer the ones in `locale -a`. `settings1` writes the choice to `/etc/locale.conf`, which `/etc/profile` reads, so it applies from the next login. iso-codes has the names of languages and countries.
 ### X11
 Xwayland shows the windows of X11 programs, and cosmic-comp starts it. Its sockets are in `/tmp/.X11-unix`, which the service `x11-sockets` creates. `packages/recipes/x11` also has X.Org's libraries. OpenGL works through EGL, but not through GLX, as Mesa is built without X11.
 ## Libraries and services
@@ -104,7 +107,6 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 - There is no Bluetooth, suspending, or settings for networks, which need BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
 - COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
-- COSMIC is only in English, and there are no fonts for Chinese, Japanese and Korean.
 - Links in programs do not open, as there is no `xdg-open` and no web browser.
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use OpenGL through GLX do not work.

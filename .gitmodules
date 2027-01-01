@@ -843,6 +843,10 @@
 	path = upstream/hicolor-icon-theme
 	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git
 	shallow = true
+[submodule "upstream/iso-codes"]
+	path = upstream/iso-codes
+	url = https://salsa.debian.org/iso-codes-team/iso-codes
+	shallow = true
 [submodule "upstream/libevdev"]
 	path = upstream/libevdev
 	url = https://gitlab.freedesktop.org/libevdev/libevdev

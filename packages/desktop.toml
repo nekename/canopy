@@ -28,6 +28,7 @@ pw-oss = {}
 sdl2 = {}
 sdl3 = {}
 seatd = {}
+settings1 = {}
 vulkan-loader = {}
 wayland = {}
 xwayland = {}

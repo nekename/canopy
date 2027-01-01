@@ -1,0 +1,13 @@
+[package]
+description = "Lists of the world's languages and countries"
+version = "4.20.1"
+
+[source]
+path = "/build/src/iso-codes"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/share/iso-codes/json"
+cp "${COOKBOOK_SOURCE}"/data/iso_*.json "${COOKBOOK_STAGE}/usr/share/iso-codes/json/"
+"""
