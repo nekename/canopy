@@ -18,6 +18,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
 | settings1 | Changes the language, time zone, clock and name of the machine through the D-Bus interfaces of systemd's localed, timedated and hostnamed (Canopy's own) |
 | networkmanager1 | Shows and changes the settings of wired networks through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) (Canopy's own) |
+| dillo, xdg-utils | A small web browser without JavaScript, and `xdg-open`, which opens links and files |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
 
@@ -107,10 +108,10 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 ## Limitations
 
 - COSMIC's store, initial setup, and its portal, which takes screenshots, are not included.
-- Links in programs do not open, as there is no `xdg-open` and no web browser.
 - There is no Bluetooth, Wi-Fi or suspending.
 - The media player does not play H.264 and HEVC, as in most MP4 files, see [libraries.md](libraries.md#limitations).
 - The system monitor does not show disks and what programs read and write.
+- Dillo has no JavaScript, so many websites do not work in it.
 - Network settings show wired connections and turn them on and off. Fixed addresses are set in `/etc/dhcpcd.conf`, see [network.md](network.md).
 - libinput does not know the model of the computer, so its corrections for particular laptops do not apply.
 - Programs that only use OpenGL through GLX do not work.

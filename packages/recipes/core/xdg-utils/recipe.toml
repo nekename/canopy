@@ -1,0 +1,17 @@
+[package]
+description = "xdg-open and the like, with which programs open files and links in the person's choice of program"
+version = "1.2.1"
+dependencies = ["desktop-file-utils", "file", "glib", "shared-mime-info"]
+
+[source]
+path = "/build/src/xdg-utils"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+# They would leave everything to macOS otherwise.
+sed -i 's/Darwin)/macOS)/' scripts/xdg-utils-common.in
+COOKBOOK_CONFIGURE=./configure cookbook_configure
+"""

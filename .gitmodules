@@ -831,6 +831,14 @@
 	path = upstream/dbus
 	url = https://gitlab.freedesktop.org/dbus/dbus
 	shallow = true
+[submodule "upstream/desktop-file-utils"]
+	path = upstream/desktop-file-utils
+	url = https://gitlab.freedesktop.org/xdg/desktop-file-utils.git
+	shallow = true
+[submodule "upstream/dillo"]
+	path = upstream/dillo
+	url = https://github.com/dillo-browser/dillo.git
+	shallow = true
 [submodule "upstream/epoll-shim"]
 	path = upstream/epoll-shim
 	url = https://github.com/jiixyj/epoll-shim
@@ -878,6 +886,10 @@
 [submodule "upstream/wayland-protocols"]
 	path = upstream/wayland-protocols
 	url = https://gitlab.freedesktop.org/wayland/wayland-protocols
+	shallow = true
+[submodule "upstream/xdg-utils"]
+	path = upstream/xdg-utils
+	url = https://gitlab.freedesktop.org/xdg/xdg-utils.git
 	shallow = true
 [submodule "upstream/xkeyboard-config"]
 	path = upstream/xkeyboard-config

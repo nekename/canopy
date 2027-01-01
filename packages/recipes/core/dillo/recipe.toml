@@ -1,0 +1,25 @@
+[package]
+description = "A small web browser, without JavaScript"
+version = "3.2.0"
+dependencies = ["ca-certificates", "fonts", "xwayland"]
+
+[source]
+path = "/build/src/dillo"
+
+[build]
+template = "custom"
+dependencies = [
+    "fltk", "fltk.dev", "libiconv", "libjpeg-turbo", "libjpeg-turbo.dev", "libpng", "libpng.dev", "libwebp",
+    "libwebp.dev", "libx11", "libx11.dev", "openssl", "openssl.dev", "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+# It works with the newer FLTK as well.
+sed -i 's/^  1\\.3\\.\\*) /  1.3.*|1.4.*) /; s/AC_RUN_IFELSE/AC_LINK_IFELSE/; s/^AC_PROG_RANLIB/AC_SUBST(AR)\\n&/' configure.ac
+./autogen.sh
+sed 's|^prefix=.*|prefix=${COOKBOOK_SYSROOT}|' "${COOKBOOK_SYSROOT}/bin/fltk-config" > fltk-config
+chmod +x fltk-config
+COOKBOOK_CONFIGURE=./configure PATH="$PWD:$PATH" cookbook_configure --sysconfdir=/etc \\
+    --with-ca-certs-file=/etc/ssl/cert.pem --disable-html-tests
+"""

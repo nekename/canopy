@@ -1,0 +1,12 @@
+[package]
+description = "How to tell the types of files"
+version = "2.4"
+
+# Debian's package is in the container.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/shared-mime-info"
+cp -r /usr/share/mime "${COOKBOOK_STAGE}/usr/share/"
+cp /usr/share/doc/shared-mime-info/copyright "${COOKBOOK_STAGE}/usr/share/licenses/shared-mime-info/"
+"""
