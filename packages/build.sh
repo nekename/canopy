@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds packages with Redox's cookbook and publishes them in out/repo: build.sh [packages...], by default all that are
-# in the image. Runs in the container, after libSystem.
+# in the server image. Runs in the container, after libSystem.
 set -euo pipefail
 
 root=/canopy
@@ -46,7 +46,7 @@ REDOXER_TOOLCHAIN=$(rustc --print sysroot)
 export lt_cv_prog_gnu_ld=no
 export CANOPY_SDK=$sdk CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros" SDKROOT=$sdk MACOSX_DEPLOYMENT_TARGET=26.5
 cd $cookbook
-[ $# != 0 ] || set -- --filesystem=$root/packages/canopy.toml
+[ $# != 0 ] || set -- --filesystem=$root/packages/server.toml
 /build/obj/cookbook/release/repo cook --with-package-deps "$@"
 
 mkdir -p $root/out/repo

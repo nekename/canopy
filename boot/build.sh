@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds out/boot.img, a disk with the loader and the kernel on an EFI system partition, and the root filesystem
-# in a ZFS pool: build.sh [desktop], where desktop makes out/desktop.img instead. Runs in the container.
+# Builds out/server.img or out/desktop.img, a disk with the loader and the kernel on an EFI system partition, and the
+# root filesystem in a ZFS pool: build.sh [server|desktop]. Runs in the container.
 set -euo pipefail
 
 root=/canopy
 obj=/build/obj/boot
-config=${1:-canopy}
-image=$root/out/${1:-boot}.img
+config=${1:-server}
+image=$root/out/$config.img
 # The size of the root filesystem in GiB
 size=$([ $config = desktop ] && echo 6 || echo 2)
 mkdir -p $obj

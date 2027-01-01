@@ -1,6 +1,6 @@
 # Desktop
 
-`packages/desktop.toml` lists what the desktop image has beyond the server's. [graphics.md](graphics.md) describes the image and the drivers for graphics, and [freebsd.md](freebsd.md) those for input.
+`packages/desktop.toml` lists what the desktop image has beyond the server's. [boot.md](boot.md) describes the images, [graphics.md](graphics.md) the drivers for graphics, and [freebsd.md](freebsd.md) those for input and sound.
 
 ## COSMIC
 

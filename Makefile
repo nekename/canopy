@@ -1,10 +1,12 @@
 # Host entry points; everything else runs inside the container.
 PODMAN ?= podman
+# The image to build or run: server or desktop
+IMAGE ?= server
 RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v canopy-build:/build
 
 .PHONY: image kernel kexts libsystem packages run container clean
 
-# Bootable image, out/boot.img, or out/desktop.img with IMAGE=desktop
+# Bootable image, out/server.img or out/desktop.img
 image: packages
 	$(RUN) canopy boot/build.sh $(IMAGE)
 
@@ -20,7 +22,7 @@ libsystem: kernel
 
 # All packages of the image, or only those in PACKAGES. The repository is out/repo.
 packages: kexts libsystem
-	$(RUN) canopy packages/build.sh $(or $(PACKAGES),$(if $(IMAGE),--filesystem=/canopy/packages/$(IMAGE).toml))
+	$(RUN) canopy packages/build.sh $(or $(PACKAGES),--filesystem=/canopy/packages/$(IMAGE).toml)
 
 # Boot the image in QEMU; press Ctrl-A X to quit. With IMAGE=desktop, its display is at vnc://localhost:5900.
 run:

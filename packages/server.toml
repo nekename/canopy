@@ -1,4 +1,4 @@
-# What the image contains, for Redox's installer. Dependencies are added automatically.
+# What the server image contains, for Redox's installer. Dependencies are added automatically.
 [packages]
 adv_cmds = {}
 apple-ncurses = {}

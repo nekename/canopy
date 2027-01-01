@@ -1,5 +1,5 @@
-# What the desktop image contains beyond canopy.toml.
-include = ["canopy.toml"]
+# What the desktop image contains beyond server.toml.
+include = ["server.toml"]
 
 [packages]
 cosmic-edit = {}

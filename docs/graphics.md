@@ -1,9 +1,5 @@
 # Graphics
 
-Canopy has two images. `make image` builds `out/boot.img`, a system for servers, from the packages in `packages/canopy.toml`. `make image IMAGE=desktop` builds `out/desktop.img`, which adds those in `packages/desktop.toml`. `make run IMAGE=desktop` starts it with 4 GB of memory and four processors, with its display at `vnc://localhost:5900`. The desktop's console is on the display, and the server's is on the serial port.
-
-## Drivers
-
 The drivers are Linux's, from release 6.14, on LinuxKPI, FreeBSD's implementation of Linux's kernel interfaces. PureDarwin ported both to XNU, on top of [PDFreeBSDKPI](freebsd.md).
 
 | Extension | Purpose | Source |

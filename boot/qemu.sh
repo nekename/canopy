@@ -1,5 +1,5 @@
 #!/bin/bash
-# Boots out/boot.img, or the image that IMAGE names, in QEMU with the serial console on the terminal. The desktop's
+# Boots the server image, or the one that IMAGE names, in QEMU with the serial console on the terminal. The desktop's
 # display is on VNC port 5900. Runs in the container.
 set -euo pipefail
 
@@ -11,4 +11,4 @@ machine=(-m 2G -nographic)
 exec qemu-system-x86_64 -machine q35 -cpu Skylake-Client "${machine[@]}" -no-reboot \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file="$vars" \
-    -drive format=raw,file=/canopy/out/${IMAGE:-boot}.img "$@"
+    -drive format=raw,file=/canopy/out/${IMAGE:-server}.img "$@"

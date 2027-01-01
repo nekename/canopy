@@ -9,7 +9,7 @@
 | `root` | Administration |
 | `cosmic-greeter` | Runs the desktop's login screen. It has no password |
 
-`sudo pw useradd <name> -m` creates an account, `pw usermod` and `pw userdel` change and remove it, and `sudo passwd <name>` sets its password. What new accounts get is in `/etc/pw.conf`. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/canopy.toml`.
+`sudo pw useradd <name> -m` creates an account, `pw usermod` and `pw userdel` change and remove it, and `sudo passwd <name>` sets its password. What new accounts get is in `/etc/pw.conf`. An account is a line in `/etc/master.passwd`, which has the password's hash, one in `/etc/passwd`, which everyone may read, and a home directory in `/Users`. As on macOS, IDs of people start at 501, and their group is `staff`. The preset accounts are in `packages/base/etc`, and the home directory in `packages/server.toml`.
 
 | Part | Source |
 | --- | --- |

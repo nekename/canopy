@@ -5,7 +5,7 @@ Everything except the boot loader is a package, built and managed with [Redox](h
 | Tool | Part |
 | --- | --- |
 | [cookbook](https://gitlab.redox-os.org/redox-os/redox) (`repo`), with [redoxer](https://gitlab.redox-os.org/redox-os/redoxer) | Builds recipes into signed packages (`.pkgar`) and a repository |
-| [installer](https://gitlab.redox-os.org/redox-os/installer) | Creates the root filesystem from the packages that `packages/canopy.toml` lists, or `packages/desktop.toml` for the [desktop image](graphics.md) |
+| [installer](https://gitlab.redox-os.org/redox-os/installer) | Creates the root filesystem from the packages that `packages/server.toml` lists, or `packages/desktop.toml` for the [desktop image](boot.md) |
 | [pkgutils](https://gitlab.redox-os.org/redox-os/pkgutils) (`pkg`) | Installs, updates and removes packages on Canopy |
 
 `packages/build.sh` builds the tools and then the packages. `make packages` builds all that have changed, `make packages PACKAGES="bash sed"` only some, along with what they need. A package that has changed is built from scratch. The cookbook works in `/build/cookbook`, where `build/logs` has the output of each recipe, and the repository is copied to `out/repo`.
@@ -63,7 +63,7 @@ The first build creates the key that signs the packages, `/build/cookbook/build/
 ## Limitations
 
 - Updates are not atomic. Each file is replaced in one step, but an interrupted update can leave a mix of old and new files.
-- Packages contain only files and links. Empty directories are in `packages/canopy.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
+- Packages contain only files and links. Empty directories are in `packages/server.toml`, so a package cannot add one. `pkg` leaves empty directories behind when it removes a package.
 - `pkg` exits with 0 even if it fails, and does not say so when it refuses to remove a protected package.
 - A new release of libSystem does not rebuild the packages that use it.
 

@@ -1,4 +1,11 @@
-# Boot loader
+# Images and boot loader
+
+| Image | Packages | Console | Built with | Run with |
+| --- | --- | --- | --- | --- |
+| `out/server.img` | `packages/server.toml` | Serial port | `make image` | `make run` |
+| `out/desktop.img` | `packages/desktop.toml`, which adds to the server's | Display | `make image IMAGE=desktop` | `make run IMAGE=desktop`, with its display at `vnc://localhost:5900` |
+
+## Boot loader
 
 GRUB loads the kernel collection from the EFI system partition with its `xnu_kernel64` command. `boot/grub.sh` builds it, `boot/grub.cfg` configures it, and `boot/build.sh` puts it in the image. Only UEFI on x86_64 is supported.
 
