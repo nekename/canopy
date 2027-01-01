@@ -1,0 +1,24 @@
+Treat Darwin without Cocoa like other Unix systems
+---
+--- a/include/SDL2/SDL_platform.h
++++ b/include/SDL2/SDL_platform.h
+@@ -70,7 +70,7 @@
+ #define __NGAGE__ 1
+ #endif
+ 
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && __has_include(<Cocoa/Cocoa.h>)
+ /* lets us know what version of Mac OS X we're compiling on */
+ #include <AvailabilityMacros.h>
+ #ifndef __has_extension /* Older compilers don't support this */
+--- a/src/sdl2_compat.c
++++ b/src/sdl2_compat.c
+@@ -1192,7 +1192,7 @@
+ {
+     MessageBoxA(NULL, errorMsg, "Error", MB_OK | MB_SETFOREGROUND | MB_ICONSTOP);
+ }
+-#elif defined(__APPLE__)
++#elif defined(__APPLE__) && __has_include(<Cocoa/Cocoa.h>)
+ extern void error_dialog(const char *errorMsg);
+ #elif defined(__ANDROID__)
+ static void error_dialog(const char *errorMsg)

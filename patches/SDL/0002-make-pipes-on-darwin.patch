@@ -1,0 +1,26 @@
+Open the clipboard's pipes without pipe2(), which Darwin does not have
+---
+--- a/src/video/wayland/SDL_waylanddatamanager.c
++++ b/src/video/wayland/SDL_waylanddatamanager.c
+@@ -37,6 +37,21 @@
+ #include "SDL_waylanddatamanager.h"
+ #include "primary-selection-unstable-v1-client-protocol.h"
+ 
++#ifdef __APPLE__
++// Darwin has no pipe2()
++static int pipe2(int fds[2], int flags)
++{
++    if (pipe(fds) != 0) {
++        return -1;
++    }
++    for (int i = 0; i < 2; i++) {
++        fcntl(fds[i], F_SETFD, FD_CLOEXEC);
++        fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | (flags & O_NONBLOCK));
++    }
++    return 0;
++}
++#endif
++
+ /* This is arbitrary, but reading while polling should block for less than a frame, to
+  * prevent hanging while pumping events.
+  *

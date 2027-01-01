@@ -1,0 +1,13 @@
+Name threads with Darwin's pthread_setname_np(), which has no argument for the thread
+---
+--- a/src/thread/pthread/SDL_systhread.c
++++ b/src/thread/pthread/SDL_systhread.c
+@@ -145,6 +145,8 @@
+ #elif defined(HAVE_PTHREAD_SETNAME_NP)
+ #ifdef SDL_PLATFORM_NETBSD
+         pthread_setname_np(pthread_self(), "%s", name);
++#elif defined(__APPLE__)
++        pthread_setname_np(name);
+ #else
+         if (pthread_setname_np(pthread_self(), name) == ERANGE) {
+             char namebuf[16]; // Limited to 16 char

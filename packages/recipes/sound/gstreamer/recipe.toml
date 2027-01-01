@@ -1,0 +1,37 @@
+[package]
+description = "GStreamer, with which programs play sound and video"
+version = "1.28.10"
+
+[source]
+path = "/build/src/gstreamer"
+
+[build]
+template = "custom"
+dependencies = [
+    "bzip2", "bzip2.dev", "cairo", "cairo.dev", "ffmpeg", "ffmpeg.dev", "gdk-pixbuf", "gdk-pixbuf.dev", "glib",
+    "glib.dev", "graphene", "graphene.dev", "libintl", "libintl.dev", "libjpeg-turbo", "libjpeg-turbo.dev", "libpng",
+    "libpng.dev", "libpulse", "libpulse.dev", "libx11", "libx11.dev", "mesa", "mesa.dev", "openssl", "openssl.dev",
+    "pango", "pango.dev", "wayland", "wayland.dev", "wayland-protocols", "zlib", "zlib.dev",
+]
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+# Everything that what is there allows, apart from the plugins with restrictions in the other collections
+# Another subsystem than macOS keeps it from using Cocoa.
+cat > canopy.txt <<X
+[binaries]
+objc = '${CC}'
+objcpp = '${CXX}'
+[host_machine]
+subsystem = 'canopy'
+X
+cookbook_meson --cross-file canopy.txt -Dauto_features=auto -D{base,good,libav}=enabled \\
+    -D{ugly,bad,devtools,ges,rtsp_server,python,tls,libnice,gst-full,gst-examples,orc,webrtc,qt5,qt6}=disabled \\
+    -D{tests,examples,introspection,doc,benchmarks}=disabled \\
+    -Dgstreamer:check=disabled -Dgst-plugins-base:gl_winsys=wayland,egl -Dgst-plugins-base:gl_platform=egl \\
+    -Dgst-plugins-base:gl_api=gles2 -Dgst-plugins-good:{osxaudio,osxvideo,oss,oss4,v4l2}=disabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/share/aclocal/**", "usr/lib/gstreamer-1.0/include/**"]

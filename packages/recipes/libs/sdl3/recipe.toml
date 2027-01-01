@@ -1,0 +1,29 @@
+[package]
+description = "SDL, the library for windows, sound and controllers that most games use"
+version = "3.4.22"
+
+[source]
+path = "/build/src/SDL"
+
+# The input devices are like FreeBSD's.
+[build]
+template = "custom"
+dependencies = [
+    "dbus", "dbus.dev", "libpulse", "libpulse.dev", "libudev", "libudev.dev", "libx11", "libx11.dev", "libxkbcommon",
+    "libxkbcommon.dev", "mesa", "mesa.dev", "pipewire", "pipewire.dev", "wayland", "wayland.dev", "wayland-protocols",
+]
+dev-dependencies = ["host:wayland-scanner"]
+script = """
+DYNAMIC_INIT
+# The header for joysticks is the container's, and the one for other input devices libevdev's.
+mkdir -p shims/linux
+sed -E '/linux.types.h/d; s/__([us])(8|16|32|64)/__\\1\\2_t/g; s/__u/uint/g; s/__s/int/g; s/_IOC_READ/IOC_OUT/' \\
+    /usr/include/linux/joystick.h > shims/linux/joystick.h
+export CFLAGS="-I$PWD/shims ${CFLAGS}"
+printf 'set(APPLE FALSE)\\nset(CMAKE_SYSTEM_NAME FreeBSD)\\n' > canopy.cmake
+cookbook_cmake -DCMAKE_PROJECT_INCLUDE="$PWD/canopy.cmake" -DSDL_{TESTS,EXAMPLES}=OFF -DSDL_RPATH=OFF -DSDL_OSS=OFF -DHAVE_OPENGL_GLX=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/lib/*.a", "usr/share/man/man3/**"]

@@ -1,0 +1,14 @@
+Prefer Wayland to X11 on Darwin even if the compositor lacks the protocol fifo-v1, as COSMIC does
+---
+--- a/src/video/wayland/SDL_waylandvideo.c
++++ b/src/video/wayland/SDL_waylandvideo.c
+@@ -522,6 +522,9 @@
+ 
+ static bool Wayland_IsPreferred(struct wl_display *display)
+ {
++#ifdef __APPLE__
++    return true;
++#endif
+     struct wl_registry *registry = wl_display_get_registry(display);
+     SDL_WaylandPreferredData preferred_data = { 0 };
+ 

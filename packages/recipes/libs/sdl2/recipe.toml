@@ -1,0 +1,24 @@
+[package]
+description = "Runs programs for SDL 2 with SDL 3"
+version = "2.32.76"
+dependencies = ["sdl3"]
+
+[source]
+path = "/build/src/sdl2-compat"
+
+[build]
+template = "custom"
+dependencies = ["sdl3", "sdl3.dev"]
+script = """
+DYNAMIC_INIT
+# Its version is not one that Mach-O files can have.
+cat > canopy.cmake <<'X'
+set(APPLE FALSE)
+cmake_language(DEFER CALL set_target_properties SDL2 PROPERTIES MACHO_CURRENT_VERSION 1 MACHO_COMPATIBILITY_VERSION 1)
+X
+cookbook_cmake -DCMAKE_PROJECT_INCLUDE="$PWD/canopy.cmake" -DSDL2COMPAT_TESTS=OFF
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/bin/sdl2-config", "usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/lib/*.a", "usr/share/aclocal/**"]

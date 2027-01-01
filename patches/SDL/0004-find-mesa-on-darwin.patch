@@ -1,0 +1,68 @@
+Load Mesa, Vulkan and XCB by the names that they have on Darwin. Mesa has no library for desktop OpenGL alone, whose
+functions come from EGL
+---
+--- a/src/video/offscreen/SDL_offscreenvulkan.c
++++ b/src/video/offscreen/SDL_offscreenvulkan.c
+@@ -38,7 +38,7 @@
+ #elif defined(SDL_PLATFORM_OPENBSD)
+     "libvulkan.so"
+ #else
+-    "libvulkan.so.1"
++    "libvulkan.1.dylib"
+ #endif
+ };
+ 
+@@ -46,7 +46,7 @@
+     "offscreen-vulkan",
+     "Support for offscreen Vulkan",
+     SDL_ELF_NOTE_DLOPEN_PRIORITY_SUGGESTED,
+-    "libvulkan.so.1"
++    "libvulkan.1.dylib"
+ )
+ 
+ #if defined( SDL_PLATFORM_APPLE )
+--- a/src/video/SDL_egl.c
++++ b/src/video/SDL_egl.c
+@@ -105,12 +105,12 @@
+ 
+ #else
+ // Desktop Linux/Unix-like
+-#define DEFAULT_OGL        "libGL.so.1"
+-#define DEFAULT_EGL        "libEGL.so.1"
+-#define ALT_OGL            "libOpenGL.so.0"
+-#define DEFAULT_OGL_ES2    "libGLESv2.so.2"
+-#define DEFAULT_OGL_ES_PVR "libGLES_CM.so.1"
+-#define DEFAULT_OGL_ES     "libGLESv1_CM.so.1"
++#define DEFAULT_OGL        "libGL.1.dylib"
++#define DEFAULT_EGL        "libEGL.1.dylib"
++#define ALT_OGL            "libGLESv2.2.dylib"
++#define DEFAULT_OGL_ES2    "libGLESv2.2.dylib"
++#define DEFAULT_OGL_ES_PVR "libGLES_CM.1.dylib"
++#define DEFAULT_OGL_ES     "libGLESv1_CM.1.dylib"
+ 
+ SDL_ELF_NOTE_DLOPEN(
+     "egl-opengl",
+--- a/src/video/wayland/SDL_waylandvulkan.c
++++ b/src/video/wayland/SDL_waylandvulkan.c
+@@ -38,7 +38,7 @@
+ #ifdef SDL_PLATFORM_OPENBSD
+ #define DEFAULT_VULKAN "libvulkan.so"
+ #else
+-#define DEFAULT_VULKAN "libvulkan.so.1"
++#define DEFAULT_VULKAN "libvulkan.1.dylib"
+ #endif
+ 
+ SDL_ELF_NOTE_DLOPEN(
+--- a/src/video/x11/SDL_x11vulkan.c
++++ b/src/video/x11/SDL_x11vulkan.c
+@@ -35,8 +35,8 @@
+ #define DEFAULT_VULKAN "libvulkan.so"
+ #define DEFAULT_X11_XCB "libX11-xcb.so"
+ #else
+-#define DEFAULT_VULKAN "libvulkan.so.1"
+-#define DEFAULT_X11_XCB "libX11-xcb.so.1"
++#define DEFAULT_VULKAN "libvulkan.1.dylib"
++#define DEFAULT_X11_XCB "libX11-xcb.1.dylib"
+ #endif
+ 
+ SDL_ELF_NOTE_DLOPEN(

@@ -1,13 +1,13 @@
 # Libraries
 
-These libraries are there so that existing programs can be built for Canopy and run on it. Most are [packages](packages.md) in `packages/recipes/libs`, and those for X11 are in `packages/recipes/x11`. The images only include the ones that something in them uses, and GTK on the desktop.
+These libraries are there so that existing programs can be built for Canopy and run on it. Most are [packages](packages.md) in `packages/recipes/libs`, and those for sound and X11 are in `packages/recipes/sound` and `packages/recipes/x11`. The images only include the ones that something in them uses, and GTK and SDL on the desktop.
 
 | Area | Libraries |
 | --- | --- |
-| Windows | [GTK](https://www.gtk.org/) 4, [FLTK](https://www.fltk.org/), and X.Org's libraries for X11 |
+| Windows | [GTK](https://www.gtk.org/) 4, [SDL](https://www.libsdl.org/) 3 and, through sdl2-compat, SDL 2, [FLTK](https://www.fltk.org/), and X.Org's libraries for X11 |
 | Drawing and text | Cairo, Pango, HarfBuzz, FreeType, Fontconfig, FriBidi, graphene, libepoxy |
 | Pictures | libpng, libjpeg-turbo, libwebp, libtiff, librsvg, gdk-pixbuf |
-| Sound and video | [FFmpeg](https://ffmpeg.org/), libsndfile, dav1d |
+| Sound and video | [FFmpeg](https://ffmpeg.org/), [GStreamer](https://gstreamer.freedesktop.org/), libsndfile, dav1d, PipeWire's library, and PulseAudio's, which talks to PipeWire |
 | Data | GLib, JSON-GLib, libxml2, libxslt, SQLite, libxo |
 | Compression | zlib, bzip2, xz, zstd, lz4, brotli, libarchive |
 | Network | OpenSSL, curl, nghttp2, libevent, libpcap, libresolv |
@@ -18,10 +18,11 @@ Programs should be built as for Linux or FreeBSD, not as for macOS, as Canopy ha
 | Project | Purpose |
 | --- | --- |
 | glib | Find directories, the release file and programs as on other Unix systems |
-| gtk | Use Wayland and X11 |
+| gtk, SDL, sdl2-compat | Use Wayland and X11. SDL prefers Wayland and uses EGL with both |
 | libepoxy | Use EGL, from Mesa |
+| gstreamer | Run programs without Cocoa's event loop |
 
-Tested in QEMU: GTK's gallery of widgets and its node editor, which draws with OpenGL, Vulkan and Cairo. Most of the other libraries have only been used by the programs in the image.
+Tested in QEMU: GTK's gallery of widgets and its node editor, which draws with OpenGL, Vulkan and Cairo, and small programs for SDL 3 and SDL 2 on Wayland, with OpenGL and PipeWire, and on X11. Most of the other libraries have only been used by the programs in the image.
 
 ## Limitations
 
