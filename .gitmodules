@@ -331,6 +331,10 @@
 	path = upstream/coreutils
 	url = https://github.com/uutils/coreutils
 	shallow = true
+[submodule "upstream/cpython"]
+	path = upstream/cpython
+	url = https://github.com/python/cpython.git
+	shallow = true
 [submodule "upstream/ctrlc"]
 	path = upstream/ctrlc
 	url = https://github.com/Detegr/rust-ctrlc.git
@@ -445,9 +449,21 @@
 	shallow = true
 
 # Libraries
+[submodule "upstream/brotli"]
+	path = upstream/brotli
+	url = https://github.com/google/brotli.git
+	shallow = true
 [submodule "upstream/bzip2"]
 	path = upstream/bzip2
 	url = https://gitlab.com/bzip2/bzip2.git
+	shallow = true
+[submodule "upstream/glib"]
+	path = upstream/glib
+	url = https://gitlab.gnome.org/GNOME/glib.git
+	shallow = true
+[submodule "upstream/json-glib"]
+	path = upstream/json-glib
+	url = https://gitlab.gnome.org/GNOME/json-glib.git
 	shallow = true
 [submodule "upstream/libevent"]
 	path = upstream/libevent
@@ -461,6 +477,14 @@
 	path = upstream/libffi
 	url = https://github.com/libffi/libffi
 	shallow = true
+[submodule "upstream/libxml2"]
+	path = upstream/libxml2
+	url = https://gitlab.gnome.org/GNOME/libxml2.git
+	shallow = true
+[submodule "upstream/libxslt"]
+	path = upstream/libxslt
+	url = https://gitlab.gnome.org/GNOME/libxslt.git
+	shallow = true
 [submodule "upstream/lz4"]
 	path = upstream/lz4
 	url = https://github.com/lz4/lz4.git
@@ -469,6 +493,10 @@
 	path = upstream/ncurses
 	url = https://github.com/ThomasDickey/ncurses-snapshots
 	shallow = true
+[submodule "upstream/nghttp2"]
+	path = upstream/nghttp2
+	url = https://github.com/nghttp2/nghttp2.git
+	shallow = true
 [submodule "upstream/oniguruma"]
 	path = upstream/oniguruma
 	url = https://github.com/kkos/oniguruma.git
@@ -476,6 +504,18 @@
 [submodule "upstream/openssl"]
 	path = upstream/openssl
 	url = https://github.com/openssl/openssl.git
+	shallow = true
+[submodule "upstream/pcre2"]
+	path = upstream/pcre2
+	url = https://github.com/PCRE2Project/pcre2.git
+	shallow = true
+[submodule "upstream/proxy-libintl"]
+	path = upstream/proxy-libintl
+	url = https://github.com/frida/proxy-libintl.git
+	shallow = true
+[submodule "upstream/sqlite"]
+	path = upstream/sqlite
+	url = https://github.com/sqlite/sqlite.git
 	shallow = true
 [submodule "upstream/xz"]
 	path = upstream/xz
@@ -490,10 +530,234 @@
 	url = https://github.com/facebook/zstd.git
 	shallow = true
 
+# Libraries for pictures, text and windows
+[submodule "upstream/cairo"]
+	path = upstream/cairo
+	url = https://gitlab.freedesktop.org/cairo/cairo.git
+	shallow = true
+[submodule "upstream/fltk"]
+	path = upstream/fltk
+	url = https://github.com/fltk/fltk.git
+	shallow = true
+[submodule "upstream/fontconfig"]
+	path = upstream/fontconfig
+	url = https://gitlab.freedesktop.org/fontconfig/fontconfig.git
+	shallow = true
+[submodule "upstream/freetype"]
+	path = upstream/freetype
+	url = https://gitlab.freedesktop.org/freetype/freetype.git
+	shallow = true
+[submodule "upstream/fribidi"]
+	path = upstream/fribidi
+	url = https://github.com/fribidi/fribidi.git
+	shallow = true
+[submodule "upstream/gdk-pixbuf"]
+	path = upstream/gdk-pixbuf
+	url = https://gitlab.gnome.org/GNOME/gdk-pixbuf.git
+	shallow = true
+[submodule "upstream/graphene"]
+	path = upstream/graphene
+	url = https://github.com/ebassi/graphene.git
+	shallow = true
+[submodule "upstream/gsettings-desktop-schemas"]
+	path = upstream/gsettings-desktop-schemas
+	url = https://gitlab.gnome.org/GNOME/gsettings-desktop-schemas.git
+	shallow = true
+[submodule "upstream/gtk"]
+	path = upstream/gtk
+	url = https://gitlab.gnome.org/GNOME/gtk.git
+	shallow = true
+[submodule "upstream/harfbuzz"]
+	path = upstream/harfbuzz
+	url = https://github.com/harfbuzz/harfbuzz.git
+	shallow = true
+[submodule "upstream/libepoxy"]
+	path = upstream/libepoxy
+	url = https://github.com/anholt/libepoxy.git
+	shallow = true
+[submodule "upstream/libjpeg-turbo"]
+	path = upstream/libjpeg-turbo
+	url = https://github.com/libjpeg-turbo/libjpeg-turbo.git
+	shallow = true
+[submodule "upstream/libpng"]
+	path = upstream/libpng
+	url = https://github.com/pnggroup/libpng.git
+	shallow = true
+[submodule "upstream/librsvg"]
+	path = upstream/librsvg
+	url = https://gitlab.gnome.org/GNOME/librsvg
+	shallow = true
+[submodule "upstream/libtiff"]
+	path = upstream/libtiff
+	url = https://gitlab.com/libtiff/libtiff.git
+	shallow = true
+[submodule "upstream/libwebp"]
+	path = upstream/libwebp
+	url = https://chromium.googlesource.com/webm/libwebp
+	shallow = true
+[submodule "upstream/pango"]
+	path = upstream/pango
+	url = https://gitlab.gnome.org/GNOME/pango.git
+	shallow = true
+
 # Sound and video
 [submodule "upstream/dav1d"]
 	path = upstream/dav1d
 	url = https://code.videolan.org/videolan/dav1d.git
+	shallow = true
+[submodule "upstream/ffmpeg"]
+	path = upstream/ffmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
+	shallow = true
+[submodule "upstream/libsndfile"]
+	path = upstream/libsndfile
+	url = https://github.com/libsndfile/libsndfile.git
+	shallow = true
+[submodule "upstream/lua"]
+	path = upstream/lua
+	url = https://github.com/lua/lua.git
+	shallow = true
+
+# X11
+[submodule "upstream/font-util"]
+	path = upstream/font-util
+	url = https://gitlab.freedesktop.org/xorg/font/util.git
+	shallow = true
+[submodule "upstream/libfontenc"]
+	path = upstream/libfontenc
+	url = https://gitlab.freedesktop.org/xorg/lib/libfontenc.git
+	shallow = true
+[submodule "upstream/libice"]
+	path = upstream/libice
+	url = https://gitlab.freedesktop.org/xorg/lib/libice.git
+	shallow = true
+[submodule "upstream/libsm"]
+	path = upstream/libsm
+	url = https://gitlab.freedesktop.org/xorg/lib/libsm.git
+	shallow = true
+[submodule "upstream/libx11"]
+	path = upstream/libx11
+	url = https://gitlab.freedesktop.org/xorg/lib/libx11.git
+	shallow = true
+[submodule "upstream/libxau"]
+	path = upstream/libxau
+	url = https://gitlab.freedesktop.org/xorg/lib/libxau.git
+	shallow = true
+[submodule "upstream/libxcb"]
+	path = upstream/libxcb
+	url = https://gitlab.freedesktop.org/xorg/lib/libxcb.git
+	shallow = true
+[submodule "upstream/libxcomposite"]
+	path = upstream/libxcomposite
+	url = https://gitlab.freedesktop.org/xorg/lib/libxcomposite.git
+	shallow = true
+[submodule "upstream/libxcursor"]
+	path = upstream/libxcursor
+	url = https://gitlab.freedesktop.org/xorg/lib/libxcursor.git
+	shallow = true
+[submodule "upstream/libxcvt"]
+	path = upstream/libxcvt
+	url = https://gitlab.freedesktop.org/xorg/lib/libxcvt.git
+	shallow = true
+[submodule "upstream/libxdamage"]
+	path = upstream/libxdamage
+	url = https://gitlab.freedesktop.org/xorg/lib/libxdamage.git
+	shallow = true
+[submodule "upstream/libxdmcp"]
+	path = upstream/libxdmcp
+	url = https://gitlab.freedesktop.org/xorg/lib/libxdmcp.git
+	shallow = true
+[submodule "upstream/libxext"]
+	path = upstream/libxext
+	url = https://gitlab.freedesktop.org/xorg/lib/libxext.git
+	shallow = true
+[submodule "upstream/libxfixes"]
+	path = upstream/libxfixes
+	url = https://gitlab.freedesktop.org/xorg/lib/libxfixes.git
+	shallow = true
+[submodule "upstream/libxfont"]
+	path = upstream/libxfont
+	url = https://gitlab.freedesktop.org/xorg/lib/libxfont.git
+	shallow = true
+[submodule "upstream/libxft"]
+	path = upstream/libxft
+	url = https://gitlab.freedesktop.org/xorg/lib/libxft.git
+	shallow = true
+[submodule "upstream/libxi"]
+	path = upstream/libxi
+	url = https://gitlab.freedesktop.org/xorg/lib/libxi.git
+	shallow = true
+[submodule "upstream/libxinerama"]
+	path = upstream/libxinerama
+	url = https://gitlab.freedesktop.org/xorg/lib/libxinerama.git
+	shallow = true
+[submodule "upstream/libxkbfile"]
+	path = upstream/libxkbfile
+	url = https://gitlab.freedesktop.org/xorg/lib/libxkbfile.git
+	shallow = true
+[submodule "upstream/libxmu"]
+	path = upstream/libxmu
+	url = https://gitlab.freedesktop.org/xorg/lib/libxmu.git
+	shallow = true
+[submodule "upstream/libxpm"]
+	path = upstream/libxpm
+	url = https://gitlab.freedesktop.org/xorg/lib/libxpm.git
+	shallow = true
+[submodule "upstream/libxrandr"]
+	path = upstream/libxrandr
+	url = https://gitlab.freedesktop.org/xorg/lib/libxrandr.git
+	shallow = true
+[submodule "upstream/libxrender"]
+	path = upstream/libxrender
+	url = https://gitlab.freedesktop.org/xorg/lib/libxrender.git
+	shallow = true
+[submodule "upstream/libxscrnsaver"]
+	path = upstream/libxscrnsaver
+	url = https://gitlab.freedesktop.org/xorg/lib/libxscrnsaver.git
+	shallow = true
+[submodule "upstream/libxshmfence"]
+	path = upstream/libxshmfence
+	url = https://gitlab.freedesktop.org/xorg/lib/libxshmfence.git
+	shallow = true
+[submodule "upstream/libxt"]
+	path = upstream/libxt
+	url = https://gitlab.freedesktop.org/xorg/lib/libxt.git
+	shallow = true
+[submodule "upstream/libxtrans"]
+	path = upstream/libxtrans
+	url = https://gitlab.freedesktop.org/xorg/lib/libxtrans.git
+	shallow = true
+[submodule "upstream/libxtst"]
+	path = upstream/libxtst
+	url = https://gitlab.freedesktop.org/xorg/lib/libxtst.git
+	shallow = true
+[submodule "upstream/libxv"]
+	path = upstream/libxv
+	url = https://gitlab.freedesktop.org/xorg/lib/libxv.git
+	shallow = true
+[submodule "upstream/xauth"]
+	path = upstream/xauth
+	url = https://gitlab.freedesktop.org/xorg/app/xauth.git
+	shallow = true
+[submodule "upstream/xcbproto"]
+	path = upstream/xcbproto
+	url = https://gitlab.freedesktop.org/xorg/proto/xcbproto.git
+	shallow = true
+[submodule "upstream/xkbcomp"]
+	path = upstream/xkbcomp
+	url = https://gitlab.freedesktop.org/xorg/app/xkbcomp.git
+	shallow = true
+[submodule "upstream/xorgproto"]
+	path = upstream/xorgproto
+	url = https://gitlab.freedesktop.org/xorg/proto/xorgproto.git
+	shallow = true
+[submodule "upstream/xprop"]
+	path = upstream/xprop
+	url = https://gitlab.freedesktop.org/xorg/app/xprop.git
+	shallow = true
+[submodule "upstream/xrandr"]
+	path = upstream/xrandr
+	url = https://gitlab.freedesktop.org/xorg/app/xrandr.git
 	shallow = true
 
 # Graphics
