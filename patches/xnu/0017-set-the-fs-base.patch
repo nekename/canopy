@@ -1,0 +1,86 @@
+Let programs set the base address of the FS segment
+
+From PureDarwin. Programs for Linux keep their thread-local storage at it, which elftrans sets for them
+with machine-dependent call 2. macOS has no use for FS and leaves that call unassigned.
+---
+--- a/osfmk/i386/bsd_i386_native.c
++++ b/osfmk/i386/bsd_i386_native.c
+@@ -100,6 +100,7 @@
+ 	 * Copy the parent's cthread id and USER_CTHREAD descriptor, if 32-bit.
+ 	 */
+ 	child_pcb->cthread_self = parent_pcb->cthread_self;
++	child_pcb->linux_fs_base = parent_pcb->linux_fs_base;
+ 	if (!thread_is_64bit_addr(parent)) {
+ 		child_pcb->cthread_desc = parent_pcb->cthread_desc;
+ 	}
+@@ -150,6 +151,21 @@
+ 	return USER_CTHREAD; /* N.B.: not a kern_return_t! */
+ }
+ 
++kern_return_t
++thread_fast_set_fs_base64(uint64_t base)
++{
++	if (!IS_USERADDR64_CANONICAL(base)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
++	pcb_t pcb = THREAD_TO_PCB(current_thread());
++	pcb->linux_fs_base = base;
++	mp_disable_preemption();
++	wrmsr64(MSR_IA32_FS_BASE, base);
++	mp_enable_preemption();
++	return KERN_SUCCESS;
++}
++
+ /*
+  * thread_set_user_ldt routine is the interface for the user level
+  * settable ldt entry feature.  allowing a user to create arbitrary
+--- a/osfmk/i386/machdep_call.c
++++ b/osfmk/i386/machdep_call.c
+@@ -59,7 +59,7 @@
+ 	MACHDEP_CALL_ROUTINE(kern_invalid, 0),
+ 	MACHDEP_CALL_ROUTINE(kern_invalid, 0),
+ #endif
+-	MACHDEP_CALL_ROUTINE(kern_invalid, 0),
++	MACHDEP_CALL_ROUTINE64(thread_fast_set_fs_base64, 1),
+ 	MACHDEP_CALL_ROUTINE64(thread_fast_set_cthread_self64, 1),
+ 	MACHDEP_CALL_ROUTINE(kern_invalid, 0),
+ 	MACHDEP_BSD_CALL_ROUTINE64(i386_set_ldt64, 3),
+--- a/osfmk/i386/machdep_call.h
++++ b/osfmk/i386/machdep_call.h
+@@ -85,6 +85,7 @@
+ 
+ extern kern_return_t            thread_fast_set_cthread_self(uint32_t);
+ extern kern_return_t            thread_fast_set_cthread_self64(uint64_t);
++extern kern_return_t            thread_fast_set_fs_base64(uint64_t);
+ extern kern_return_t            thread_set_user_ldt(uint32_t, uint32_t, uint32_t);
+ 
+ extern int              i386_set_ldt(uint32_t *, uint32_t, uint32_t, uint32_t);
+--- a/osfmk/i386/pcb_native.c
++++ b/osfmk/i386/pcb_native.c
+@@ -547,6 +547,7 @@
+ 	set_ds(NULL_SEG);
+ 	set_es(NULL_SEG);
+ 	set_fs(NULL_SEG);
++	wrmsr64(MSR_IA32_FS_BASE, pcb->linux_fs_base);
+ 
+ 	if (get_gs() != NULL_SEG) {
+ 		swapgs();               /* switch to user's GS context */
+@@ -814,6 +815,7 @@
+ 	simple_lock_init(&pcb->lock, 0);
+ 
+ 	pcb->cthread_self = 0;
++	pcb->linux_fs_base = 0;
+ 	pcb->uldt_selector = 0;
+ 	pcb->thread_gpu_ns = 0;
+ 	/* Ensure that the "cthread" descriptor describes a valid
+--- a/osfmk/i386/thread.h
++++ b/osfmk/i386/thread.h
+@@ -127,6 +127,7 @@
+ 
+ #ifdef  MACH_BSD
+ 	uint64_t                cthread_self;   /* for use of cthread package */
++	uint64_t                linux_fs_base;
+ 	struct real_descriptor  cthread_desc;
+ 	unsigned long           uldt_selector;  /* user ldt selector to set */
+ 	struct real_descriptor  uldt_desc;      /* actual user setable ldt */

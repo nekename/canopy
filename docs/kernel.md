@@ -22,6 +22,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0014 | Show [Canopy's logo](design.md) and XNU's progress bar over the messages on the console while starting. The init system [takes over](init.md) through `kern.progressmeter` (up to 1024) and `kern.progressmeterenable` |
 | 0015 | Leave out messages that say nothing is wrong |
 | 0016 | Do not wait 30 seconds for NVRAM, which the boot loader does not provide |
+| 0017 | Let programs set the base address of the FS segment, which those for Linux need (from PureDarwin) |
 
 ## Differences from Apple's kernel
 
