@@ -473,6 +473,10 @@
 	path = upstream/bzip2
 	url = https://gitlab.com/bzip2/bzip2.git
 	shallow = true
+[submodule "upstream/capstone"]
+	path = upstream/capstone
+	url = https://github.com/capstone-engine/capstone.git
+	shallow = true
 [submodule "upstream/glib"]
 	path = upstream/glib
 	url = https://gitlab.gnome.org/GNOME/glib.git
