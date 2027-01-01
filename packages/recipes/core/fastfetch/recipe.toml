@@ -1,0 +1,19 @@
+[package]
+description = "Shows information about the system"
+version = "2.74.0"
+dependencies = ["corefoundation", "iokit"]
+
+[source]
+path = "/build/src/fastfetch"
+
+# It looks for the libraries of the desktop when it runs.
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "iokit", "iokit.dev", "libdrm", "libdrm.dev", "wayland", "wayland.dev"]
+script = """
+DYNAMIC_INIT
+cp /usr/share/misc/pci.ids ./
+cookbook_cmake -DCANOPY=ON -DENABLE_EMBEDDED_PCIIDS=ON -DENABLE_SYSTEM_YYJSON=OFF -DENABLE_VULKAN=OFF \\
+    -DENABLE_IMAGE_LOGO=OFF -DENABLE_LUA=OFF -DENABLE_LIBZFS=OFF -DENABLE_ZLIB=OFF -DENABLE_SQLITE3=OFF \\
+    -DBUILD_FLASHFETCH=OFF -DSET_TWEAK=OFF -DCODESIGN_EXECUTABLE=true
+"""

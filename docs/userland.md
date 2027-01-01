@@ -7,6 +7,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | Shell, also as `/bin/sh` | [Bash](https://www.gnu.org/software/bash/) |
 | fish, as an alternative | [fish](https://fishshell.com/) |
 | Prompt of both | [Starship](https://starship.rs/) |
+| `fastfetch` | [fastfetch](https://github.com/fastfetch-cli/fastfetch) |
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
 | `sysctl` | Apple's system_cmds |
@@ -22,6 +23,8 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 
 `/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, change the shell in `/etc/passwd` to `/bin/fish`.
 
+fastfetch finds out about the processor and memory as on macOS, and about windows and graphics cards as on Linux. Its logo for Canopy is the [leaf](design.md) in block characters.
+
 Bash is licensed under the GPLv3, so images that include it have to be distributed with its source. fish is under the GPLv2 and others. Nothing else links with them.
 
 ## Patches
@@ -31,6 +34,7 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 | ctrlc | Do not link the Objective-C runtime and Foundation, which it does not use |
 | coreutils | Use the patched ctrlc |
 | fish-shell | Watch for changes of universal variables with kqueue, as there is no notifyd |
+| fastfetch | Support Canopy, which lacks most of Apple's frameworks, and add its logo |
 
 ## Limitations
 
@@ -43,6 +47,6 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 - libutil has no `tzlink`, which needs XPC.
 - There is no awk, tar, ps, pager other than `more`, editor or manual, and nothing to compress files with.
 
-Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, and Starship in both shells.
+Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, Starship in both shells, and fastfetch.
 
 The FAT tools and driver were tested in QEMU on a FAT32 partition: reading and writing large files and many small ones, long names, renaming, read-only mounts, checking and formatting. Linux's `fsck.vfat` finds no errors in the result.

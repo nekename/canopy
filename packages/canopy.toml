@@ -5,6 +5,7 @@ bash = {}
 coreutils = {}
 corefoundation = {}
 diffutils = {}
+fastfetch = {}
 findutils = {}
 fish = {}
 grep = {}
