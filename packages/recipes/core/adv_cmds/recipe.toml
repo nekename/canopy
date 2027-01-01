@@ -1,0 +1,23 @@
+[package]
+description = "Apple's tools for processes and users, such as ps and pkill"
+version = "237"
+
+[source]
+path = "/build/src/adv_cmds"
+
+[build]
+template = "custom"
+dependencies = ["libxo", "libxo.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in finger gencat whois; do tool $name; done
+# Showing all columns would need an entitlement otherwise.
+tool ps -DPS_ENTITLED
+tool last -lxo
+SOURCES="${COOKBOOK_SOURCE}/locale/locale.cc" tool locale -lc++
+tool pkill -I"${COOKBOOK_RECIPE}"
+names pkill pgrep
+# ps and pkill may look at the processes of others.
+chmod 4755 "${COOKBOOK_STAGE}/usr/bin/ps"
+"""

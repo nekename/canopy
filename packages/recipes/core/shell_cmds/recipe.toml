@@ -1,0 +1,23 @@
+[package]
+description = "Apple's small tools for shells, such as which, script and hexdump"
+version = "329"
+
+[source]
+path = "/build/src/shell_cmds"
+
+# coreutils has the others. libxo formats the output of w, and is only used by tools like it.
+[build]
+template = "custom"
+dependencies = ["libresolv", "libutil", "libutil.dev", "libxo", "libxo.dev", "ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in getopt hexdump jot killall lastcomm lockf renice script shlock time whereis which; do tool $name; done
+names hexdump hd
+# FreeBSD has the source of a library that Apple does not publish.
+mkdir -p include/sys
+cp /build/src/freebsd/sys/sys/sbuf.h include/sys/
+printf "#include <%s>\\n" stdarg.h sys/types.h sys/sbuf.h > include/usbuf.h
+tool w -Iinclude -include include/usbuf.h -D__va_list=va_list \\
+    '-D__predict_false(x)=(x)' '-Droundup2(x,y)=(((x)+((y)-1))&~((y)-1))' /build/src/freebsd/sys/kern/subr_sbuf.c -DHAVE_UTMPX=1 -lresolv -lxo -lutil
+"""

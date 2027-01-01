@@ -1,0 +1,16 @@
+[package]
+description = "Apple's tools for text that coreutils lacks, such as column, ed and rev"
+version = "199"
+
+[source]
+path = "/build/src/text_cmds"
+
+[build]
+template = "custom"
+dependencies = ["ncurses", "ncurses.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in banner col colrm column ed lam look rev rs unvis vis; do tool $name; done
+tool ul -lncursesw
+"""

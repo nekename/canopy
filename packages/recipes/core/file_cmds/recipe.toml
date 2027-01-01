@@ -1,0 +1,22 @@
+[package]
+description = "Apple's gzip, compress, pax and tools for flags and extended attributes of files"
+version = "479"
+
+[source]
+path = "/build/src/file_cmds"
+
+[build]
+template = "custom"
+dependencies = ["bzip2", "bzip2.dev", "xz", "xz.dev", "zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in chflags compress pax xattr; do tool $name; done
+names compress uncompress
+SOURCES="${COOKBOOK_SOURCE}"/gzip/gzip.c tool gzip -DGZIP_APPLE_VERSION='"479"' -lz -lbz2 -llzma
+names gzip gunzip gzcat zcat
+for name in gzexe zdiff zforce zmore znew; do
+    install -m755 "${COOKBOOK_SOURCE}/gzip/$name" -t "${COOKBOOK_STAGE}/usr/bin"
+done
+names zdiff zcmp
+"""

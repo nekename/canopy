@@ -1,0 +1,25 @@
+[package]
+description = "Apple's tools for the kernel and the machine, such as dmesg, vm_stat and getconf"
+version = "1042.120.1"
+
+[source]
+path = "/build/src/system_cmds"
+
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "icu"]
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in mkfile newgrp vm_stat; do tool $name; done
+chmod 4755 "${COOKBOOK_STAGE}/usr/bin/newgrp"
+for file in "${COOKBOOK_SOURCE}"/getconf/*.gperf; do
+    awk -f "${COOKBOOK_SOURCE}/getconf/fake-gperf.awk" "$file" > "$(basename "$file" .gperf).c"
+done
+tool getconf *.c
+# arch includes this without using it.
+touch NSSystemDirectories.h
+tool arch -I. -framework CoreFoundation
+DIR=usr/sbin
+for name in dmesg memory_pressure purge vipw pwd_mkdb; do tool $name; done
+"""

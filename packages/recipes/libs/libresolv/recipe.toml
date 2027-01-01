@@ -1,0 +1,24 @@
+[package]
+description = "Apple's library to ask name servers for more than addresses"
+version = "96"
+
+[source]
+path = "/build/src/libresolv"
+
+# The header stands in for FreeBSD's.
+[build]
+template = "custom"
+script = """
+mkdir -p include "${COOKBOOK_STAGE}/usr/lib"
+cat > include/md5.h <<'X'
+#include <CommonCrypto/CommonDigest.h>
+#define MD5_CTX CC_MD5_CTX
+#define MD5Init CC_MD5_Init
+#define MD5Update CC_MD5_Update
+#define MD5Final CC_MD5_Final
+X
+${CC} -w -Os -dynamiclib -Iinclude -I"${COOKBOOK_SOURCE}" -idirafter "${SDKROOT}/usr/local/include" '-Ddyld_2024_SU_E_os_versions=(dyld_build_version_t){}' \\
+    "${COOKBOOK_SOURCE}"/*.c -current_version 1 -compatibility_version 1 -install_name /usr/lib/libresolv.9.dylib \\
+    -o "${COOKBOOK_STAGE}/usr/lib/libresolv.9.dylib"
+ln -s libresolv.9.dylib "${COOKBOOK_STAGE}/usr/lib/libresolv.dylib"
+"""

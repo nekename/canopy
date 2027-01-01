@@ -10,7 +10,12 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | `fastfetch` | [fastfetch](https://github.com/fastfetch-cli/fastfetch) |
 | coreutils, findutils, diffutils, sed, grep | [uutils](https://uutils.org/) |
 | Terminal library and database | [ncurses](https://invisible-island.net/ncurses/), which Bash uses |
-| `sysctl` | Apple's system_cmds |
+| `sysctl`, `dmesg`, `vm_stat`, `getconf`, `vipw`, `arch` and others | Apple's system_cmds |
+| `ps`, `pkill`, `pgrep`, `last`, `locale`, `finger`, `whois` | Apple's adv_cmds |
+| `which`, `hexdump`, `script`, `killall`, `time`, `w` and others | Apple's shell_cmds |
+| `column`, `ed`, `rev`, `vis` and others | Apple's text_cmds |
+| `gzip`, `compress`, `pax`, `chflags`, `xattr` | Apple's file_cmds |
+| `patch`, `awk`, `bc` and `dc` | Apple's, which are FreeBSD's `patch`, the original awk, and Gavin Howard's bc |
 | `tar`, `cpio`, `unzip` | [libarchive](https://libarchive.org/), which also writes and reads zip, 7z and others |
 | `bzip2`, `xz`, `zstd`, `lz4` | Their own projects |
 | `login`, `passwd`, `su`, `sudo` | See [accounts.md](accounts.md) |
@@ -24,6 +29,8 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 `/bin` is a link to `/usr/bin`. coreutils is a single program, to which the names of the utilities are links. `packages/base` has the [accounts](accounts.md), the shell's settings and `/etc/hosts`.
 
 `/etc/bash.bashrc` and `/etc/fish/conf.d` start Starship. Its settings are in `/etc/starship.toml`, unless there is a `~/.config/starship.toml`. To log in to fish, change the shell in `/etc/passwd` to `/bin/fish`.
+
+Apple's collections have no usable makefiles, so `packages/recipes/core/apple.sh` compiles the tools that are missing elsewhere one by one.
 
 fastfetch finds out about the processor and memory as on macOS, and about windows and graphics cards as on Linux. Its logo for Canopy is the [leaf](design.md) in block characters.
 
@@ -46,6 +53,7 @@ Bash is licensed under the GPLv3, so images that include it have to be distribut
 - `mount` needs the type of the file system (`-t msdos`), and there is no `/etc/fstab`.
 - Only the core of IOKit is there, without the parts for kinds of devices such as USB and power sources.
 - `traceroute` is left out, as it needs libpcap, and the network tools cannot show IPsec settings, except `netstat`.
+- `iostat` and `top` are left out, as they need more of IOKit and CoreFoundation than there is. `htop` shows processes.
 - libutil has no `tzlink`, which needs XPC.
 - There is no awk, tar, ps, pager other than `more`, editor or manual, and nothing to compress files with.
 

@@ -1,0 +1,15 @@
+[package]
+description = "The language for processing text, in the version of its authors"
+version = "40"
+
+[source]
+path = "/build/src/awk"
+
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}"/usr/{bin,share/man/man1}
+s="${COOKBOOK_SOURCE}/src"
+${CC} -w -Os "$s"/{awkgram.tab,b,lex,lib,main,parse,proctab,run,tran}.c -o "${COOKBOOK_STAGE}/usr/bin/awk"
+cp "$s/awk.1" "${COOKBOOK_STAGE}/usr/share/man/man1/"
+"""

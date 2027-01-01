@@ -1,0 +1,24 @@
+[package]
+description = "Library with which tools write text, JSON, XML or HTML"
+version = "15.2"
+
+[source]
+path = "/build/src/freebsd/contrib/libxo"
+
+[build]
+template = "custom"
+dependencies = ["libutil", "libutil.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include/libxo,lib}
+# Darwin's C library always locks files.
+${CC} -dynamiclib -w -Os -D__isthreaded=1 -Ddlfunc=dlsym ${CPPFLAGS} -I/build/src/freebsd/lib/libxo/libxo -I"${COOKBOOK_SOURCE}/libxo" \\
+    -DXO_ENCODERDIR='"/usr/lib/libxo/encoder"' "${COOKBOOK_SOURCE}"/libxo/{libxo,xo_encoder,xo_syslog}.c ${LDFLAGS} -lutil \\
+    -install_name /usr/lib/libxo.0.dylib -o "${COOKBOOK_STAGE}/usr/lib/libxo.0.dylib"
+ln -s libxo.0.dylib "${COOKBOOK_STAGE}/usr/lib/libxo.dylib"
+cp "${COOKBOOK_SOURCE}"/libxo/{xo,xo_encoder}.h "${COOKBOOK_STAGE}/usr/include/libxo/"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

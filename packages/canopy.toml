@@ -1,12 +1,16 @@
 # What the image contains, for Redox's installer. Dependencies are added automatically.
 [packages]
+adv_cmds = {}
+awk = {}
 base = {}
 bash = {}
+bc = {}
 bzip2 = {}
-coreutils = {}
 corefoundation = {}
+coreutils = {}
 diffutils = {}
 fastfetch = {}
+file_cmds = {}
 findutils = {}
 fish = {}
 grep = {}
@@ -23,11 +27,15 @@ locales = {}
 lz4 = {}
 msdosfs = {}
 network_cmds = {}
+patch = {}
 pkgutils = {}
 sed = {}
+shell_cmds = {}
 starship = {}
 su = {}
 sudo = {}
+system_cmds = {}
+text_cmds = {}
 tzdata = {}
 xz = {}
 zstd = {}

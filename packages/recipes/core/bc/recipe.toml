@@ -1,0 +1,16 @@
+[package]
+description = "Calculators bc and dc, in Apple's version"
+version = "35"
+
+[source]
+path = "/build/src/bc"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/bc/" ./
+CC="${CC} -w" CFLAGS=-O2 HOSTCC=gcc HOSTCFLAGS= PREFIX=/usr DESTDIR="${COOKBOOK_STAGE}" ./configure.sh --disable-nls --disable-history
+make -j "${COOKBOOK_MAKE_JOBS}"
+make install
+"""

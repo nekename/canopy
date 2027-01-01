@@ -1,0 +1,14 @@
+[package]
+description = "Apple's tools to apply patches and merge files"
+version = "75"
+
+[source]
+path = "/build/src/patch_cmds"
+
+[build]
+template = "custom"
+script = """
+DYNAMIC_INIT
+source "${COOKBOOK_RECIPE}/../apple.sh"
+for name in diff3 patch sdiff; do tool $name; done
+"""

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Fetches the parts of FreeBSD's kernel that the extensions use, and its lists of network services and protocols, into
-# /build/src/freebsd. Runs in the container.
+# Fetches the parts of FreeBSD's kernel that the extensions use, and those of its tools and libraries that packages use,
+# into /build/src/freebsd. Runs in the container.
 set -euo pipefail
 
 root=/canopy
@@ -18,7 +18,8 @@ git -C $src remote add origin "$url"
 git -C $src sparse-checkout set sys/cam \
     sys/dev/{aac,aacraid,ahci,atkbdc,ciss,evdev,hid,kbd,mfi,mmc,mpi3mr,mpr,mps,mpt,mrsas,mvs,nvd,nvme,sdhci,siis,smartpqi,sym,usb,virtio,vmware/pvscsi} \
     sys/dev/{ae,age,alc,ale,aq,bce,bfe,bge,dc,e1000,et,fxp,igc,ixgbe,ixl,jme,le,mii,msk,nfe,nge,re,rge,rl,sge,sis,sk,ste,stge,vge,virtio,vmware/vmxnet3,vr,xl} \
-    sys/geom sys/isa sys/kern sys/libkern sys/net sys/sys sys/tools lib/libc/net usr.sbin/services_mkdb
+    sys/contrib/libnv sys/geom sys/isa sys/kern sys/libkern sys/net sys/sys sys/tools contrib/{libxo,mandoc} lib/{libc/net,libutil,libxo} \
+    usr.bin/mandoc usr.sbin/{pw,services_mkdb}
 git -C $src fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C $src checkout -q FETCH_HEAD
 for patch in $root/patches/freebsd/sys/*.patch; do
