@@ -1,31 +1,52 @@
 [package]
-description = "Swift's version of CoreFoundation"
+description = "Swift's version of CoreFoundation, and PureDarwin's Foundation"
 version = "6.4.4"
 
 [source]
 path = "/build/src/swift-corelibs-foundation"
 
+# The two frameworks need each other, as Foundation's classes are those of CoreFoundation's objects.
 [build]
 template = "custom"
-dependencies = ["icu", "icu.dev"]
-script = """
+dependencies = ["icu", "icu.dev", "libffi", "libffi.dev", "libxml2", "libxml2.dev"]
+script = '''
 DYNAMIC_INIT
 source="${COOKBOOK_SOURCE}/Sources/CoreFoundation"
-framework="${COOKBOOK_STAGE}/System/Library/Frameworks/CoreFoundation.framework"
-mkdir -p include "$framework/Versions/A"
-cp -r "$source/include" "$framework/Versions/A/Headers"
-ln -s A "$framework/Versions/Current"
-ln -s Versions/Current/Headers "$framework/Headers"
+puredarwin=/canopy/upstream/PureDarwin/src/Frameworks
+for framework in CoreFoundation/A Foundation/C; do
+    directory="${framework%/*}.framework"
+    mkdir -p "$directory/Versions/${framework#*/}/Headers"
+    ln -s "${framework#*/}" "$directory/Versions/Current"
+    ln -s Versions/Current/Headers "$directory/Headers"
+done
+# PureDarwin adds headers, but also has older copies of Swift's.
+find "$puredarwin/CoreFoundation" -name '*.h' -exec cp {} "CoreFoundation.framework/Headers/" ';'
+cp -r "$source"/include/* "CoreFoundation.framework/Headers/"
+find "$puredarwin/Foundation" -name '*.h' -exec cp {} "Foundation.framework/Headers/" ';'
+mkdir -p include
+ln -sfn "${COOKBOOK_SYSROOT}/usr/include/libxml2/libxml" include/libxml
 # Swift's copy of ICU has its headers in another directory.
 ln -sfn "${COOKBOOK_SYSROOT}/usr/include/unicode" include/_foundation_unicode
 sed 's/$(EXECUTABLE_NAME)/CoreFoundation/; s/$(CURRENT_PROJECT_VERSION)/6.4.4/' "$source/Info.plist" > Info.plist
-CFLAGS="${CPPFLAGS} -F${COOKBOOK_STAGE}/System/Library/Frameworks" cmake -G Ninja -S "${COOKBOOK_RECIPE}" -B . \
-    -DCF="$source" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+# CoreFoundation exports some of Foundation's classes and constants, so it is linked with a library that only has their names.
+lists="$puredarwin/../../nix/pkgs/apple/corefoundation.nix"
+{
+    for class in NSObject $(sed -n '/ nsReexportClasses =/,/];/p' "$lists" | grep -o '"NS[A-Za-z]*"' | tr -d '"'); do
+        printf '_OBJC_%s_$_%s\n' CLASS $class METACLASS $class
+    done
+    sed -n '/ nsReexportSymbols =/,/];/p' "$lists" | grep -o '"_[A-Za-z0-9_]*"' | tr -d '"'
+    echo '_OBJC_EHTYPE_$_NSException'
+} > reexports
+{ echo .data; grep -v '_NSObject$' reexports | sed 's/.*/.globl "&"\n"&": .quad 0/'; } > names.s
+CFLAGS="${CPPFLAGS} -F$PWD" OBJCFLAGS="${CPPFLAGS} -F$PWD" cmake -G Ninja -S "${COOKBOOK_RECIPE}" -B . \
+    -DCF="$source" -DPUREDARWIN=/canopy/upstream/PureDarwin -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_SYSROOT="${SDKROOT}" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET}"
 ninja
-rsync -a CoreFoundation.framework/ "$framework/"
-"""
+mkdir -p "${COOKBOOK_STAGE}/System/Library/Frameworks"
+rsync -a CoreFoundation.framework Foundation.framework "${COOKBOOK_STAGE}/System/Library/Frameworks/"
+'''
 
 [[optional-packages]]
 name = "dev"

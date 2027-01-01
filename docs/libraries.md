@@ -4,7 +4,7 @@ These libraries are [packages](packages.md) in `packages/recipes/libs`, and thos
 
 ## Libraries of macOS
 
-Programs for macOS expect these in every installation, so they are in every image, under the same names. [libSystem, libc++ and libobjc](libsystem.md) and [CoreFoundation, libicucore and libiconv](corefoundation.md) have their own notes.
+Programs for macOS expect these in every installation, so they are in every image, under the same names. [libSystem, libc++ and libobjc](libsystem.md) and [CoreFoundation, Foundation, libicucore and libiconv](corefoundation.md) have their own notes.
 
 | Library | Source |
 | --- | --- |

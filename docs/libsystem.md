@@ -46,7 +46,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 
 ## Limitations
 
-- Sending `copy` or another message of `NSObject` to a block fails, as CoreFoundation provides these on macOS. `Block_copy` works.
+- As on macOS, sending `copy` to a block needs CoreFoundation. `Block_copy` works without it.
 - Compared with macOS, libm lacks the variants for `#pragma STDC FENV_ACCESS`, half precision and the geometric functions of `<simd/simd.h>`. Most functions that no public header declares are missing throughout libSystem.
 - CommonCrypto has no public-key cryptography, big numbers or SHA-3.
 - There is no shared cache, so dyld loads each library from its own file, and the kernel logs two messages about it for every program that starts, unless `vm.shared_region_trace_level` is 0, which the init system sets.

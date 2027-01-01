@@ -1,0 +1,2093 @@
+Add PureDarwin's support for Objective-C, which lets Foundation and its classes share CoreFoundation's objects
+---
+--- a/Sources/CoreFoundation/CFApplicationPreferences.c
++++ b/Sources/CoreFoundation/CFApplicationPreferences.c
+@@ -669,3 +669,8 @@
+     updateDictRep(self);
+     __CFUnlock(&__CFApplicationPreferencesLock);
+ }
++
++// PureDarwin has no managed preferences, so no value is ever forced by policy
++Boolean CFPreferencesAppValueIsForced(CFStringRef key, CFStringRef applicationID) {
++    return false;
++}
+--- a/Sources/CoreFoundation/CFArray.c
++++ b/Sources/CoreFoundation/CFArray.c
+@@ -8,6 +8,8 @@
+ 	Responsibility: Michael LeHew
+ */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFArray.h"
+ #include "CFPriv.h"
+ #include "CFInternal.h"
+@@ -468,6 +470,12 @@
+     return __CFArrayGetCount(array);
+ }
+ 
++// Foundation's bridged class asks before a mutator, as macOS raises on an immutable array
++CF_EXPORT Boolean _CFArrayIsMutable(CFArrayRef array) {
++    __CFGenericValidateType(array, CFArrayGetTypeID());
++    return __CFArrayGetType(array) != __kCFArrayImmutable;
++}
++
+ CFIndex CFArrayGetCount(CFArrayRef array) {
+     CF_SWIFT_FUNCDISPATCHV(CFArrayGetTypeID(), CFIndex, (CFSwiftRef)array, NSArray.count);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFArray, CFIndex, (NSArray *)array, count);
+@@ -508,6 +516,7 @@
+ 
+ const void *CFArrayGetValueAtIndex(CFArrayRef array, CFIndex idx) {
+     CF_SWIFT_FUNCDISPATCHV(CFArrayGetTypeID(), const void *, (CFSwiftRef)array, NSArray.objectAtIndex, idx);
++    CF_OBJC_FUNCDISPATCHV(CFArrayGetTypeID(), const void *, (NSArray *)array, objectAtIndex:(NSUInteger)idx);
+     
+     
+ #if !CF_ARRAY_ALWAYS_BRIDGE
+@@ -965,7 +974,7 @@
+     Boolean immutable = false;
+     if (CF_IS_OBJC(_kCFRuntimeIDCFArray, array)) {
+         BOOL result;
+-        result = CF_OBJC_CALLV((NSMutableArray *)array, isKindOfClass:[NSMutableArray class]);
++        result = CF_OBJC_CALLV((NSMutableArray *)array, isKindOfClass:objc_getClass("NSMutableArray"));
+         immutable = !result;
+     } else if (CF_IS_SWIFT(_kCFRuntimeIDCFArray, array)) {
+ #if DEPLOYMENT_RUNTIME_SWIFT
+@@ -1035,5 +1044,3 @@
+ 	CFArrayAppendValue(array, CFArrayGetValueAtIndex(otherArray, idx));
+     }
+ }
+-
+-
+--- a/Sources/CoreFoundation/CFBag.c
++++ b/Sources/CoreFoundation/CFBag.c
+@@ -8,6 +8,8 @@
+  Responsibility: Michael LeHew
+  */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFBag.h"
+ #include "CFInternal.h"
+ #include "CFRuntime_Internal.h"
+--- a/Sources/CoreFoundation/CFBase.c
++++ b/Sources/CoreFoundation/CFBase.c
+@@ -394,6 +394,9 @@
+     {0, NULL, NULL, NULL, NULL, __CFAllocatorNullAllocate, __CFAllocatorNullReallocate, NULL, NULL}
+ };
+ 
++// the version apps compare against kCFCoreFoundationVersionNumber10_* constants, a macOS 26 level one (the JDK reads it)
++double kCFCoreFoundationVersionNumber = 4040.0;
++
+ const CFAllocatorRef kCFAllocatorDefault = NULL;
+ const CFAllocatorRef kCFAllocatorSystemDefault = &__kCFAllocatorSystemDefault;
+ const CFAllocatorRef kCFAllocatorMalloc = &__kCFAllocatorMalloc;
+@@ -583,6 +586,22 @@
+     CFAllocatorAllocateCallBack allocateFunc;
+     void *newptr = NULL;
+ 
++    // Under DEPLOYMENT_RUNTIME_OBJC, the `_cfisa == __CFISAForCFAllocator()`
++    // check just below depends on __CFRuntimeObjCClassTable being
++    // populated (see __CFInitialize's DEPLOYMENT_RUNTIME_OBJC branch in
++    // CFRuntime.c). Nothing else in this file calls __CFInitialize()
++    // defensively - it relies entirely on the constructor attribute having
++    // already run - and if this is ever reached before that (e.g. from
++    // another dylib's own early static initializer), the table read
++    // returns 0 while kCFAllocatorSystemDefault's compile-time-baked
++    // _cfisa is the real __NSCFType class pointer, are unequal, and this
++    // function misinterprets a real CFAllocator as a malloc_zone_t
++    // (`return malloc_zone_malloc((malloc_zone_t*)allocator, size)` below)
++    // - which then recurses back in here via CF's own bootstrap path,
++    // overflowing the stack. __CFInitialize is idempotent, so this is free
++    // once the constructor really has already run.
++    __CFInitialize();
++
+     if (0 < size) {
+     if (NULL == allocator) {
+ 	allocator = __CFGetDefaultAllocator();
+@@ -812,6 +831,7 @@
+ struct __CFNull _CF_CONSTANT_OBJECT_BACKING __kCFNull = {
+     INIT_CFRUNTIME_BASE_WITH_CLASS(NSNull, _kCFRuntimeIDCFNull)
+ };
++
+ const CFNullRef kCFNull = &__kCFNull;
+ 
+ static CFStringRef __CFNullCopyDescription(CFTypeRef cf) {
+--- a/Sources/CoreFoundation/CFBundle_Locale.c
++++ b/Sources/CoreFoundation/CFBundle_Locale.c
+@@ -582,7 +582,12 @@
+     os_unfair_lock_lock(&_CFBundleUserLanguagesLock);
+     
+     if (_CFBundleUserLanguages == NULL) {
+-        CFArrayRef preferencesArray = NULL;
++        // the user's AppleLanguages, the global domain included, as Apple's CF reads them
++        CFArrayRef preferencesArray = (CFArrayRef)CFPreferencesCopyAppValue(CFSTR("AppleLanguages"), kCFPreferencesCurrentApplication);
++        if (preferencesArray && CFGetTypeID(preferencesArray) != CFArrayGetTypeID()) {
++            CFRelease(preferencesArray);
++            preferencesArray = NULL;
++        }
+         if (__CFAppleLanguages) {
+             CFDataRef data;
+             CFIndex length = strlen((const char *)__CFAppleLanguages);
+--- a/Sources/CoreFoundation/CFCalendar.c
++++ b/Sources/CoreFoundation/CFCalendar.c
+@@ -19,6 +19,9 @@
+ #include "CFDateInterval.h"
+ #include <assert.h>
+ 
++// posted at midnight, the name Foundation uses
++CONST_STRING_DECL(NSCalendarDayChangedNotification, "NSCalendarDayChangedNotification")
++
+ 
+ // This avoids having to use a deprecated enum value throughout the implementation
+ enum {
+@@ -467,7 +470,7 @@
+     ICU_LOG("                // __CFCalendarSetupCal exit\n");
+ }
+ 
+-CF_PRIVATE Boolean _CFCalendarIsDateInWeekend(CFCalendarRef calendar, CFDateRef date) {
++CF_CROSS_PLATFORM_EXPORT Boolean _CFCalendarIsDateInWeekend(CFCalendarRef calendar, CFDateRef date) {
+     if (calendar->_cal == NULL) {
+         __CFCalendarSetupCal(calendar);
+     }
+@@ -3009,4 +3012,3 @@
+ CF_PRIVATE CFCalendarRef _CFCalendarCreateCoWWithIdentifier(CFStringRef identifier) {
+     return CFCalendarCreateWithIdentifier(kCFAllocatorSystemDefault, identifier);
+ }
+-
+--- a/Sources/CoreFoundation/CFData.c
++++ b/Sources/CoreFoundation/CFData.c
+@@ -8,6 +8,8 @@
+ 	Responsibility: Kevin Perry
+ */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFBase.h"
+ #include "CFData.h"
+ #include "CFPriv.h"
+@@ -293,6 +295,8 @@
+     return bytes;
+ }
+ 
++
++
+ static void __CFDataDeallocate(CFTypeRef cf) {
+     CFMutableDataRef data = (CFMutableDataRef)cf;
+     if (!__CFDataBytesInline(data) && !__CFDataDontDeallocate(data)) {
+--- a/Sources/CoreFoundation/CFDictionary.c
++++ b/Sources/CoreFoundation/CFDictionary.c
+@@ -8,6 +8,8 @@
+  Responsibility: Michael LeHew
+  */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFDictionary.h"
+ #include "CFInternal.h"
+ #include "CFBasicHash.h"
+--- a/Sources/CoreFoundation/CFError.c
++++ b/Sources/CoreFoundation/CFError.c
+@@ -8,6 +8,8 @@
+ 	Responsibility: Ali Ozer
+ */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFError.h"
+ #include "CFError_Private.h"
+ #include "CFInternal.h"
+--- a/Sources/CoreFoundation/CFICUConverters.c
++++ b/Sources/CoreFoundation/CFICUConverters.c
+@@ -67,7 +67,18 @@
+ 
+     if (kCFStringEncodingUnicode != (encoding & 0x0F00)) codepage = __CFStringEncodingGetWindowsCodePage(encoding); // we don't use codepage for UTF to avoid little endian weirdness of Windows
+ 
+-    if ((0 != codepage) && (snprintf(buffer, STACK_BUFFER_SIZE, "windows-%d", codepage) < STACK_BUFFER_SIZE) && (NULL != (result = ucnv_getAlias(buffer, 0, &errorCode)))) return result;
++    if ((0 != codepage) && (snprintf(buffer, STACK_BUFFER_SIZE, "windows-%d", codepage) < STACK_BUFFER_SIZE) && (NULL != (result = ucnv_getAlias(buffer, 0, &errorCode)))) {
++        // PureDarwin: ICU's alias table lists converters its default data leaves out, windows-51932 for one, the
++        // canonical name then finds the one that is there
++        UConverter *converter = ucnv_open(result, &errorCode);
++
++        if (NULL != converter) {
++            ucnv_close(converter);
++            return result;
++        }
++        errorCode = U_ZERO_ERROR;
++        result = NULL;
++    }
+ 
+     if (__CFStringEncodingGetCanonicalName(encoding, buffer, STACK_BUFFER_SIZE)) result = ucnv_getAlias(buffer, 0, &errorCode);
+ 
+--- a/Sources/CoreFoundation/CFKnownLocations.c
++++ b/Sources/CoreFoundation/CFKnownLocations.c
+@@ -43,14 +43,16 @@
+             // passthrough to:
+         case _kCFKnownLocationUserByName: {
+             CFURLRef home = CFCopyHomeDirectoryURLForUser(username);
+-            location = CFURLCreateWithFileSystemPathRelativeToBase(kCFAllocatorSystemDefault, CFSTR("/Library/Preferences"), kCFURLPOSIXPathStyle, true, home);
++            // relative, an absolute path would drop home and land in /Library/Preferences
++            location = CFURLCreateWithFileSystemPathRelativeToBase(kCFAllocatorSystemDefault, CFSTR("Library/Preferences"), kCFURLPOSIXPathStyle, true, home);
+             CFRelease(home);
+             
+             break;
+         }
+             
+     }
+-#elif !DEPLOYMENT_RUNTIME_OBJC && !TARGET_OS_WIN32 && !TARGET_OS_ANDROID
++// Argon on Linux keeps the XDG paths with the ObjC runtime on
++#elif TARGET_OS_LINUX || (!DEPLOYMENT_RUNTIME_OBJC && !TARGET_OS_WIN32 && !TARGET_OS_ANDROID)
+     
+ /*
+  Building for an OS that uses the FHS, BSD's hier(7), and/or the XDG specification for paths:
+--- a/Sources/CoreFoundation/CFLocale.c
++++ b/Sources/CoreFoundation/CFLocale.c
+@@ -10,6 +10,7 @@
+ 
+ // Note the header file is in the OpenSource set (stripped to almost nothing), but not the .c file
+ 
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFLocale.h"
+ #include "CFLocale_Private.h"
+ #include "CFString.h"
+@@ -60,6 +61,7 @@
+ CF_PRIVATE CFCalendarRef _CFCalendarCreateCoWWithIdentifier(CFStringRef identifier);
+ 
+ CONST_STRING_DECL(kCFLocaleCurrentLocaleDidChangeNotification, "kCFLocaleCurrentLocaleDidChangeNotification")
++CONST_STRING_DECL(NSCurrentLocaleDidChangeNotification, "kCFLocaleCurrentLocaleDidChangeNotification")
+ 
+ CF_PRIVATE void __CFLocalePrefsChanged(CFNotificationCenterRef, void *, CFStringRef, const void *, CFDictionaryRef);
+ 
+@@ -160,12 +162,12 @@
+ };
+  
+ CF_PRIVATE Boolean __CFLocaleGetDoesNotRequireSpecialCaseHandling(struct __CFLocale *locale) {
+-    CF_OBJC_FUNCDISPATCHV(CFLocaleGetTypeID(), Boolean, (NSLocale *)locale, _doesNotRequireSpecialCaseHandling);
++    if (CF_IS_OBJC(CFLocaleGetTypeID(), locale)) return false;
+     return locale->_doesNotRequireSpecialCaseHandling;
+ }
+ 
+ CF_PRIVATE void __CFLocaleSetDoesNotRequireSpecialCaseHandling(struct __CFLocale *locale) {
+-    CF_OBJC_FUNCDISPATCHV(CFLocaleGetTypeID(), void, (NSLocale *)locale, _setDoesNotRequireSpecialCaseHandling);
++    if (CF_IS_OBJC(CFLocaleGetTypeID(), locale)) return;
+     locale->_doesNotRequireSpecialCaseHandling = true;
+ }
+ 
+@@ -333,7 +335,9 @@
+ 
+ 
+ #if TARGET_OS_OSX && !DEPLOYMENT_RUNTIME_SWIFT
+-#define FALLBACK_LOCALE_NAME CFSTR("")
++// The empty identifier is only safe when the AppleLocale preference lookup in
++// _CFLocaleCopyCurrentGuts() supplies a real name
++#define FALLBACK_LOCALE_NAME CFSTR("en_US")
+ #elif TARGET_OS_IPHONE
+ #define FALLBACK_LOCALE_NAME CFSTR("en_US")
+ #elif TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_BSD || DEPLOYMENT_RUNTIME_SWIFT
+@@ -647,6 +651,30 @@
+     return locale;
+ }
+ 
++// the user's format overrides from the global domain, the keys CFDateFormatter and CFNumberFormatter read
++static CFDictionaryRef __CFLocaleCopyFormatPrefs(void) {
++    static const CFStringRef keys[] = {
++        CFSTR("AppleICUForce24HourTime"), CFSTR("AppleICUForce12HourTime"), CFSTR("AppleFirstWeekday"),
++        CFSTR("AppleMinDaysInFirstWeek"), CFSTR("AppleICUDateFormatStrings"), CFSTR("AppleICUTimeFormatStrings"),
++        CFSTR("AppleICUDateTimeSymbols"), CFSTR("AppleICUNumberSymbols"), CFSTR("AppleMetricUnits"),
++        CFSTR("AppleMeasurementUnits"), CFSTR("AppleTemperatureUnit"), CFSTR("AppleLanguages"),
++    };
++    CFMutableDictionaryRef prefs = CFDictionaryCreateMutable(kCFAllocatorSystemDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
++
++    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
++        CFPropertyListRef value = CFPreferencesCopyAppValue(keys[i], kCFPreferencesCurrentApplication);
++        if (value) {
++            CFDictionarySetValue(prefs, keys[i], value);
++            CFRelease(value);
++        }
++    }
++    if (CFDictionaryGetCount(prefs) == 0) {
++        CFRelease(prefs);
++        return NULL;
++    }
++    return prefs;
++}
++
+ static CFLocaleRef _CFLocaleCopyCurrentGuts(CFStringRef name, Boolean useCache, CFDictionaryRef overridePrefs, Boolean disableBundleMatching) {
+     /*
+      NOTE: calling any CFPreferences function, or any function which calls into a CFPreferences function, *except* for __CFXPreferencesCopyCurrentApplicationStateWithDeadlockAvoidance (and accepting backstop values if its outparam is false), will deadlock. This is because CFPreferences calls os_log_*, which calls -descriptionWithLocale:, which calls CFLocaleCopyCurrent.
+@@ -657,13 +685,33 @@
+     // even though the preference lookup is relatively quick, as there are
+     // things which call this function thousands or millions of times in
+     // a short period.
+-    if (!name) {
+-#if 0 // TARGET_OS_MAC || TARGET_OS_WIN32 || TARGET_OS_LINUX || TARGET_OS_BSD
+-        name = (CFStringRef)CFPreferencesCopyAppValue(CFSTR("AppleLocale"), kCFPreferencesCurrentApplication);
++    // the cached locale answers the frequent calls before any preference is read
++    if (!name && useCache && !disableBundleMatching) {
++        CFLocaleRef cached = _cachedCurrentLocale();
++        if (cached) {
++#if DEPLOYMENT_RUNTIME_SWIFT
++            CFRetain(cached);
+ #endif
+-    } else {
++            return cached;
++        }
++    }
++
++    // CFPreferences can log, and logging formats with the current locale, so a nested call takes the fallback
++    static _Thread_local Boolean readingPrefs = false;
++    CFDictionaryRef prefs = NULL;
++    if (!readingPrefs && !overridePrefs) {
++        readingPrefs = true;
++        if (!name)
++            name = (CFStringRef)CFPreferencesCopyAppValue(CFSTR("AppleLocale"), kCFPreferencesCurrentApplication);
++        else
++            CFRetain(name);
++        prefs = __CFLocaleCopyFormatPrefs();
++        readingPrefs = false;
++    } else if (name) {
+         CFRetain(name);
+     }
++    if (overridePrefs)
++        prefs = (CFDictionaryRef)CFRetain(overridePrefs);
+     if (name && (CFStringGetTypeID() == CFGetTypeID(name))) {
+         ident = CFLocaleCreateCanonicalLocaleIdentifierFromString(kCFAllocatorSystemDefault, name);
+         if (os_log_debug_enabled(_CFOSLog())) {
+@@ -702,13 +750,12 @@
+ #if DEPLOYMENT_RUNTIME_SWIFT
+             CFRetain(cached); // In Swift, this object isn't immortal and needs to be correctly memory-managed.
+ #endif
+-            
++            if (ident) CFRelease(ident);
++            if (prefs) CFRelease(prefs);
+             return cached;
+         }
+     }
+     
+-    CFDictionaryRef prefs = NULL;
+-    
+     struct __CFLocale *locale;
+     uint32_t size = sizeof(struct __CFLocale) - sizeof(CFRuntimeBase);
+     locale = (struct __CFLocale *)_CFRuntimeCreateInstance(kCFAllocatorSystemDefault, CFLocaleGetTypeID(), size, NULL);
+@@ -779,7 +826,12 @@
+ }
+ 
+ CF_PRIVATE CFDictionaryRef __CFLocaleGetPrefs(CFLocaleRef locale) {
+-    CF_OBJC_FUNCDISPATCHV(CFLocaleGetTypeID(), CFDictionaryRef, (NSLocale *)locale, _prefs);
++    // +autoupdatingCurrentLocale has the current locale's preferences, a subclass for another locale has none
++    if (CF_IS_OBJC(CFLocaleGetTypeID(), locale)) {
++        CFLocaleRef current = (CFLocaleRef)CFAutorelease(CFLocaleCopyCurrent());
++        CFStringRef identifier = CFLocaleGetIdentifier(locale);
++        return identifier && CFEqual(identifier, current->_identifier) ? current->_prefs : NULL;
++    }
+     return locale->_prefs;
+ }
+ 
+@@ -1243,6 +1295,25 @@
+     }
+     CFArrayRef result = _CFLocaleCopyPreferredLanguagesFromPrefs(languagesArray);
+     if (languagesArray) CFRelease(languagesArray);
++    if (CFArrayGetCount(result) == 0) {
++        // no AppleLanguages: the language of the POSIX locale, else English, so the list is never empty
++        const char *env = __CFgetenv("LC_ALL");
++        if (!env || !*env) env = __CFgetenv("LC_MESSAGES");
++        if (!env || !*env) env = __CFgetenv("LANG");
++        CFStringRef ident = NULL;
++        if (env && *env && strcmp(env, "C") && strcmp(env, "POSIX")) {
++            char lang[64];
++            strlcpy(lang, env, sizeof(lang));
++            lang[strcspn(lang, ".@")] = 0;
++            CFStringRef str = CFStringCreateWithCString(kCFAllocatorSystemDefault, lang, kCFStringEncodingUTF8);
++            if (str) {
++                ident = CFLocaleCreateCanonicalLanguageIdentifierFromString(kCFAllocatorSystemDefault, str);
++                CFRelease(str);
++            }
++        }
++        CFArrayAppendValue((CFMutableArrayRef)result, ident ? ident : CFSTR("en"));
++        if (ident) CFRelease(ident);
++    }
+     return result;
+ }
+ 
+@@ -1681,7 +1752,7 @@
+     UMeasurementSystem output = UMS_SI;    // Default is Metric
+     bool done = false;
+ #if TARGET_OS_MAC
+-    if (user) {
++    if (user && locale->_prefs) {
+         CFTypeRef metricPref = CFDictionaryGetValue(locale->_prefs, _metricUnitsKey);
+         CFTypeRef measurementPref = CFDictionaryGetValue(locale->_prefs, _measurementUnitsKey);
+         done = __CFLocaleGetMeasurementSystemForPreferences(metricPref, measurementPref, &output);
+@@ -1736,7 +1807,7 @@
+     bool celsius = true;    // Default is Celsius
+     bool done = false;
+ #if TARGET_OS_MAC
+-    if (user) {
++    if (user && locale->_prefs) {
+         CFTypeRef temperatureUnitPref = CFDictionaryGetValue(locale->_prefs, _temperatureUnitKey);
+         done = _CFLocaleGetTemperatureUnitForPreferences(temperatureUnitPref, &celsius);
+     }
+--- a/Sources/CoreFoundation/CFNumber.c
++++ b/Sources/CoreFoundation/CFNumber.c
+@@ -8,6 +8,8 @@
+ 	Responsibility: Ali Ozer
+ */
+ 
++// numbers that are not CF instances (constant literals, NSNumber subclasses) answer through Objective-C
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFBase.h"
+ #include "CFNumber.h"
+ #include "CFInternal.h"
+@@ -428,6 +430,7 @@
+ };
+ static const CFNumberRef kCFNumberFloat64One = &__kCFNumberFloat64One;
+ 
++
+ static const struct {
+     uint16_t canonicalType:5;	// canonical fixed-width type
+     uint16_t floatBit:1;	// is float
+@@ -1179,7 +1182,7 @@
+     CFNumberType type;
+ #if DEPLOYMENT_RUNTIME_OBJC
+     if (CF_IS_OBJC(_kCFRuntimeIDCFNumber, (const void *)number)) {
+-        type = (CFNumberType)[(NSNumber *)number _cfNumberType];
++        type = (CFNumberType)CF_OBJC_CALLV(number, _cfNumberType);
+     } else {
+ #endif
+          __CFAssertIsNumber(number);
+--- a/Sources/CoreFoundation/CFPreferences.c
++++ b/Sources/CoreFoundation/CFPreferences.c
+@@ -789,3 +789,37 @@
+ }
+ 
+ const _CFPreferencesDomainCallBacks __kCFVolatileDomainCallBacks = {createVolatileDomain, freeVolatileDomain, fetchVolatileValue, writeVolatileValue, synchronizeVolatileDomain, getVolatileKeysAndValues, copyVolatileDomainDictionary, NULL};
++
++// the preferences daemon SPI that defaults(1) calls, with no daemon here these do nothing or find nothing
++void _CFPrefSetInvalidPropertyListDeletionEnabled(Boolean enabled) {
++    (void)enabled;
++}
++
++CFDictionaryRef _CFPreferencesCopyApplicationMap(CFStringRef userName, CFStringRef hostName) {
++    (void)userName;
++    (void)hostName;
++    return CFDictionaryCreate(kCFAllocatorSystemDefault, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
++}
++
++CFURLRef _CFPreferencesCopyInUseContainerURLMatchingApplication(CFStringRef applicationID) {
++    (void)applicationID;
++    return NULL;
++}
++
++void _CFPreferencesFlushCachesForIdentifier(CFStringRef applicationID, CFStringRef userName) {
++    (void)applicationID;
++    (void)userName;
++    CFPreferencesFlushCaches();
++}
++
++void _CFPrefsSetSynchronizeIsSynchronous(Boolean synchronous) {
++    (void)synchronous;
++}
++
++void _CFPrefsSynchronizeForProcessTermination(void) {
++    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
++}
++
++CFStringRef _CFXPreferencesGetByHostIdentifierString(void) {
++    return NULL;
++}
+--- a/Sources/CoreFoundation/CFRunLoop.c
++++ b/Sources/CoreFoundation/CFRunLoop.c
+@@ -97,7 +97,9 @@
+ typedef struct voucher_s *voucher_t;
+ 
+ extern voucher_t _Nullable voucher_copy(void);
++#if !DEPLOYMENT_RUNTIME_OBJC // os/object.h has it
+ extern void os_release(void *object);
++#endif
+ 
+ extern mach_port_t _dispatch_get_main_queue_port_4CF(void);
+ 
+@@ -981,17 +983,21 @@
+ // When `rl` is 0, will push an ARP unconditionally. A hack to facilitate places where we had ARPs before.
+ static inline uintptr_t __CFRunLoopPerCalloutARPBegin(CFRunLoopRef rl) {
+ #if DEPLOYMENT_RUNTIME_OBJC
+-    return !rl || rl->_perCalloutARP ? _CFAutoreleasePoolPush() : 0;
++    return !rl || rl->_perCalloutARP ? (uintptr_t)objc_autoreleasePoolPush() : 0;
+ #else
+     return 0;
+ #endif
+ }
+ 
++#if DEPLOYMENT_RUNTIME_OBJC
++#include <Foundation/NSException.h>
++#endif
++
+ static inline void __CFRunLoopPerCalloutARPEnd(const uintptr_t pool) {
+ #if DEPLOYMENT_RUNTIME_OBJC
+     if (pool) {
+         @try {
+-            _CFAutoreleasePoolPop(pool);
++            objc_autoreleasePoolPop((void *)pool);
+         } @catch (NSException *e) {
+             os_log_error(_CFOSLog(), "Caught exception during runloop's autorelease pool drain of client objects %{public}@: %{private}@ userInfo: %{private}@", e.name, e.reason, e.userInfo);
+             objc_terminate();
+--- a/Sources/CoreFoundation/CFRuntime.c
++++ b/Sources/CoreFoundation/CFRuntime.c
+@@ -9,8 +9,11 @@
+ */
+ 
+ #define ENABLE_ZOMBIES 1
++// CFGetTypeID, CFEqual, CFHash and friends message non-CF objects
++#define CF_OBJC_DISPATCH_ENABLED 1
+ 
+ #include "CFBase.h"
++#include "CFObjCMessage.h"
+ #include "CFRuntime.h"
+ #include "CFRuntime_Internal.h"
+ #include "CFInternal.h"
+@@ -22,6 +25,9 @@
+ #include "CFUUID.h"
+ #include "CFCalendar.h"
+ #include "CFURLComponents.h"
++#if TARGET_OS_LINUX
++#include <dlfcn.h>
++#endif
+ #if TARGET_OS_MAC
+ #include <dlfcn.h>
+ #include <mach-o/dyld.h>
+@@ -273,7 +279,20 @@
+ // The constant string class reference is set at link time to _NSCFConstantString
+ void *__CFConstantStringClassReferencePtr = &_CF_CONSTANT_STRING_SWIFT_CLASS;
+ #else
+-#ifndef __CONSTANT_CFSTRINGS__
++#if DEPLOYMENT_RUNTIME_OBJC
++// with Foundation linked upward the symbol is Foundation's NSCFString class, re-exported from here,
++// so every CFSTR in every image gets a real isa
++#if PD_CF_STRING_CLASS_FROM_FOUNDATION
++extern int __CFConstantStringClassReference[];
++#elif TARGET_RT_64_BIT
++__attribute__((weak)) int __CFConstantStringClassReference[24] = {0};
++#else
++__attribute__((weak)) int __CFConstantStringClassReference[12] = {0};
++#endif
++
++void *__CFConstantStringClassReferencePtr = NULL;
++#else
++#if !__CONSTANT_CFSTRINGS__
+ // Compiler uses this symbol name; must match compiler built-in decl, so we use 'int'
+ #if TARGET_RT_64_BIT
+ int __CFConstantStringClassReference[24] = {0};
+@@ -290,6 +309,7 @@
+ 
+ void *__CFConstantStringClassReferencePtr = NULL;
+ #endif
++#endif
+ 
+ Boolean _CFIsObjC(CFTypeID typeID, void *obj) {
+     return CF_IS_OBJC(typeID, obj);
+@@ -319,10 +339,116 @@
+     return typeID;
+ }
+ 
++#if DEPLOYMENT_RUNTIME_OBJC
++// every class CF has stamped on an instance, append-only so CF_IS_OBJC can read it without the lock
++#define __CFOwnedClassMax 128
++static _Atomic(uintptr_t) __CFOwnedClasses[__CFOwnedClassMax];
++static _Atomic(int) __CFOwnedClassCount = 0;
++
++// caller holds __CFBigRuntimeFunnel
++static void __CFAddCFOwnedClass(uintptr_t cls) {
++    int n = atomic_load(&__CFOwnedClassCount);
++
++    if (cls == 0)
++        return;
++    for (int i = 0; i < n; i++) {
++        if (atomic_load(&__CFOwnedClasses[i]) == cls)
++            return;
++    }
++    if (n == __CFOwnedClassMax)
++        HALT;
++    atomic_store(&__CFOwnedClasses[n], cls);
++    atomic_store(&__CFOwnedClassCount, n + 1);
++}
++
++
++CF_PRIVATE Boolean __CFIsCFOwnedClass(uintptr_t cls) {
++    int n = atomic_load(&__CFOwnedClassCount);
++
++    for (int i = 0; i < n; i++) {
++        if (atomic_load(&__CFOwnedClasses[i]) == cls)
++            return true;
++    }
++    return false;
++}
++
++// cls is the instance's isa. libobjc2 gives an object a hidden subclass of its class for @synchronized and for
++// associated objects, a CF instance with one is still CF's: its visible class is the bridged one under the hidden one
++CF_PRIVATE Boolean __CFIsCFOwnedInstance(const void *object, uintptr_t cls) {
++    if (__CFIsCFOwnedClass(cls))
++        return true;
++    return false;
++}
++
++
++
++void _CFRuntimeBridgeClasses(CFTypeID cf_typeID, const char *cls_name) {
++    __CFLock(&__CFBigRuntimeFunnel);
++    Class cls_ref = objc_getFutureClass(cls_name);
++    __CFRuntimeObjCClassTable[cf_typeID] = (uintptr_t)cls_ref;
++    __CFAddCFOwnedClass((uintptr_t)cls_ref);
++    __CFUnlock(&__CFBigRuntimeFunnel);
++}
++
++DECLARE_STATIC_CLASS_REF(__NSCFType);
++DECLARE_STATIC_CLASS_REF(__NSCFBoolean);
++DECLARE_STATIC_CLASS_REF(__NSCFNumber);
++DECLARE_STATIC_CLASS_REF(NSNull);
++
++static pthread_key_t __CFObjCDispatchKey;
++static pthread_once_t __CFObjCDispatchKeyOnce = PTHREAD_ONCE_INIT;
++static _Atomic(int) __CFObjCDispatchWarnings = 0;
++
++static void __CFObjCDispatchKeyInit(void) {
++    pthread_key_create(&__CFObjCDispatchKey, NULL);
++}
++
++static Boolean __CFObjCDispatchEnter(__CFObjCDispatchFrame *frame, const void *obj, const char *fn, Boolean warn) {
++    pthread_once(&__CFObjCDispatchKeyOnce, __CFObjCDispatchKeyInit);
++    __CFObjCDispatchFrame *top = (__CFObjCDispatchFrame *)pthread_getspecific(__CFObjCDispatchKey);
++
++    // frames below this one on the stack were left behind by an exception unwinding past CF
++    while (top != NULL && (uintptr_t)top <= (uintptr_t)frame)
++        top = top->prev;
++    for (__CFObjCDispatchFrame *f = top; f != NULL; f = f->prev) {
++        if (f->obj == obj && f->fn == fn) {
++            if (warn && atomic_fetch_add(&__CFObjCDispatchWarnings, 1) < 8)
++                CFLog(kCFLogLevelWarning, CFSTR("*** %s: -[%s] came back to CF for the same object, reading it as a CF object"), fn, object_getClassName((id)obj));
++            pthread_setspecific(__CFObjCDispatchKey, top);
++            return false;
++        }
++    }
++    frame->obj = obj;
++    frame->fn = fn;
++    frame->prev = top;
++    pthread_setspecific(__CFObjCDispatchKey, frame);
++    return true;
++}
++
++CF_PRIVATE Boolean _CFObjCDispatchEnter(__CFObjCDispatchFrame *frame, const void *obj, const char *fn) {
++    return __CFObjCDispatchEnter(frame, obj, fn, true);
++}
++
++// the bridged classes' own -retain, -hash and friends call back into CF: a subclass instance that is not a CF object then gets NSObject's behaviour
++#define __CFObjCGeneric(obj, message, fallback) ({ \
++    __attribute__((cleanup(_CFObjCDispatchLeave))) __CFObjCDispatchFrame __cfObjCFrame = { 0 }; \
++    __CFObjCDispatchEnter(&__cfObjCFrame, (const void *)(obj), __func__, false) ? (message) : (fallback); \
++})
++
++CF_PRIVATE void _CFObjCDispatchLeave(__CFObjCDispatchFrame *frame) {
++    if (frame->obj != NULL)
++        pthread_setspecific(__CFObjCDispatchKey, frame->prev);
++}
++#endif
++
+ void _CFRuntimeBridgeTypeToClass(CFTypeID cf_typeID, const void *cls_ref) {
+     os_unfair_lock_lock(&__CFBigRuntimeFunnel);
+     __CFRuntimeObjCClassTable[cf_typeID] = (uintptr_t)cls_ref;
+     os_unfair_lock_unlock(&__CFBigRuntimeFunnel);
++#if DEPLOYMENT_RUNTIME_OBJC
++    __CFAddCFOwnedClass((uintptr_t)cls_ref);
++#endif
++    __CFUnlock(&__CFBigRuntimeFunnel);
+ }
+ 
+ const CFRuntimeClass * _CFRuntimeGetClassWithTypeID(CFTypeID typeID) {
+@@ -547,7 +673,12 @@
+         memory->_cfinfoa = (uint32_t)((1 << 24) | typeIDMasked | usesDefaultAllocatorMasked);
+     }
+ #endif
++
++#if DEPLOYMENT_RUNTIME_OBJC
++    object_setClass((id)memory, (Class)__CFISAForTypeID(typeID));
++#else
+     memory->_cfisa = __CFISAForTypeID(typeID);
++#endif
+     if (NULL != cls->init) {
+ 	(cls->init)(memory);
+     }
+@@ -591,6 +722,11 @@
+     }
+ #endif
+     memory->_cfisa = 0;
++#if DEPLOYMENT_RUNTIME_OBJC
++    object_setClass((id)memory, (Class)__CFISAForTypeID(typeID));
++#else
++    memory->_cfisa = __CFISAForTypeID(typeID);
++#endif
+     if (NULL != cfClass->init) {
+        (cfClass->init)(memory);
+     }
+@@ -623,6 +759,15 @@
+     if (_CFTypeGetClass(cf) != __CFISAForTypeID(newTypeID)) {
+         ((CFSwiftRef)cf)->isa = (uintptr_t)__CFISAForTypeID(newTypeID);
+     }
++#elif DEPLOYMENT_RUNTIME_OBJC
++    // Collections are built as a CFBasicHash and only then re-typed to
++    // CFDictionary/CFSet, so the isa object_setClass() stamped at creation is
++    // still CFBasicHash's bridge class. Without this the retyped object keeps
++    // the generic __NSCFType and every bridged Foundation selector - e.g.
++    // -objectForKeyedSubscript: - fails as unrecognized.
++    if ((uintptr_t)object_getClass((id)cf) != __CFISAForTypeID(newTypeID)) {
++        object_setClass((id)cf, (Class)__CFISAForTypeID(newTypeID));
++    }
+ #endif
+ }
+ 
+@@ -722,17 +867,48 @@
+ 
+ #endif
+ 
++#if DEPLOYMENT_RUNTIME_OBJC
++
++// any object CF did not create, read before the typeID so a tagged pointer is never dereferenced
++static inline Boolean CFTYPE_IS_OBJC(const void *obj) {
++#if OBJC_HAVE_TAGGED_POINTERS
++    if (_objc_isTaggedPointer(obj))
++        return true;
++#endif
++    return CF_IS_OBJC(__CFGenericTypeID_inline(obj), obj);
++}
++
++#define CFTYPE_OBJC_FUNCDISPATCH0(rettype, obj, sel) do { \
++    if (CFTYPE_IS_OBJC(obj)) { \
++        __attribute__((cleanup(_CFObjCDispatchLeave))) __CFObjCDispatchFrame __cfObjCFrame = { 0 }; \
++        if (_CFObjCDispatchEnter(&__cfObjCFrame, (const void *)(obj), __func__)) \
++            return (rettype)[(id<__CFObjCDispatchTargets>)(obj) sel]; \
++    } \
++} while (0)
++#define CFTYPE_OBJC_FUNCDISPATCH1(rettype, obj, sel, a1) do { \
++    if (CFTYPE_IS_OBJC(obj)) { \
++        __attribute__((cleanup(_CFObjCDispatchLeave))) __CFObjCDispatchFrame __cfObjCFrame = { 0 }; \
++        if (_CFObjCDispatchEnter(&__cfObjCFrame, (const void *)(obj), __func__)) \
++            return (rettype)[(id<__CFObjCDispatchTargets>)(obj) sel(id)(a1)]; \
++    } \
++} while (0)
++
++#else
+ 
+ #define CFTYPE_IS_OBJC(obj) (false)
+ #define CFTYPE_OBJC_FUNCDISPATCH0(rettype, obj, sel) do {} while (0)
+ #define CFTYPE_OBJC_FUNCDISPATCH1(rettype, obj, sel, a1) do {} while (0)
+ 
++#endif
++
+ 
+ CFTypeID CFGetTypeID(CFTypeRef cf) {
+ #if defined(DEBUG)
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFGetTypeID() called with NULL ***"); HALT; }
+ #endif
+-    CFTYPE_OBJC_FUNCDISPATCH0(CFTypeID, cf, _cfTypeID);
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return __CFObjCGeneric(cf, (CFTypeID)[(id<__CFObjCDispatchTargets>)cf _cfTypeID], (CFTypeID)_kCFRuntimeIDCFType);
++#endif
+     CFTYPE_SWIFT_FUNCDISPATCH0(CFTypeID, cf, NSObject._cfTypeID);
+     
+     __CFGenericAssertIsCF(cf);
+@@ -783,14 +959,29 @@
+     return _CFRetain(cf, false);
+ }
+ 
++#if DEPLOYMENT_RUNTIME_OBJC
++CF_INLINE Boolean __CFTypeRefIsObjC(const void *obj) {
++    return CF_IS_OBJC(__CFGenericTypeID_inline(obj), obj);
++}
++#endif
++
+ CFTypeRef CFRetain(CFTypeRef cf) {
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFRetain() called with NULL ***"); HALT; }
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return (CFTypeRef)__CFObjCGeneric(cf, objc_retain((id)cf), _objc_rootRetain((id)cf));
++#endif
++    if (cf) __CFGenericAssertIsCF(cf);
+     __CFGenericAssertIsCF(cf);
+     return _CFRetain(cf, false);
+ }
+ 
+ CFTypeRef CFAutorelease(CFTypeRef __attribute__((cf_consumed)) cf) {
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFAutorelease() called with NULL ***"); HALT; }
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return (CFTypeRef)__CFObjCGeneric(cf, objc_autorelease((id)cf), _objc_rootAutorelease((id)cf));
++    // a CF-owned object goes in the pool too, its -release reaches CFRelease
++    return (CFTypeRef)objc_autorelease((id)cf);
++#endif
+     return cf;
+ }
+ 
+@@ -803,6 +994,18 @@
+ 
+ void CFRelease(CFTypeRef cf) {
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFRelease() called with NULL ***"); HALT; }
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) {
++        __attribute__((cleanup(_CFObjCDispatchLeave))) __CFObjCDispatchFrame frame = { 0 };
++
++        if (__CFObjCDispatchEnter(&frame, cf, __func__, false))
++            objc_release((id)cf);
++        else
++            _objc_rootRelease((id)cf);
++        return;
++    }
++#endif
++    if (cf) __CFGenericAssertIsCF(cf);
+     __CFGenericAssertIsCF(cf);
+     _CFRelease(cf);
+ }
+@@ -887,6 +1090,9 @@
+ 
+ CFIndex CFGetRetainCount(CFTypeRef cf) {
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFGetRetainCount() called with NULL ***"); HALT; }
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return (CFIndex)__CFObjCGeneric(cf, [(id)cf retainCount], _objc_rootRetainCount((id)cf));
++#endif
+     __CFInfoType info = atomic_load(&(((CFRuntimeBase *)cf)->_cfinfoa));
+     if (info & RC_CUSTOM_RC_BIT) { // custom ref counting for object
+         CFTypeID typeID = __CFTypeIDFromInfo(info);
+@@ -926,7 +1132,9 @@
+     //cf1 is guaranteed to be non-NULL and non-ObjC, cf2 is unknown
+     if (cf1 == cf2) return true;
+     if (NULL == cf2) { CRSetCrashLogMessage("*** CFEqual() called with NULL second argument ***"); HALT; }
+-    CFTYPE_OBJC_FUNCDISPATCH1(Boolean, cf2, isEqual:, cf1);
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf2)) return __CFObjCGeneric(cf2, (Boolean)[(id)cf2 isEqual:(id)cf1], false);
++#endif
+     CFTYPE_SWIFT_FUNCDISPATCH1(Boolean, cf2, NSObject.isEqual, (CFSwiftRef)cf1);
+     __CFGenericAssertIsCF(cf1);
+     __CFGenericAssertIsCF(cf2);
+@@ -941,8 +1149,11 @@
+     if (NULL == cf1) { CRSetCrashLogMessage("*** CFEqual() called with NULL first argument ***"); HALT; }
+     if (cf1 == cf2) return true;
+     if (NULL == cf2) { CRSetCrashLogMessage("*** CFEqual() called with NULL second argument ***"); HALT; }
+-    CFTYPE_OBJC_FUNCDISPATCH1(Boolean, cf1, isEqual:, cf2);
+-    CFTYPE_OBJC_FUNCDISPATCH1(Boolean, cf2, isEqual:, cf1);
++#if DEPLOYMENT_RUNTIME_OBJC
++    // identity was checked above, which is all NSObject's -isEqual: adds
++    if (CFTYPE_IS_OBJC(cf1)) return __CFObjCGeneric(cf1, (Boolean)[(id)cf1 isEqual:(id)cf2], false);
++    if (CFTYPE_IS_OBJC(cf2)) return __CFObjCGeneric(cf2, (Boolean)[(id)cf2 isEqual:(id)cf1], false);
++#endif
+     CFTYPE_SWIFT_FUNCDISPATCH1(Boolean, cf1, NSObject.isEqual, (CFSwiftRef)cf2);
+     CFTYPE_SWIFT_FUNCDISPATCH1(Boolean, cf2, NSObject.isEqual, (CFSwiftRef)cf1);
+     __CFGenericAssertIsCF(cf1);
+@@ -965,7 +1176,9 @@
+ 
+ CFHashCode CFHash(CFTypeRef cf) {
+     if (NULL == cf) { CRSetCrashLogMessage("*** CFHash() called with NULL ***"); HALT; }
+-    CFTYPE_OBJC_FUNCDISPATCH0(CFHashCode, cf, hash);
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return __CFObjCGeneric(cf, (CFHashCode)[(id)cf hash], (CFHashCode)_objc_rootHash((id)cf));
++#endif
+     CFTYPE_SWIFT_FUNCDISPATCH0(CFHashCode, cf, NSObject.hash);
+     __CFGenericAssertIsCF(cf);
+     CFHashCode (*hash)(CFTypeRef cf) = __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->hash; 
+@@ -979,7 +1192,11 @@
+ // definition: produces a normally non-NULL debugging description of the object
+ CFStringRef CFCopyDescription(CFTypeRef cf) {
+     if (NULL == cf) return NULL;
+-    // CFTYPE_OBJC_FUNCDISPATCH0(CFStringRef, cf, _copyDescription);  // XXX returns 0 refcounted item under GC
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf))
++        return __CFObjCGeneric(cf, (CFStringRef)[[(id)cf description] retain],
++                               CFStringCreateWithFormat(kCFAllocatorSystemDefault, NULL, CFSTR("<%s %p>"), object_getClassName((id)cf), cf));
++#endif
+     __CFGenericAssertIsCF(cf);
+     if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc) {
+ 	CFStringRef result = __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyDebugDesc(cf);
+@@ -991,6 +1208,23 @@
+ // Definition: if type produces a formatting description, return that string, otherwise NULL
+ CF_PRIVATE CFStringRef __CFCopyFormattingDescription(CFTypeRef cf, CFDictionaryRef formatOptions) {
+     if (NULL == cf) return NULL;
++#if   DEPLOYMENT_RUNTIME_OBJC
++    // an object that is not laid out like a CF object has no CF class to ask: it describes itself, as text copied through its methods
++    if (CFTYPE_IS_OBJC(cf)) {
++        CFStringRef description = CF_MSGSEND(CFStringRef (*)(const void *, SEL), cf, sel_registerName("description"));
++        CFIndex length;
++        UniChar *buffer;
++        CFStringRef copy;
++
++        if (description == NULL) return NULL;
++        length = CFStringGetLength(description);
++        buffer = (UniChar *)malloc((length ? length : 1) * sizeof(UniChar));
++        CFStringGetCharacters(description, CFRangeMake(0, length), buffer);
++        copy = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, buffer, length);
++        free(buffer);
++        return copy;
++    }
++#endif
+     __CFGenericAssertIsCF(cf);
+     if (NULL != __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc) {
+ 	return __CFRuntimeClassTable[__CFGenericTypeID_inline(cf)]->copyFormattingDesc(cf, formatOptions);
+@@ -1002,6 +1236,9 @@
+ 
+ CFAllocatorRef CFGetAllocator(CFTypeRef cf) {
+     if (NULL == cf) return kCFAllocatorSystemDefault;
++#if DEPLOYMENT_RUNTIME_OBJC
++    if (CFTYPE_IS_OBJC(cf)) return kCFAllocatorSystemDefault;
++#endif
+     if (_kCFRuntimeIDCFAllocator == __CFGenericTypeID_inline(cf)) {
+ 	return __CFAllocatorGetAllocator(cf);
+     }
+@@ -1015,7 +1252,7 @@
+ extern CFTypeID CFPlugInInstanceGetTypeID(void);
+ extern CFTypeID CFStringTokenizerGetTypeID(void);
+ extern CFTypeID CFStorageGetTypeID(void);
+-#if TARGET_OS_LINUX || TARGET_OS_BSD || (TARGET_OS_OSX && !DEPLOYMENT_RUNTIME_OBJC)
++#if TARGET_OS_LINUX || TARGET_OS_MAC
+ CF_PRIVATE void __CFTSDInitialize(void);
+ #endif
+ #if TARGET_OS_WIN32
+@@ -1159,9 +1396,10 @@
+ #endif
+ 
+ 
+-
+-#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
+-static void __CFInitialize(void) __attribute__ ((constructor));
++#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_MAC
++// External (not static) linkage: CFBase.c's CFAllocatorAllocate() now calls
++// this defensively too (see there) - it can't if this stays file-local.
++void __CFInitialize(void) __attribute__ ((constructor));
+ #endif
+ #if TARGET_OS_WIN32
+ CF_EXPORT
+@@ -1202,7 +1440,7 @@
+ #if TARGET_OS_WIN32
+         // Must not call any CF functions
+         __CFTSDWindowsInitialize();
+-#elif TARGET_OS_LINUX || TARGET_OS_BSD || (TARGET_OS_MAC && !DEPLOYMENT_RUNTIME_OBJC)
++#elif TARGET_OS_LINUX || TARGET_OS_MAC
+         __CFTSDInitialize();
+ #endif
+         __CFProphylacticAutofsAccess = true;
+@@ -1230,6 +1468,39 @@
+         for (CFIndex idx = 1; idx < __CFRuntimeClassTableSize; idx++) {
+             __CFRuntimeObjCClassTable[idx] = NSCFType;
+         }
++#elif DEPLOYMENT_RUNTIME_OBJC
++        // Mirror the Swift branch above: every CF typeID needs *some* ObjC
++        // bridge class, or _CFRuntimeCreateInstance's
++        // object_setClass(memory, (Class)__CFISAForTypeID(typeID)) calls
++        // object_setClass with a NULL class the moment anything creates an
++        // instance of a typeID nobody explicitly bridged (which, without
++        // this, is every type except the ones with their own
++        // _CFRuntimeBridgeClasses() call elsewhere - e.g. CFAllocator,
++        // instantiated during this very __CFInitialize call, well before
++        // CFString.c's NSCFString registration constructor even runs).
++        // Default everything to the generic __NSCFType wrapper
++        // (Bridging.subproj/__NSCFType.m); specific types can still
++        // override this with their own more precise bridge class via a
++        // later _CFRuntimeBridgeClasses() call, same as NSCFString does.
++        // the classes of CF's statically initialized objects (allocators, booleans, numbers, null)
++        __CFLock(&__CFBigRuntimeFunnel);
++        __CFAddCFOwnedClass((uintptr_t)STATIC_CLASS_REF(__NSCFType));
++        __CFAddCFOwnedClass((uintptr_t)STATIC_CLASS_REF(__NSCFBoolean));
++        __CFAddCFOwnedClass((uintptr_t)STATIC_CLASS_REF(__NSCFNumber));
++        __CFAddCFOwnedClass((uintptr_t)STATIC_CLASS_REF(NSNull));
++        // constant strings point here, or at Foundation's NSCFString when weak binding picked it
++        __CFAddCFOwnedClass((uintptr_t)&__CFConstantStringClassReference);
++        Dl_info __cfInfo;
++        if (dladdr((const void *)&__CFInitialize, &__cfInfo) && __cfInfo.dli_fname != NULL) {
++            void *__cfImage = dlopen(__cfInfo.dli_fname, RTLD_NOLOAD | RTLD_LAZY);
++            // CF's own definition, which a binary's constant strings may bind to even when CF's references coalesced
++            if (__cfImage != NULL)
++                __CFAddCFOwnedClass((uintptr_t)dlsym(__cfImage, "__CFConstantStringClassReference"));
++        }
++        __CFUnlock(&__CFBigRuntimeFunnel);
++        for (CFIndex idx = 1; idx < __CFRuntimeClassTableSize; idx++) {
++            _CFRuntimeBridgeClasses(idx, "__NSCFType");
++        }
+ #endif
+         
+ 
+@@ -1722,6 +1993,9 @@
+ 	}
+ 
+ 	{
++            if (((CFRuntimeBase *)cf)->_cfisa != 0) {
++                objc_destructInstance((id)cf);
++            }
+             // To preserve 16 byte alignment when using custom allocators, we always place the CFAllocatorRef 16 bytes before the CFType. Here we need to make sure we pass the original pointer back to the allocator for deallocating (which included the space for holding the pointer to the allocator itself).
+ 	    CFAllocatorDeallocate(allocator, (uint8_t *)cf - (usesSystemDefaultAllocator ? 0 : 16));
+ 	}
+@@ -1863,5 +2137,3 @@
+ #endif
+ 
+ #undef __CFGenericAssertIsCF
+-
+-
+--- a/Sources/CoreFoundation/CFSet.c
++++ b/Sources/CoreFoundation/CFSet.c
+@@ -8,6 +8,8 @@
+  Responsibility: Michael LeHew
+  */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFSet.h"
+ #include "CFInternal.h"
+ #include "CFBasicHash.h"
+--- a/Sources/CoreFoundation/CFSocketStream.c
++++ b/Sources/CoreFoundation/CFSocketStream.c
+@@ -37,6 +37,13 @@
+ CONST_STRING_DECL(kCFStreamPropertySOCKSUser, "kCFStreamPropertySOCKSUser")
+ CONST_STRING_DECL(kCFStreamPropertySOCKSPassword, "kCFStreamPropertySOCKSPassword")
+ 
++// Foundation's names for the SOCKS keys, which CoreFoundation exports on macOS
++CONST_STRING_DECL(NSStreamSOCKSProxyConfigurationKey, "kCFStreamPropertySOCKSProxy")
++CONST_STRING_DECL(NSStreamSOCKSProxyHostKey, "SOCKSProxy")
++CONST_STRING_DECL(NSStreamSOCKSProxyPortKey, "SOCKSPort")
++CONST_STRING_DECL(NSStreamSOCKSProxyUserKey, "kCFStreamPropertySOCKSUser")
++CONST_STRING_DECL(NSStreamSOCKSProxyPasswordKey, "kCFStreamPropertySOCKSPassword")
++
+ CONST_STRING_DECL(kCFStreamPropertySocketSecurityLevel, "kCFStreamPropertySocketSecurityLevel");
+ CONST_STRING_DECL(kCFStreamSocketSecurityLevelNone, "kCFStreamSocketSecurityLevelNone");
+ CONST_STRING_DECL(kCFStreamSocketSecurityLevelSSLv2, "kCFStreamSocketSecurityLevelSSLv2");
+@@ -244,3 +251,20 @@
+     }
+     return result;
+ }
++
++// a read stream and a write stream joined by a socket pair, what one writes the other reads
++void CFStreamCreateBoundPair(CFAllocatorRef alloc, CFReadStreamRef *readStream, CFWriteStreamRef *writeStream, CFIndex transferBufferSize) {
++    int fds[2];
++    (void)transferBufferSize;
++    if (readStream) *readStream = NULL;
++    if (writeStream) *writeStream = NULL;
++    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) return;
++    CFReadStreamRef r = NULL;
++    CFWriteStreamRef w = NULL;
++    CFStreamCreatePairWithSocket(alloc, fds[0], &r, NULL);
++    CFStreamCreatePairWithSocket(alloc, fds[1], NULL, &w);
++    if (r) CFReadStreamSetProperty(r, kCFStreamPropertyShouldCloseNativeSocket, kCFBooleanTrue);
++    if (w) CFWriteStreamSetProperty(w, kCFStreamPropertyShouldCloseNativeSocket, kCFBooleanTrue);
++    if (readStream) *readStream = r; else if (r) CFRelease(r);
++    if (writeStream) *writeStream = w; else if (w) CFRelease(w);
++}
+--- a/Sources/CoreFoundation/CFString.c
++++ b/Sources/CoreFoundation/CFString.c
+@@ -10,6 +10,8 @@
+ !!! For performance reasons, it's important that all functions marked CF_INLINE in this file are inlined.
+ */
+ 
++// non-CF instances of this type are messaged, see CFObjCDispatch.h
++#define CF_OBJC_DISPATCH_ENABLED 1
+ #include "CFBase.h"
+ #include "CFString.h"
+ #include "CFDictionary.h"
+@@ -42,6 +44,33 @@
+ #include <sys/types.h> // for u_char
+ #endif
+ 
++
++#if   DEPLOYMENT_RUNTIME_OBJC
++// the strings a function reads besides its receiver: a string that is not a CFString (Swift's storage, an NSString subclass over its
++// primitives) is read through its methods into a CFString copy, the receiver itself is still dispatched to ObjC by each function
++extern id objc_autorelease(id);
++
++static CFStringRef __CFStringNormalizeArg(CFStringRef str) {
++    CFIndex length;
++    UniChar stackBuffer[256], *buffer;
++    CFStringRef copy;
++
++    if (str == NULL || !CF_IS_OBJC(_kCFRuntimeIDCFString, str)) return str;
++    length = CFStringGetLength(str);
++    buffer = length <= 256 ? stackBuffer : (UniChar *)malloc(length * sizeof(UniChar));
++    CFStringGetCharacters(str, CFRangeMake(0, length), buffer);
++    copy = CFStringCreateWithCharacters(kCFAllocatorSystemDefault, buffer, length);
++    if (buffer != stackBuffer) free(buffer);
++    return (CFStringRef)objc_autorelease((id)copy);
++}
++#define __CFStringNormalize(str) (str)
++#else
++#define __CFStringNormalize(str) (str)
++#endif
++#if !DEPLOYMENT_RUNTIME_OBJC || ARGON_LIBOBJC2
++#define __CFStringNormalizeArg(str) __CFStringNormalize(str)
++#endif
++
+ #if defined(__GNUC__)
+ #define LONG_DOUBLE_SUPPORT 1
+ #else
+@@ -499,7 +528,11 @@
+             return length / sizeof(uint8_t);
+ 
+         default:
++            // PureDarwin: ISO 8859 and the Windows code pages have one byte for a character, the East Asian encodings
++            // up to four, and ISO 2022 a switch of three before and after, a size too small made encoding fail
++            if ((encoding & 0xF00) == 0x200 || (encoding & 0xF00) == 0x500)
+             return length / sizeof(uint8_t);
++            return (length > (LONG_MAX / 8)) ? kCFNotFound : (length * 8);
+     }
+ }
+ 
+@@ -1671,6 +1704,7 @@
+ }
+ 
+ CFStringRef CFStringCreateStringWithValidatedFormat(CFAllocatorRef alloc, CFDictionaryRef formatOptions, CFStringRef validFormatSpecifiers, CFStringRef format, va_list arguments, CFErrorRef *errorPtr) {
++    format = __CFStringNormalizeArg(format);
+     CFMutableStringRef outputString = CFStringCreateMutable(kCFAllocatorSystemDefault, 0); //should use alloc if no copy/release
+     __CFStrSetDesiredCapacity(outputString, 120);    // Given this will be tightened later, choosing a larger working string is fine
+     if (__CFStringAppendFormatCore(outputString, NULL, NULL, formatOptions, NULL, validFormatSpecifiers, format, 0, NULL, 0, arguments, NULL, errorPtr)) {
+@@ -1687,7 +1721,7 @@
+ }
+ 
+ CFStringRef  CFStringCreateWithFormatAndArguments(CFAllocatorRef alloc, CFDictionaryRef formatOptions, CFStringRef format, va_list arguments) {
+-    
++    format = __CFStringNormalizeArg(format);
+     return _CFStringCreateWithFormatAndArgumentsAux2(alloc, NULL, NULL, formatOptions, format, arguments);
+ }
+ 
+@@ -1717,6 +1751,7 @@
+ }
+ 
+ CFStringRef  CFStringCreateWithFormat(CFAllocatorRef alloc, CFDictionaryRef formatOptions, CFStringRef format, ...) {
++    format = __CFStringNormalizeArg(format);
+     CFStringRef result;
+     va_list argList;
+ 
+@@ -1728,8 +1763,9 @@
+ }
+ 
+ CFStringRef CFStringCreateWithSubstring(CFAllocatorRef alloc, CFStringRef str, CFRange range) {
++    str = __CFStringNormalizeArg(str);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString._createSubstringWithRange, range);
+-//      CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef , (NSString *)str, _createSubstringWithRange:NSMakeRange(range.location, range.length));
++    CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef , (NSString *)str, _createSubstringWithRange:NSMakeRange(range.location, range.length));
+ 
+     __CFAssertIsString(str);
+     __CFAssertRangeIsInStringBounds(str, range.location, range.length);
+@@ -1798,8 +1834,9 @@
+ }
+ 
+ CFStringRef CFStringCreateCopy(CFAllocatorRef alloc, CFStringRef str) {
++    str = __CFStringNormalizeArg(str);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (CFSwiftRef)str, NSString.copy);
+-//  CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (NSString *)str, copy);
++    CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFStringRef, (NSString *)str, copy);
+ 
+     return _CFNonObjCStringCreateCopy(alloc, str);
+ }
+@@ -2075,9 +2112,10 @@
+ }
+ 
+ CFMutableStringRef  CFStringCreateMutableCopy(CFAllocatorRef alloc, CFIndex maxLength, CFStringRef string) {
++    string = __CFStringNormalizeArg(string);
+     CFMutableStringRef newString;
+ 
+-    //  CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFMutableStringRef, (NSString *)string, mutableCopy);
++    CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFMutableStringRef, (NSString *)string, mutableCopy);
+ 
+     __CFAssertIsString(string);
+ 
+@@ -2182,6 +2220,7 @@
+ 
+ 
+ CFIndex CFStringGetBytes(CFStringRef str, CFRange range, CFStringEncoding encoding, uint8_t lossByte, Boolean isExternalRepresentation, uint8_t * _Nullable buffer, CFIndex maxBufLen, CFIndex *usedBufLen) {
++    str = __CFStringNormalizeArg(str);
+ #if DEPLOYMENT_RUNTIME_SWIFT
+     if (CF_IS_SWIFT(_kCFRuntimeIDCFString, str) && __CFSwiftBridge.NSString.__getBytes != NULL) {
+         return __CFSwiftBridge.NSString.__getBytes(str, encoding, range, buffer, maxBufLen, usedBufLen);
+@@ -2226,6 +2265,7 @@
+ }
+ 
+ static inline const char * _CFStringGetCStringPtrInternal(CFStringRef str, CFStringEncoding encoding, Boolean requiresNullTermination, Boolean requiresBridgingCheck) {
++    str = __CFStringNormalize(str);
+     if (encoding != __CFStringGetEightBitStringEncoding() && (kCFStringEncodingASCII != __CFStringGetEightBitStringEncoding() || !__CFStringEncodingIsSupersetOfASCII(encoding))) return NULL;
+     // ??? Also check for encoding = SystemEncoding and perhaps bytes are all ASCII?
+     
+@@ -2261,6 +2301,7 @@
+ 
+ 
+ const UniChar *CFStringGetCharactersPtr(CFStringRef str) {
++    str = __CFStringNormalize(str);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, const UniChar *, (CFSwiftRef)str, NSString._fastCharacterContents);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, const UniChar *, (NSString *)str, _fastCharacterContents);
+     
+@@ -2315,6 +2356,7 @@
+ }
+                                    
+ Boolean CFStringGetCString(CFStringRef str, char *buffer, CFIndex bufferSize, CFStringEncoding encoding) {
++    str = __CFStringNormalizeArg(str);
+     const uint8_t *contents;
+     CFIndex len;
+ 
+@@ -2721,6 +2763,8 @@
+ }
+ 
+ CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef string, CFStringRef string2, CFRange rangeToCompare, CFStringCompareFlags compareOptions, CFLocaleRef locale) {
++    string = __CFStringNormalize(string);
++    string2 = __CFStringNormalizeArg(string2);
+     /* No objc dispatch needed here since CFStringInlineBuffer works with both CFString and NSString */
+     UTF32Char strBuf1[kCFStringStackBufferLength];
+     UTF32Char strBuf2[kCFStringStackBufferLength];
+@@ -3091,10 +3135,14 @@
+ CFComparisonResult CFStringCompareWithOptions(CFStringRef string, CFStringRef string2, CFRange rangeToCompare, CFStringCompareFlags compareOptions) { return CFStringCompareWithOptionsAndLocale(string, string2, rangeToCompare, compareOptions, NULL); }
+ 
+ CFComparisonResult CFStringCompare(CFStringRef string, CFStringRef str2, CFStringCompareFlags options) {
++    string = __CFStringNormalize(string);
++    str2 = __CFStringNormalizeArg(str2);
+     return CFStringCompareWithOptions(string, str2, CFRangeMake(0, CFStringGetLength(string)), options);
+ }
+ 
+ Boolean CFStringFindWithOptionsAndLocale(CFStringRef string, CFStringRef stringToFind, CFRange rangeToSearch, CFStringCompareFlags compareOptions, CFLocaleRef locale, CFRange *result)  {
++    string = __CFStringNormalize(string);
++    stringToFind = __CFStringNormalizeArg(stringToFind);
+     /* No objc dispatch needed here since CFStringInlineBuffer works with both CFString and NSString */
+     CFIndex findStrLen = CFStringGetLength(stringToFind);
+     Boolean didFind = false;
+@@ -3642,10 +3690,14 @@
+ }
+ 
+ Boolean CFStringHasPrefix(CFStringRef string, CFStringRef prefix) {
++    string = __CFStringNormalizeArg(string);
++    prefix = __CFStringNormalizeArg(prefix);
+     return CFStringFindWithOptions(string, prefix, CFRangeMake(0, CFStringGetLength(string)), kCFCompareAnchored, NULL);
+ }
+ 
+ Boolean CFStringHasSuffix(CFStringRef string, CFStringRef suffix) {
++    string = __CFStringNormalizeArg(string);
++    suffix = __CFStringNormalizeArg(suffix);
+     return CFStringFindWithOptions(string, suffix, CFRangeMake(0, CFStringGetLength(string)), kCFCompareAnchored|kCFCompareBackwards, NULL);
+ }
+ 
+@@ -4568,6 +4620,7 @@
+ }
+ 
+ CFRange CFStringGetRangeOfComposedCharactersAtIndex(CFStringRef theString, CFIndex theIndex) {
++    theString = __CFStringNormalizeArg(theString);
+     return CFStringGetRangeOfCharacterClusterAtIndex(theString, theIndex, kCFStringComposedCharacterCluster);
+ }
+ 
+@@ -4601,6 +4654,7 @@
+ #define SURROGATE_END 0xDFFF
+ 
+ CF_EXPORT Boolean CFStringFindCharacterFromSet(CFStringRef theString, CFCharacterSetRef theSet, CFRange rangeToSearch, CFStringCompareFlags searchOptions, CFRange *result) {
++    theString = __CFStringNormalizeArg(theString);
+     CFStringInlineBuffer stringBuffer;
+     CFCharacterSetInlineBuffer csetBuffer;
+     UniChar ch;
+@@ -4761,17 +4815,20 @@
+ }
+ 
+ void CFStringGetLineBounds(CFStringRef string, CFRange range, CFIndex *lineBeginIndex, CFIndex *lineEndIndex, CFIndex *contentsEndIndex) {
++    string = __CFStringNormalizeArg(string);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSString *)string, getLineStart:(NSUInteger *)lineBeginIndex end:(NSUInteger *)lineEndIndex contentsEnd:(NSUInteger *)contentsEndIndex forRange:NSMakeRange(range.location, range.length));
+     __CFStringGetLineOrParagraphBounds(string, range, lineBeginIndex, lineEndIndex, contentsEndIndex, true);
+ }
+ 
+ void CFStringGetParagraphBounds(CFStringRef string, CFRange range, CFIndex *parBeginIndex, CFIndex *parEndIndex, CFIndex *contentsEndIndex) {
++    string = __CFStringNormalizeArg(string);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSString *)string, getParagraphStart:(NSUInteger *)parBeginIndex end:(NSUInteger *)parEndIndex contentsEnd:(NSUInteger *)contentsEndIndex forRange:NSMakeRange(range.location, range.length));
+     __CFStringGetLineOrParagraphBounds(string, range, parBeginIndex, parEndIndex, contentsEndIndex, false);
+ }
+ 
+ 
+ CFStringRef CFStringCreateByCombiningStrings(CFAllocatorRef alloc, CFArrayRef array, CFStringRef separatorString) {
++    separatorString = __CFStringNormalizeArg(separatorString);
+     CFIndex numChars;
+     CFIndex separatorNumByte;
+     CFIndex stringCount = CFArrayGetCount(array);
+@@ -4853,6 +4910,8 @@
+ 
+ 
+ CFArrayRef CFStringCreateArrayBySeparatingStrings(CFAllocatorRef alloc, CFStringRef string, CFStringRef separatorString) {
++    string = __CFStringNormalizeArg(string);
++    separatorString = __CFStringNormalizeArg(separatorString);
+     CFArrayRef separatorRanges;
+     CFIndex length = CFStringGetLength(string);
+     /* No objc dispatch needed here since CFStringCreateArrayWithFindResults() works with both CFString and NSString */
+@@ -4891,6 +4950,7 @@
+ 
+ 
+ CFDataRef CFStringCreateExternalRepresentation(CFAllocatorRef alloc, CFStringRef string, CFStringEncoding encoding, uint8_t lossByte) {
++    string = __CFStringNormalizeArg(string);
+     CFIndex length;
+     CFIndex guessedByteLength;
+     uint8_t *bytes;
+@@ -4945,6 +5005,7 @@
+ 
+ 
+ CFStringEncoding CFStringGetSmallestEncoding(CFStringRef str) {
++    str = __CFStringNormalizeArg(str);
+     CFIndex len;
+     if (CF_IS_SWIFT(_kCFRuntimeIDCFString, str)) {
+         return kCFStringEncodingUnicode;
+@@ -4961,6 +5022,7 @@
+ 
+ 
+ CFStringEncoding CFStringGetFastestEncoding(CFStringRef str) {
++    str = __CFStringNormalizeArg(str);
+     if (CF_IS_SWIFT(_kCFRuntimeIDCFString, str)) {
+         return kCFStringEncodingUnicode;
+     }
+@@ -5008,6 +5070,7 @@
+ 
+ 
+ void CFStringInsert(CFMutableStringRef str, CFIndex idx, CFStringRef insertedStr) {
++    insertedStr = __CFStringNormalizeArg(insertedStr);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (CFSwiftRef)str, NSMutableString.insertString, idx, (CFSwiftRef)insertedStr);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSMutableString *)str, insertString:(NSString *)insertedStr atIndex:(NSUInteger)idx);
+     CF_RETURN_IF_NOT_MUTABLE(str);
+@@ -5026,6 +5089,7 @@
+ 
+ 
+ void CFStringReplace(CFMutableStringRef str, CFRange range, CFStringRef replacement) {
++    replacement = __CFStringNormalizeArg(replacement);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (CFSwiftRef)str, NSMutableString.replaceCharactersInRange, range, (CFSwiftRef)replacement);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSMutableString *)str, replaceCharactersInRange:NSMakeRange(range.location, range.length) withString:(NSString *)replacement);
+     CF_RETURN_IF_NOT_MUTABLE(str);
+@@ -5035,6 +5099,7 @@
+ 
+ 
+ void CFStringReplaceAll(CFMutableStringRef str, CFStringRef replacement) {
++    replacement = __CFStringNormalizeArg(replacement);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (CFSwiftRef)str, NSMutableString.setString, (CFSwiftRef)replacement);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSMutableString *)str, setString:(NSString *)replacement);
+     CF_RETURN_IF_NOT_MUTABLE(str);
+@@ -5043,6 +5108,7 @@
+ 
+ 
+ void CFStringAppend(CFMutableStringRef str, CFStringRef appended) {
++    appended = __CFStringNormalizeArg(appended);
+     CF_SWIFT_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (CFSwiftRef)str, NSMutableString.appendString, (CFSwiftRef)appended);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, void, (NSMutableString *)str, appendString:(NSString *)appended);
+     CF_RETURN_IF_NOT_MUTABLE(str);
+@@ -5176,6 +5242,7 @@
+ 
+ void CFStringAppendFormat(CFMutableStringRef str, CFDictionaryRef formatOptions, CFStringRef format, ...) {
+     CF_RETURN_IF_NOT_MUTABLE(str);
++    format = __CFStringNormalizeArg(format);
+     va_list argList;
+ 
+     va_start(argList, format);
+@@ -5185,6 +5252,8 @@
+ 
+ 
+ CFIndex CFStringFindAndReplace(CFMutableStringRef string, CFStringRef stringToFind, CFStringRef replacementString, CFRange rangeToSearch, CFStringCompareFlags compareOptions) {
++    stringToFind = __CFStringNormalizeArg(stringToFind);
++    replacementString = __CFStringNormalizeArg(replacementString);
+     CF_OBJC_FUNCDISPATCHV(_kCFRuntimeIDCFString, CFIndex, (NSMutableString *)string, replaceOccurrencesOfString:(NSString *)stringToFind withString:(NSString *)replacementString options:(NSStringCompareOptions)compareOptions range:NSMakeRange(rangeToSearch.location, rangeToSearch.length));
+     CFRange foundRange;
+     Boolean backwards = ((compareOptions & kCFCompareBackwards) != 0);
+@@ -5270,6 +5339,7 @@
+ 
+ 
+ void CFStringPad(CFMutableStringRef string, CFStringRef padString, CFIndex length, CFIndex indexIntoPad) {
++    padString = __CFStringNormalizeArg(padString);
+     CFIndex originalLength;
+     
+     __CFAssertIsNotNegative(length);
+@@ -5322,6 +5392,7 @@
+ }
+ 
+ void CFStringTrim(CFMutableStringRef string, CFStringRef trimString) {
++    trimString = __CFStringNormalizeArg(trimString);
+     CFRange range;
+     CFIndex newStartIndex;
+     CFIndex length;
+@@ -6911,6 +6982,7 @@
+ */
+ void CFStringAppendFormatAndArguments(CFMutableStringRef outputString, CFDictionaryRef formatOptions, CFStringRef formatString, va_list args) {
+     CF_RETURN_IF_NOT_MUTABLE(outputString);
++    formatString = __CFStringNormalizeArg(formatString);
+     CFErrorRef error;
+     if (!__CFStringAppendFormatCore(outputString, NULL, NULL, formatOptions, NULL, NULL, formatString, 0, NULL, 0, args, NULL, &error)) {
+         CFLog(kCFLogLevelError, CFSTR("ERROR: Failed to format string: %@"), error);
+--- a/Sources/CoreFoundation/CFStringTransform.c
++++ b/Sources/CoreFoundation/CFStringTransform.c
+@@ -443,6 +443,8 @@
+ CONST_STRING_DECL(kCFStringTransformToXMLHex, ")kCFStringTransformToXMLHex")
+ CONST_STRING_DECL(kCFStringTransformToUnicodeName, ")kCFStringTransformToUnicodeName")
+ CONST_STRING_DECL(kCFStringTransformStripDiacritics, ")kCFStringTransformStripDiacritics")
++// Foundation's name for the same transform, which apps link from CoreFoundation
++CONST_STRING_DECL(NSStringTransformStripDiacritics, ")NSStringTransformStripDiacritics")
+ 
+ static struct transform_map __CFStringTransformNameMap[] = {
+     {&kCFStringTransformStripCombiningMarks, "NFD; [:Mn:] Remove; NFC"},
+@@ -461,6 +463,7 @@
+     {&kCFStringTransformToXMLHex, "[^[:ASCII:]-[:C:]]; Any-Hex/XML"},
+     {&kCFStringTransformToUnicodeName, "[^[:ASCII:]-[:C:]]; Any-Name"},
+     {&kCFStringTransformStripDiacritics, "NFD; [[[:Mn:]&[:Diacritic:]]-[:Grapheme_Link:]-[:ccc=0:]-[:ccc=8:]-[\\u0338]] Remove; NFC"},
++    {&NSStringTransformStripDiacritics, "NFD; [[[:Mn:]&[:Diacritic:]]-[:Grapheme_Link:]-[:ccc=0:]-[:ccc=8:]-[\\u0338]] Remove; NFC"},
+     {0,0}
+ };
+ 
+--- a/Sources/CoreFoundation/CFURLAccess.c
++++ b/Sources/CoreFoundation/CFURLAccess.c
+@@ -57,7 +57,11 @@
+ 
+ #endif
+ 
++#if !DEPLOYMENT_RUNTIME_OBJC
++// Pure-C forward-declaration placeholder; under DEPLOYMENT_RUNTIME_OBJC the
++// real @class NSString (objc/NSObject.h, via Foundation) is already visible.
+ typedef struct __NSString__ *NSString;
++#endif
+ 
+ /*
+     Pre-10.6 property keys
+@@ -848,3 +852,44 @@
+ #pragma GCC diagnostic pop
+ 
+ 
++
++/*
++ * PureDarwin: declared in CFURL.h but never implemented here. Per that
++ * declaration this applies only to file system resources; other URL types
++ * return false. IOCFPlugIn.c uses it to skip unreachable plugin paths.
++ */
++Boolean CFURLResourceIsReachable(CFURLRef url, CFErrorRef *error) {
++    char cPath[CFMaxPathSize];
++
++    if (error) *error = NULL;
++    if (!url) return false;
++
++    CFStringRef scheme = CFURLCopyScheme(url);
++    Boolean isFile = scheme && CFEqual(scheme, CFSTR("file"));
++    if (scheme) CFRelease(scheme);
++    if (!isFile) {
++        if (error) {
++            *error = CFErrorCreate(kCFAllocatorDefault, kCFErrorDomainCocoa,
++                                   kCFURLUnknownSchemeError, NULL);
++        }
++        return false;
++    }
++
++    if (!CFURLGetFileSystemRepresentation(url, true, (unsigned char *)cPath, CFMaxPathSize)) {
++        if (error) {
++            *error = CFErrorCreate(kCFAllocatorDefault, kCFErrorDomainCocoa,
++                                   kCFURLImproperArgumentsError, NULL);
++        }
++        return false;
++    }
++
++    if (access(cPath, F_OK) != 0) {
++        if (error) {
++            *error = CFErrorCreate(kCFAllocatorDefault, kCFErrorDomainPOSIX,
++                                   errno, NULL);
++        }
++        return false;
++    }
++
++    return true;
++}
+--- a/Sources/CoreFoundation/CFURL.c
++++ b/Sources/CoreFoundation/CFURL.c
+@@ -2360,6 +2360,28 @@
+     return ( result );
+ }
+ 
++CFURLRef _CFURLCopyPromiseURLOfLogicalURL(CFURLRef logicalURL, CFErrorRef *error) {
++    if (error != NULL)
++        *error = NULL;
++    return logicalURL != NULL ? (CFURLRef)CFRetain(logicalURL) : NULL;
++}
++
++CFURLRef _CFURLCopyLogicalURLOfPromiseURL(CFURLRef promiseURL, CFErrorRef *error) {
++    if (error != NULL)
++        *error = NULL;
++    return promiseURL != NULL ? (CFURLRef)CFRetain(promiseURL) : NULL;
++}
++
++void _CFURLAttachSecurityScopeToFileURL(CFURLRef url, CFDataRef scope) {
++    (void)url;
++    (void)scope;
++}
++
++CFDataRef _CFURLCopySecurityScopeFromFileURL(CFURLRef url) {
++    (void)url;
++    return NULL;
++}
++
+ CFURLRef _CFURLCopyFileURL(CFURLRef url)
+ {
+     struct __CFURL *result = NULL;
+@@ -5303,7 +5325,16 @@
+ #endif
+ 
+ 
+-CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef alloc, CFURLRef url, CFErrorRef *error) { return NULL; }
++CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef alloc, CFURLRef url, CFErrorRef *error) {
++#if TARGET_OS_MAC
++    // PureDarwin has no persistent file-ID URL resolver. Preserve the
++    // current path so callers can still round-trip a reachable file URL.
++    if (!CFURLResourceIsReachable(url, error)) return NULL;
++    return CFURLCreateFilePathURL(alloc, url, error);
++#else
++    return NULL;
++#endif
++}
+ 
+ #if DEPLOYMENT_RUNTIME_SWIFT
+ 
+@@ -5492,3 +5523,212 @@
+ CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingStatusCurrent, "NSURLUbiquitousItemDownloadingStatusCurrent");
+ 
+ #endif
++
++/* PureDarwin: the CFURL property-key constants above live inside
++ * #if DEPLOYMENT_RUNTIME_SWIFT, but real CoreFoundation exports them to every
++ * client and CFURL.h declares them unconditionally. We build with
++ * DEPLOYMENT_RUNTIME_OBJC, so define just the constants here - the rest of that
++ * block is Swift-runtime glue (_CFSwiftRetain) that does not apply. */
++#if !DEPLOYMENT_RUNTIME_SWIFT
++
++// Foundation's names for the keys, which CoreFoundation exports on macOS
++CONST_STRING_DECL(NSURLIsAliasFileKey, "NSURLIsAliasFileKey");
++CONST_STRING_DECL(NSURLIsDirectoryKey, "NSURLIsDirectoryKey");
++CONST_STRING_DECL(NSURLIsReadableKey, "NSURLIsReadableKey");
++CONST_STRING_DECL(NSURLIsSymbolicLinkKey, "NSURLIsSymbolicLinkKey");
++CONST_STRING_DECL(NSURLIsWritableKey, "NSURLIsWritableKey");
++CONST_STRING_DECL(NSURLTagNamesKey, "NSURLTagNamesKey");
++CONST_STRING_DECL(NSURLVolumeIdentifierKey, "NSURLVolumeIdentifierKey");
++CONST_STRING_DECL(NSURLVolumeIsRemovableKey, "NSURLVolumeIsRemovableKey");
++CONST_STRING_DECL(NSURLVolumeIsInternalKey, "NSURLVolumeIsInternalKey");
++CONST_STRING_DECL(NSURLVolumeIsLocalKey, "NSURLVolumeIsLocalKey");
++CONST_STRING_DECL(NSURLVolumeCreationDateKey, "NSURLVolumeCreationDateKey");
++CONST_STRING_DECL(NSURLVolumeIsAutomountedKey, "NSURLVolumeIsAutomountedKey");
++CONST_STRING_DECL(NSURLVolumeIsEncryptedKey, "NSURLVolumeIsEncryptedKey");
++CONST_STRING_DECL(NSURLVolumeIsJournalingKey, "NSURLVolumeIsJournalingKey");
++CONST_STRING_DECL(NSURLVolumeMaximumFileSizeKey, "NSURLVolumeMaximumFileSizeKey");
++CONST_STRING_DECL(NSURLVolumeSupportsAccessPermissionsKey, "NSURLVolumeSupportsAccessPermissionsKey");
++CONST_STRING_DECL(NSURLVolumeSupportsAdvisoryFileLockingKey, "NSURLVolumeSupportsAdvisoryFileLockingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsBrowsingKey, "NSURLVolumeSupportsBrowsingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsCasePreservedNamesKey, "NSURLVolumeSupportsCasePreservedNamesKey");
++CONST_STRING_DECL(NSURLVolumeSupportsCompressionKey, "NSURLVolumeSupportsCompressionKey");
++CONST_STRING_DECL(NSURLVolumeSupportsExclusiveRenamingKey, "NSURLVolumeSupportsExclusiveRenamingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsExtendedSecurityKey, "NSURLVolumeSupportsExtendedSecurityKey");
++CONST_STRING_DECL(NSURLVolumeSupportsFileCloningKey, "NSURLVolumeSupportsFileCloningKey");
++CONST_STRING_DECL(NSURLVolumeSupportsHardLinksKey, "NSURLVolumeSupportsHardLinksKey");
++CONST_STRING_DECL(NSURLVolumeSupportsImmutableFilesKey, "NSURLVolumeSupportsImmutableFilesKey");
++CONST_STRING_DECL(NSURLVolumeSupportsJournalingKey, "NSURLVolumeSupportsJournalingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsPersistentIDsKey, "NSURLVolumeSupportsPersistentIDsKey");
++CONST_STRING_DECL(NSURLVolumeSupportsRenamingKey, "NSURLVolumeSupportsRenamingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsRootDirectoryDatesKey, "NSURLVolumeSupportsRootDirectoryDatesKey");
++CONST_STRING_DECL(NSURLVolumeSupportsSparseFilesKey, "NSURLVolumeSupportsSparseFilesKey");
++CONST_STRING_DECL(NSURLVolumeSupportsSwapRenamingKey, "NSURLVolumeSupportsSwapRenamingKey");
++CONST_STRING_DECL(NSURLVolumeSupportsSymbolicLinksKey, "NSURLVolumeSupportsSymbolicLinksKey");
++CONST_STRING_DECL(NSURLVolumeSupportsVolumeSizesKey, "NSURLVolumeSupportsVolumeSizesKey");
++CONST_STRING_DECL(NSURLVolumeSupportsZeroRunsKey, "NSURLVolumeSupportsZeroRunsKey");
++CONST_STRING_DECL(NSURLVolumeAvailableCapacityForImportantUsageKey, "NSURLVolumeAvailableCapacityForImportantUsageKey");
++CONST_STRING_DECL(NSURLVolumeAvailableCapacityForOpportunisticUsageKey, "NSURLVolumeAvailableCapacityForOpportunisticUsageKey");
++CONST_STRING_DECL(NSURLFileProtectionCompleteUntilFirstUserAuthentication, "NSURLFileProtectionCompleteUntilFirstUserAuthentication");
++CONST_STRING_DECL(NSURLFileProtectionKey, "NSURLFileProtectionKey");
++CONST_STRING_DECL(NSURLIsSystemImmutableKey, "NSURLIsSystemImmutableKey");
++CONST_STRING_DECL(NSURLIsUbiquitousItemKey, "NSURLIsUbiquitousItemKey");
++CONST_STRING_DECL(NSURLLocalizedTypeDescriptionKey, "NSURLLocalizedTypeDescriptionKey");
++CONST_STRING_DECL(NSURLVolumeIsEjectableKey, "NSURLVolumeIsEjectableKey");
++CONST_STRING_DECL(NSURLVolumeURLForRemountingKey, "NSURLVolumeURLForRemountingKey");
++CONST_STRING_DECL(NSURLVolumeURLKey, "NSURLVolumeURLKey");
++CONST_STRING_DECL(NSURLVolumeUUIDStringKey, "NSURLVolumeUUIDStringKey");
++CONST_STRING_DECL(NSURLVolumeIsReadOnlyKey, "NSURLVolumeIsReadOnlyKey");
++CONST_STRING_DECL(NSURLVolumeLocalizedNameKey, "NSURLVolumeLocalizedNameKey");
++CONST_STRING_DECL(NSURLVolumeNameKey, "NSURLVolumeNameKey");
++CONST_STRING_DECL(NSURLVolumeIsBrowsableKey, "NSURLVolumeIsBrowsableKey");
++CONST_STRING_DECL(NSURLUbiquitousItemDownloadingStatusKey, "NSURLUbiquitousItemDownloadingStatusKey");
++CONST_STRING_DECL(NSURLUbiquitousItemDownloadingStatusNotDownloaded, "NSURLUbiquitousItemDownloadingStatusNotDownloaded");
++CONST_STRING_DECL(NSURLUbiquitousItemDownloadingStatusDownloaded, "NSURLUbiquitousItemDownloadingStatusDownloaded");
++CONST_STRING_DECL(NSURLUbiquitousItemDownloadingStatusCurrent, "NSURLUbiquitousItemDownloadingStatusCurrent");
++// posted by Foundation, which has the notification center
++CONST_STRING_DECL(NSSystemClockDidChangeNotification, "NSSystemClockDidChangeNotification");
++
++CONST_STRING_DECL(kCFURLKeysOfUnsetValuesKey, "NSURLKeysOfUnsetValuesKey");
++CONST_STRING_DECL(kCFURLNameKey, "NSURLNameKey");
++CONST_STRING_DECL(kCFURLLocalizedNameKey, "NSURLLocalizedNameKey");
++CONST_STRING_DECL(kCFURLIsRegularFileKey, "NSURLIsRegularFileKey");
++CONST_STRING_DECL(kCFURLIsDirectoryKey, "NSURLIsDirectoryKey");
++CONST_STRING_DECL(kCFURLIsSymbolicLinkKey, "NSURLIsSymbolicLinkKey");
++CONST_STRING_DECL(kCFURLIsVolumeKey, "NSURLIsVolumeKey");
++CONST_STRING_DECL(kCFURLIsPackageKey, "NSURLIsPackageKey");
++CONST_STRING_DECL(kCFURLIsApplicationKey, "NSURLIsApplicationKey");
++CONST_STRING_DECL(kCFURLApplicationIsScriptableKey, "NSURLApplicationIsScriptableKey");
++CONST_STRING_DECL(kCFURLIsSystemImmutableKey, "NSURLIsSystemImmutableKey");
++CONST_STRING_DECL(kCFURLIsUserImmutableKey, "NSURLIsUserImmutableKey");
++CONST_STRING_DECL(kCFURLIsHiddenKey, "NSURLIsHiddenKey");
++CONST_STRING_DECL(kCFURLHasHiddenExtensionKey, "NSURLHasHiddenExtensionKey");
++CONST_STRING_DECL(kCFURLCreationDateKey, "NSURLCreationDateKey");
++CONST_STRING_DECL(kCFURLContentAccessDateKey, "NSURLContentAccessDateKey");
++CONST_STRING_DECL(kCFURLContentModificationDateKey, "NSURLContentModificationDateKey");
++CONST_STRING_DECL(kCFURLAttributeModificationDateKey, "NSURLAttributeModificationDateKey");
++CONST_STRING_DECL(kCFURLLinkCountKey, "NSURLLinkCountKey");
++CONST_STRING_DECL(kCFURLParentDirectoryURLKey, "NSURLParentDirectoryURLKey");
++CONST_STRING_DECL(kCFURLVolumeURLKey, "NSURLVolumeURLKey");
++CONST_STRING_DECL(kCFURLTypeIdentifierKey, "NSURLTypeIdentifierKey");
++CONST_STRING_DECL(kCFURLLocalizedTypeDescriptionKey, "NSURLLocalizedTypeDescriptionKey");
++CONST_STRING_DECL(kCFURLLabelNumberKey, "NSURLLabelNumberKey");
++CONST_STRING_DECL(kCFURLLabelColorKey, "NSURLLabelColorKey");
++CONST_STRING_DECL(kCFURLLocalizedLabelKey, "NSURLLocalizedLabelKey");
++CONST_STRING_DECL(kCFURLEffectiveIconKey, "NSURLEffectiveIconKey");
++CONST_STRING_DECL(kCFURLCustomIconKey, "NSURLCustomIconKey");
++CONST_STRING_DECL(kCFURLFileResourceIdentifierKey, "NSURLFileResourceIdentifierKey");
++CONST_STRING_DECL(kCFURLVolumeIdentifierKey, "NSURLVolumeIdentifierKey");
++CONST_STRING_DECL(kCFURLPreferredIOBlockSizeKey, "NSURLPreferredIOBlockSizeKey");
++CONST_STRING_DECL(kCFURLIsReadableKey, "NSURLIsReadableKey");
++CONST_STRING_DECL(kCFURLIsWritableKey, "NSURLIsWritableKey");
++CONST_STRING_DECL(kCFURLIsExecutableKey, "NSURLIsExecutableKey");
++CONST_STRING_DECL(kCFURLFileSecurityKey, "NSURLFileSecurityKey");
++CONST_STRING_DECL(kCFURLIsExcludedFromBackupKey, "NSURLIsExcludedFromBackupKey");
++CONST_STRING_DECL(kCFURLTagNamesKey, "NSURLTagNamesKey");
++CONST_STRING_DECL(kCFURLPathKey, "NSURLPathKey");
++CONST_STRING_DECL(kCFURLCanonicalPathKey, "NSURLCanonicalPathKey");
++CONST_STRING_DECL(kCFURLIsMountTriggerKey, "NSURLIsMountTriggerKey");
++CONST_STRING_DECL(kCFURLGenerationIdentifierKey, "NSURLGenerationIdentifierKey");
++CONST_STRING_DECL(kCFURLDocumentIdentifierKey, "NSURLDocumentIdentifierKey");
++CONST_STRING_DECL(kCFURLAddedToDirectoryDateKey, "NSURLAddedToDirectoryDateKey");
++CONST_STRING_DECL(kCFURLQuarantinePropertiesKey, "NSURLQuarantinePropertiesKey");
++CONST_STRING_DECL(kCFURLFileResourceTypeKey, "NSURLFileResourceTypeKey");
++CONST_STRING_DECL(kCFURLFileResourceTypeNamedPipe, "NSURLFileResourceTypeNamedPipe");
++CONST_STRING_DECL(kCFURLFileResourceTypeCharacterSpecial, "NSURLFileResourceTypeCharacterSpecial");
++CONST_STRING_DECL(kCFURLFileResourceTypeDirectory, "NSURLFileResourceTypeDirectory");
++CONST_STRING_DECL(kCFURLFileResourceTypeBlockSpecial, "NSURLFileResourceTypeBlockSpecial");
++CONST_STRING_DECL(kCFURLFileResourceTypeRegular, "NSURLFileResourceTypeRegular");
++CONST_STRING_DECL(kCFURLFileResourceTypeSymbolicLink, "NSURLFileResourceTypeSymbolicLink");
++CONST_STRING_DECL(kCFURLFileResourceTypeSocket, "NSURLFileResourceTypeSocket");
++CONST_STRING_DECL(kCFURLFileResourceTypeUnknown, "NSURLFileResourceTypeUnknown");
++CONST_STRING_DECL(kCFURLFileSizeKey, "NSURLFileSizeKey");
++CONST_STRING_DECL(kCFURLFileAllocatedSizeKey, "NSURLFileAllocatedSizeKey");
++CONST_STRING_DECL(kCFURLTotalFileSizeKey, "NSURLTotalFileSizeKey");
++CONST_STRING_DECL(kCFURLTotalFileAllocatedSizeKey, "NSURLTotalFileAllocatedSizeKey");
++CONST_STRING_DECL(kCFURLIsAliasFileKey, "NSURLIsAliasFileKey");
++CONST_STRING_DECL(kCFURLFileProtectionKey, "NSURLFileProtectionKey");
++CONST_STRING_DECL(kCFURLFileProtectionNone, "NSURLFileProtectionNone");
++CONST_STRING_DECL(kCFURLFileProtectionComplete, "NSURLFileProtectionComplete");
++CONST_STRING_DECL(kCFURLFileProtectionCompleteUnlessOpen, "NSURLFileProtectionCompleteUnlessOpen");
++CONST_STRING_DECL(kCFURLFileProtectionCompleteUntilFirstUserAuthentication, "NSURLFileProtectionCompleteUntilFirstUserAuthentication");
++CONST_STRING_DECL(kCFURLVolumeLocalizedFormatDescriptionKey, "NSURLVolumeLocalizedFormatDescriptionKey");
++CONST_STRING_DECL(kCFURLVolumeTotalCapacityKey, "NSURLVolumeTotalCapacityKey");
++CONST_STRING_DECL(kCFURLVolumeAvailableCapacityKey, "NSURLVolumeAvailableCapacityKey");
++CONST_STRING_DECL(kCFURLVolumeAvailableCapacityForImportantUsageKey, "NSURLVolumeAvailableCapacityForImportantUsageKey");
++CONST_STRING_DECL(kCFURLVolumeAvailableCapacityForOpportunisticUsageKey, "NSURLVolumeAvailableCapacityForOpportunisticUsageKey");
++CONST_STRING_DECL(kCFURLVolumeResourceCountKey, "NSURLVolumeResourceCountKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsPersistentIDsKey, "NSURLVolumeSupportsPersistentIDsKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsSymbolicLinksKey, "NSURLVolumeSupportsSymbolicLinksKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsHardLinksKey, "NSURLVolumeSupportsHardLinksKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsJournalingKey, "NSURLVolumeSupportsJournalingKey");
++CONST_STRING_DECL(kCFURLVolumeIsJournalingKey, "NSURLVolumeIsJournalingKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsSparseFilesKey, "NSURLVolumeSupportsSparseFilesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsZeroRunsKey, "NSURLVolumeSupportsZeroRunsKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsCaseSensitiveNamesKey, "NSURLVolumeSupportsCaseSensitiveNamesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsCasePreservedNamesKey, "NSURLVolumeSupportsCasePreservedNamesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsRootDirectoryDatesKey, "NSURLVolumeSupportsRootDirectoryDatesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsVolumeSizesKey, "NSURLVolumeSupportsVolumeSizesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsRenamingKey, "NSURLVolumeSupportsRenamingKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsAdvisoryFileLockingKey, "NSURLVolumeSupportsAdvisoryFileLockingKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsExtendedSecurityKey, "NSURLVolumeSupportsExtendedSecurityKey");
++CONST_STRING_DECL(kCFURLVolumeIsBrowsableKey, "NSURLVolumeIsBrowsableKey");
++CONST_STRING_DECL(kCFURLVolumeMaximumFileSizeKey, "NSURLVolumeMaximumFileSizeKey");
++CONST_STRING_DECL(kCFURLVolumeIsEjectableKey, "NSURLVolumeIsEjectableKey");
++CONST_STRING_DECL(kCFURLVolumeIsRemovableKey, "NSURLVolumeIsRemovableKey");
++CONST_STRING_DECL(kCFURLVolumeIsInternalKey, "NSURLVolumeIsInternalKey");
++CONST_STRING_DECL(kCFURLVolumeIsAutomountedKey, "NSURLVolumeIsAutomountedKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsBrowsingKey, "NSURLVolumeSupportsBrowsingKey");
++CONST_STRING_DECL(kCFURLVolumeIsLocalKey, "NSURLVolumeIsLocalKey");
++CONST_STRING_DECL(kCFURLVolumeIsReadOnlyKey, "NSURLVolumeIsReadOnlyKey");
++CONST_STRING_DECL(kCFURLVolumeCreationDateKey, "NSURLVolumeCreationDateKey");
++CONST_STRING_DECL(kCFURLVolumeURLForRemountingKey, "NSURLVolumeURLForRemountingKey");
++CONST_STRING_DECL(kCFURLVolumeUUIDStringKey, "NSURLVolumeUUIDStringKey");
++CONST_STRING_DECL(kCFURLVolumeNameKey, "NSURLVolumeNameKey");
++CONST_STRING_DECL(kCFURLVolumeLocalizedNameKey, "NSURLVolumeLocalizedNameKey");
++CONST_STRING_DECL(kCFURLVolumeIsEncryptedKey, "NSURLVolumeIsEncryptedKey");
++CONST_STRING_DECL(kCFURLVolumeIsRootFileSystemKey, "NSURLVolumeIsRootFileSystemKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsCompressionKey, "NSURLVolumeSupportsCompressionKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsFileCloningKey, "NSURLVolumeSupportsFileCloningKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsSwapRenamingKey, "NSURLVolumeSupportsSwapRenamingKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsExclusiveRenamingKey, "NSURLVolumeSupportsExclusiveRenamingKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsImmutableFilesKey, "NSURLVolumeSupportsImmutableFilesKey");
++CONST_STRING_DECL(kCFURLVolumeSupportsAccessPermissionsKey, "NSURLVolumeSupportsAccessPermissionsKey");
++CONST_STRING_DECL(kCFURLIsUbiquitousItemKey, "NSURLIsUbiquitousItemKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemHasUnresolvedConflictsKey, "NSURLUbiquitousItemHasUnresolvedConflictsKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemIsDownloadedKey, "NSURLUbiquitousItemIsDownloadedKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingStatusKey, "NSURLUbiquitousItemDownloadingStatusKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemIsDownloadingKey, "NSURLUbiquitousItemIsDownloadingKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemIsUploadedKey, "NSURLUbiquitousItemIsUploadedKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemIsUploadingKey, "NSURLUbiquitousItemIsUploadingKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemPercentDownloadedKey, "NSURLUbiquitousItemPercentDownloadedKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemPercentUploadedKey, "NSURLUbiquitousItemPercentUploadedKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingErrorKey, "NSURLUbiquitousItemDownloadingErrorKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemUploadingErrorKey, "NSURLUbiquitousItemUploadingErrorKey");
++CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingStatusNotDownloaded, "NSURLUbiquitousItemDownloadingStatusNotDownloaded");
++CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingStatusDownloaded, "NSURLUbiquitousItemDownloadingStatusDownloaded");
++CONST_STRING_DECL(kCFURLUbiquitousItemDownloadingStatusCurrent, "NSURLUbiquitousItemDownloadingStatusCurrent");
++
++#endif /* !DEPLOYMENT_RUNTIME_SWIFT */
++
++
++// NSURL resource key aliases exported by CoreFoundation on macOS
++CONST_STRING_DECL(NSURLCreationDateKey, "NSURLCreationDateKey");
++CONST_STRING_DECL(NSURLCustomIconKey, "NSURLCustomIconKey");
++CONST_STRING_DECL(NSURLFileAllocatedSizeKey, "NSURLFileAllocatedSizeKey");
++CONST_STRING_DECL(NSURLFileResourceIdentifierKey, "NSURLFileResourceIdentifierKey");
++CONST_STRING_DECL(NSURLFileResourceTypeKey, "NSURLFileResourceTypeKey");
++CONST_STRING_DECL(NSURLHasHiddenExtensionKey, "NSURLHasHiddenExtensionKey");
++CONST_STRING_DECL(NSURLIsUserImmutableKey, "NSURLIsUserImmutableKey");
++CONST_STRING_DECL(NSURLIsVolumeKey, "NSURLIsVolumeKey");
++CONST_STRING_DECL(NSURLLabelColorKey, "NSURLLabelColorKey");
++CONST_STRING_DECL(NSURLLabelNumberKey, "NSURLLabelNumberKey");
++CONST_STRING_DECL(NSURLLinkCountKey, "NSURLLinkCountKey");
++CONST_STRING_DECL(NSURLLocalizedLabelKey, "NSURLLocalizedLabelKey");
++CONST_STRING_DECL(NSURLQuarantinePropertiesKey, "NSURLQuarantinePropertiesKey");
++CONST_STRING_DECL(NSURLTotalFileAllocatedSizeKey, "NSURLTotalFileAllocatedSizeKey");
++CONST_STRING_DECL(NSURLVolumeIsRootFileSystemKey, "NSURLVolumeIsRootFileSystemKey");
++CONST_STRING_DECL(NSURLVolumeLocalizedFormatDescriptionKey, "NSURLVolumeLocalizedFormatDescriptionKey");
++CONST_STRING_DECL(NSURLVolumeResourceCountKey, "NSURLVolumeResourceCountKey");
++CONST_STRING_DECL(NSURLVolumeTotalCapacityKey, "NSURLVolumeTotalCapacityKey");
++
++CF_EXPORT Boolean _CFMZEnabled(void) { return false; }
+--- a/Sources/CoreFoundation/CFUtilities.c
++++ b/Sources/CoreFoundation/CFUtilities.c
+@@ -375,6 +375,15 @@
+     return _CFCopySystemVersionDictionaryValue(CFSTR("FullVersionString"));
+ }
+ 
++// the OS cryptex SystemVersion.plist where the extra version comes from, the system one when there is no cryptex
++CFDictionaryRef _CFCopySupplementalVersionDictionary(void) {
++    CFStringRef path = copySystemVersionPath(CFSTR("/System/Volumes/Preboot/Cryptexes/OS/System/Library/CoreServices/SystemVersion.plist"));
++    CFDictionaryRef dict = _CFCopyVersionDictionary(path);
++    CFRelease(path);
++    if (!dict) dict = _CFCopySystemVersionDictionary();
++    return dict;
++}
++
+ CFDictionaryRef _CFCopySystemVersionDictionary(void) {
+     static dispatch_once_t onceToken;
+     static CFDictionaryRef result = NULL;
+--- a/Sources/CoreFoundation/include/CFBase.h
++++ b/Sources/CoreFoundation/include/CFBase.h
+@@ -222,6 +222,10 @@
+ 
+ #if __has_attribute(objc_bridge) && __has_feature(objc_bridge_id) && __has_feature(objc_bridge_id_on_typedefs)
+ 
++#ifdef __OBJC__
++@class NSArray, NSAttributedString, NSString, NSNull, NSCharacterSet, NSData, NSDate, NSTimeZone, NSDictionary, NSError, NSLocale, NSNumber, NSSet, NSURL;
++#endif
++
+ #define CF_BRIDGED_TYPE(T)		__attribute__((objc_bridge(T)))
+ #define CF_BRIDGED_MUTABLE_TYPE(T)	__attribute__((objc_bridge_mutable(T)))
+ #define CF_RELATED_TYPE(T,C,I)		__attribute__((objc_bridge_related(T,C,I)))
+--- a/Sources/CoreFoundation/include/CFMessagePort.h
++++ b/Sources/CoreFoundation/include/CFMessagePort.h
+@@ -13,6 +13,7 @@
+ #include "CFString.h"
+ #include "CFRunLoop.h"
+ #include "CFData.h"
++#include <dispatch/dispatch.h>
+ 
+ CF_IMPLICIT_BRIDGING_ENABLED
+ CF_EXTERN_C_BEGIN
+@@ -58,6 +59,7 @@
+ CF_EXPORT SInt32	CFMessagePortSendRequest(CFMessagePortRef remote, SInt32 msgid, CFDataRef data, CFTimeInterval sendTimeout, CFTimeInterval rcvTimeout, CFStringRef replyMode, CFDataRef *returnData);
+ 
+ CF_EXPORT CFRunLoopSourceRef	CFMessagePortCreateRunLoopSource(CFAllocatorRef allocator, CFMessagePortRef local, CFIndex order);
++CF_EXPORT void CFMessagePortSetDispatchQueue(CFMessagePortRef ms, dispatch_queue_t queue);
+ 
+ CF_EXTERN_C_END
+ CF_IMPLICIT_BRIDGING_DISABLED
+--- a/Sources/CoreFoundation/include/CFPreferences.h
++++ b/Sources/CoreFoundation/include/CFPreferences.h
+@@ -81,6 +81,9 @@
+ CF_EXPORT
+ Boolean CFPreferencesAppSynchronize(CFStringRef applicationID);
+ 
++CF_EXPORT
++Boolean CFPreferencesAppValueIsForced(CFStringRef key, CFStringRef applicationID);
++
+ /* The primitive get mechanism; all arguments must be non-NULL
+ (use the constants above for common values).  Only the exact
+ location specified by app-user-host is searched.  The returned
+--- a/Sources/CoreFoundation/include/CFPriv.h
++++ b/Sources/CoreFoundation/include/CFPriv.h
+@@ -245,6 +245,7 @@
+ /* System Version file access */
+ CF_EXPORT CFStringRef CFCopySystemVersionString(void);			// Human-readable string containing both marketing and build version
+ CF_EXPORT CFDictionaryRef _CFCopySystemVersionDictionary(void);
++CF_EXPORT CFDictionaryRef _CFCopySupplementalVersionDictionary(void);
+ CF_EXPORT CFDictionaryRef _CFCopyServerVersionDictionary(void);
+ 
+ // Returns the 'true' contents of SystemVersion.plist even when running in apps linked before 10.16
+@@ -681,7 +682,7 @@
+ CF_EXPORT Boolean _CFExtensionIsValidToAppend(CFStringRef extension) API_AVAILABLE(macosx(10.12), ios(10.0), watchos(3.0), tvos(10.0));
+ 
+ 
+-#if !DEPLOYMENT_RUNTIME_OBJC
++#if !DEPLOYMENT_RUNTIME_OBJC || TARGET_OS_LINUX
+ 
+ // https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html
+ // Version 0.8
+--- a/Sources/CoreFoundation/include/CFURL.h
++++ b/Sources/CoreFoundation/include/CFURL.h
+@@ -470,6 +470,16 @@
+ CF_EXPORT
+ CFURLRef CFURLCreateFilePathURL(CFAllocatorRef allocator, CFURLRef url, CFErrorRef *error) API_AVAILABLE(macos(10.6), ios(4.0), watchos(2.0), tvos(9.0));
+ 
++#if !TARGET_OS_IPHONE
++struct FSRef;
++
++CF_EXPORT
++CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const struct FSRef *fsRef);
++
++CF_EXPORT
++Boolean CFURLGetFSRef(CFURLRef url, struct FSRef *fsRef);
++#endif
++
+ CF_IMPLICIT_BRIDGING_ENABLED
+ #endif
+ 
+--- a/Sources/CoreFoundation/include/ForFoundationOnly.h
++++ b/Sources/CoreFoundation/include/ForFoundationOnly.h
+@@ -5,6 +5,15 @@
+ 	Licensed under Apache License v2.0 with Runtime Library Exception
+ 	See http://swift.org/LICENSE.txt for license information
+ 	See http://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
++
++	The logs below are brief overviews of modifications made to this file:
++
++	    Samuel Zormeister (1/7/2026) - Define an opaque DECLARE_STATIC_CLASS_REF macro for non-ObjC and non-Swift builds.
++
++		Samuel Zormeister (1/7/2026) - Create definitions for _CFThreadSpecificKey and other thread variables.
++
++        Samuel Zormeister (2/7/2026) - Add Objective-C class referencing, and additionally define NSFormattingError for
++                                       DEPLOYMENT_RUNTIME_OBJC
+ */
+ 
+ // The header file ForFoundationOnly.h is for the exclusive use of the
+@@ -27,6 +36,7 @@
+ #include "CFNumberFormatter.h"
+ #include "CFBag.h"
+ #include "CFCalendar.h"
++#include "CFCalendarPriv.h"
+ #include "CFStreamPriv.h"
+ #include "CFRuntime.h"
+ 
+@@ -57,6 +67,9 @@
+ #include <mach/mach_time.h>
+ #endif
+ 
++#if (INCLUDE_OBJC || TARGET_OS_MAC || TARGET_OS_WIN32) && !DEPLOYMENT_RUNTIME_SWIFT && !DEPLOYMENT_RUNTIME_C
++#include <objc/message.h>
++#endif
+ _CF_EXPORT_SCOPE_BEGIN
+ 
+ #if __BLOCKS__
+@@ -86,6 +99,15 @@
+ 
+ _CF_EXPORT_SCOPE_BEGIN
+ 
++// Registers an Objective-C class (by name) as the toll-free bridge for a CF
++// typeID: instances of that typeID get their isa swapped to this class by
++// _CFRuntimeCreateInstance (see CFRuntime.c). Foundation calls this once per
++// bridged type (e.g. CFStringGetTypeID() <-> "NSCFString") from a
++// constructor run at image-load time, before any instance of that type can
++// be created. No-op (and undeclared class name is fine) when CF is not
++// built with DEPLOYMENT_RUNTIME_OBJC.
++CF_EXPORT void _CFRuntimeBridgeClasses(CFTypeID cf_typeID, const char *cls_name);
++
+ CF_EXPORT const CFStringRef _kCFBundleExecutablePathKey;
+ CF_EXPORT const CFStringRef _kCFBundleInfoPlistURLKey;
+ CF_EXPORT const CFStringRef _kCFBundleRawInfoPlistURLKey;
+@@ -488,6 +510,19 @@
+ 
+ #pragma mark - Thread-specific data
+ 
++#if TARGET_OS_WIN32
++typedef void *_CFThreadRef;
++typedef struct _CFThreadAttributes {
++  unsigned long dwSizeOfAttributes;
++  unsigned long dwThreadStackReservation;
++} _CFThreadAttributes;
++typedef unsigned long _CFThreadSpecificKey;
++#elif _POSIX_THREADS
++typedef pthread_t _CFThreadRef;
++typedef pthread_attr_t _CFThreadAttributes;
++typedef pthread_key_t _CFThreadSpecificKey;
++#endif
++
+ // Get some thread specific data from a pre-assigned slot.
+ CF_EXPORT void *_Nullable _CFGetTSDCreateIfNeeded(uint32_t slot, Boolean create) CF_RETURNS_NOT_RETAINED;
+ CF_EXPORT void *_Nullable _CFGetTSD(uint32_t slot);
+@@ -783,6 +818,28 @@
+ #define DECLARE_STATIC_CLASS_REF(CLASSNAME) extern void STATIC_CLASS_NAME_CONCAT(STATIC_CLASS_PREFIX, STATIC_CLASS_NAME(CLASSNAME))
+ #define STATIC_CLASS_REF(CLASSNAME) &(STATIC_CLASS_NAME_CONCAT(STATIC_CLASS_PREFIX, STATIC_CLASS_NAME(CLASSNAME)))
+ 
++#elif DEPLOYMENT_RUNTIME_OBJC
++// PureDarwin: this branch used to be guarded by "DEPLOYMENT_TARGET_OBJC", a macro
++// that is never defined anywhere in this tree (the real build flag is
++// DEPLOYMENT_RUNTIME_OBJC) - so it was permanently dead code, and
++// STATIC_CLASS_REF(...) always fell through to the final #else's `NULL`.
++// That's what INIT_CFRUNTIME_BASE_WITH_CLASS(__NSCFType, ...) uses to bake
++// kCFAllocatorSystemDefault's _cfisa at compile time: it was silently
++// getting compiled as a NULL isa, permanently mismatching
++// __CFISAForCFAllocator()'s real (non-null) runtime-bridged class pointer
++// in every `_cfisa == __CFISAForCFAllocator()` check in CFBase.c - which
++// made CFAllocatorAllocate() misidentify every real CFAllocator as a raw
++// malloc_zone_t and recurse into malloc_zone_malloc via its own bootstrap
++// path until the stack overflowed.
++
++#define STATIC_CLASS_PREFIX OBJC_CLASS_$_
++
++#define STATIC_CLASS_NAME_CONCAT_INNER(x,y) x ## y
++#define STATIC_CLASS_NAME_CONCAT(x,y) STATIC_CLASS_NAME_CONCAT_INNER(x,y)
++
++#define DECLARE_STATIC_CLASS_REF(CLASSNAME) extern void STATIC_CLASS_NAME_CONCAT(STATIC_CLASS_PREFIX, CLASSNAME)
++#define STATIC_CLASS_REF(CLASSNAME) &(STATIC_CLASS_NAME_CONCAT(STATIC_CLASS_PREFIX, CLASSNAME))
++
+ #else // if !DEPLOYMENT_RUNTIME_SWIFT
+ 
+ // We don't need static class refs if CF is used standalone, as there's no Swift or ObjC runtime to interoperate with.
+@@ -792,6 +849,11 @@
+ #endif
+ 
+ 
++#if DEPLOYMENT_RUNTIME_OBJC
++#define NSFormattingError 2048
++#endif
++
++
+ _CF_EXPORT_SCOPE_END
+ 
+ // Define NS_DIRECT / NS_DIRECT_MEMBERS Internally for CoreFoundation.
+@@ -813,4 +875,3 @@
+ #endif
+ 
+ #endif /* ! __COREFOUNDATION_FORFOUNDATIONONLY__ */
+-
+--- a/Sources/CoreFoundation/internalInclude/CFInternal.h
++++ b/Sources/CoreFoundation/internalInclude/CFInternal.h
+@@ -5,6 +5,12 @@
+ 	Licensed under Apache License v2.0 with Runtime Library Exception
+ 	See http://swift.org/LICENSE.txt for license information
+ 	See http://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
++
++	The logs below are brief overviews of modifications made to this file:
++
++	    Samuel Zormeister (1/7/2026) - Declare _CFIsMainThread on Linux
++
++        Samuel Zormeister (2/7/2026) - Implement proper Objective-C object checking under DEPLOYMENT_RUNTIME_OBJC
+ */
+ 
+ /*
+@@ -169,6 +175,7 @@
+ #endif
+ 
+ CF_EXPORT const char *_CFProcessName(void);
++CF_PRIVATE void __CFInitialize(void);
+ CF_PRIVATE CFStringRef _CFProcessNameString(void);
+ 
+ CF_EXPORT Boolean _CFGetCurrentDirectory(char *path, int maxlen);
+@@ -951,11 +958,95 @@
+         return 0;
+     }
+ }
++#if DEPLOYMENT_RUNTIME_OBJC
++#include <objc/objc-abi.h>
++#include <objc/objc-internal.h>
++
++@class NSInputStream, NSOutputStream;
++
++/* clang is not playing nicely so we need this. */
++extern const uintptr_t objc_debug_isa_class_mask;
++
++// true for the classes CF stamps on its own instances (bridged classes, __NSCFType, the static-object classes)
++CF_PRIVATE Boolean __CFIsCFOwnedClass(uintptr_t cls);
++// true for an instance whose isa is CF-owned, or a libobjc2 hidden subclass (@synchronized, associated objects) of one
++CF_PRIVATE Boolean __CFIsCFOwnedInstance(const void *object, uintptr_t cls);
+ 
++/*
++ * Objective-C is a weird ABI.
++ */
++CF_INLINE Boolean CF_IS_OBJC(CFTypeID typeId, const void *obj)
++{
++    /* check that the object is a tagged pointer first. Tagged pointers only
++     * exist on __LP64__, so on 32-bit there is nothing to check. */
++#if OBJC_HAVE_TAGGED_POINTERS
++    if (_objc_isTaggedPointer(obj)) {
++        return true;
++    } else
++#endif
++    {
++        uintptr_t objIsa = (((const CFRuntimeBase *)obj)->_cfisa);
++
++        if (objIsa && ((void *)objIsa) != __CFConstantStringClassReferencePtr) {
++            uintptr_t tidIsa = __CFISAForTypeID(typeId);
++            if (objIsa == tidIsa) {
++                return false;
++            } else {
++#if OBJC_HAVE_NONPOINTER_ISA
++                /* Non-pointer ISAs use bit 0 to indicate a nonpointer ISA; the
++                 * class pointer is embedded in the middle bits (extracted via
++                 * objc_debug_isa_class_mask). A CF-created instance whose isa
++                 * objc has converted to non-pointer form (e.g. after an inline
++                 * retain) still has the CF-bridged class as its embedded class,
++                 * so it is NOT a foreign ObjC subclass. Compare the embedded
++                 * class against the type's isa rather than merely testing that
++                 * it is nonzero (which is always true for any real object). */
++                if (objIsa & 0x1) {
++                    objIsa &= objc_debug_isa_class_mask;
++                    if (objIsa == tidIsa) return false;
++                }
++#endif
++                // a CF instance can still carry another CF-owned class (__NSCFType before Foundation bridges its type)
++                return !__CFIsCFOwnedInstance(obj, objIsa);
++            }
++        } else {
++            return false;
++        }
++    }
++}
++
++#if defined(__OBJC__) && CF_OBJC_DISPATCH_ENABLED
++#include "CFObjCDispatch.h"
++
++// one frame per CF-to-ObjC dispatch in flight on this thread, so an abstract method that calls back into the same CF function falls back to CF instead of recursing
++typedef struct __CFObjCDispatchFrame {
++    const void *obj;
++    const char *fn;
++    struct __CFObjCDispatchFrame *prev;
++} __CFObjCDispatchFrame;
++
++CF_PRIVATE Boolean _CFObjCDispatchEnter(__CFObjCDispatchFrame *frame, const void *obj, const char *fn);
++CF_PRIVATE void _CFObjCDispatchLeave(__CFObjCDispatchFrame *frame);
++
++#define CF_OBJC_FUNCDISPATCHV(typeID, rettype, obj, ...) do { \
++    if (CF_IS_OBJC(typeID, obj)) { \
++        __attribute__((cleanup(_CFObjCDispatchLeave))) __CFObjCDispatchFrame __cfObjCFrame = { 0 }; \
++        if (_CFObjCDispatchEnter(&__cfObjCFrame, (const void *)(obj), __func__)) \
++            return (rettype)[(id<__CFObjCDispatchTargets>)(obj) __VA_ARGS__]; \
++    } \
++} while (0)
++#define CF_OBJC_CALLV(obj, ...) [(id<__CFObjCDispatchTargets>)(obj) __VA_ARGS__]
++#else
++#define CF_OBJC_FUNCDISPATCHV(typeID, obj, ...) do { } while (0)
++#define CF_OBJC_CALLV(obj, ...) (0)
++#endif
++#define CF_OBJC_RETAINED_FUNCDISPATCHV(typeID, obj, ...) do { } while (0)
++#else
+ #define CF_OBJC_FUNCDISPATCHV(typeID, obj, ...) do { } while (0)
+ #define CF_OBJC_RETAINED_FUNCDISPATCHV(typeID, obj, ...) do { } while (0)
+ #define CF_OBJC_CALLV(obj, ...) (0)
+ #define CF_IS_OBJC(typeID, obj) (0)
++#endif
+ #define _CFTypeGetClass(obj) ((uintptr_t)((CFRuntimeBase *)obj)->_cfisa)
+ 
+ /* See comments in CFBase.c
+@@ -1106,6 +1197,9 @@
+ #endif
+ 
+ #if TARGET_OS_LINUX
++CF_CROSS_PLATFORM_EXPORT Boolean _CFIsMainThread(void);
++CF_EXPORT _CFThreadRef _CFMainPThread;
++
+ #define pthread_main_np _CFIsMainThread
+ #endif
+ 
+@@ -1343,4 +1437,3 @@
+ #endif
+ 
+ #endif /* ! __COREFOUNDATION_CFINTERNAL__ */
+-
