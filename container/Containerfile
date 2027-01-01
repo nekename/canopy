@@ -4,8 +4,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         autoconf automake autopoint bindgen bison ca-certificates clang cmake dosfstools ed fdisk flex \
         fonts-noto-color-emoji fonts-noto-core fonts-noto-mono fonts-open-sans g++ gawk gcc-x86-64-linux-gnu \
         gettext git git-lfs glslang-tools gperf hwdata libbsd-dev libc++-19-dev libc++abi-19-dev libclang-19-dev \
-        libclc-19 libclc-19-dev libexpat1-dev libllvmspirvlib-19-dev libltdl-dev libpng-dev libssl-dev libtool \
-        libxml2-dev lld llvm llvm-dev m4 make meson mtools nasm ninja-build original-awk ovmf patch pax perl \
+        libclc-19 libclc-19-dev libexpat1-dev libfreetype-dev libllvmspirvlib-19-dev libltdl-dev libpng-dev \
+        librsvg2-bin libssl-dev libtool libxml2-dev lld llvm llvm-dev m4 make meson mtools nasm netpbm ninja-build \
+        original-awk ovmf patch pax perl \
         pkg-config python3 python3-mako python3-packaging python3-yaml qemu-system-x86 rpcsvc-proto rsync rustup \
         spirv-tools tcsh unifdef uuid-dev xsltproc xxd zlib1g-dev \
     && update-alternatives --set awk /usr/bin/original-awk \
