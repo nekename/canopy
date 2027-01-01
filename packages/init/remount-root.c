@@ -1,4 +1,4 @@
-/* Makes the root filesystem, which the kernel mounts read-only, writable. OpenZFS's tools will be able to do this. */
+/* Makes the root filesystem, which the kernel mounts read-only, writable, without OpenZFS's tools. */
 #include <stdio.h>
 #include <sys/mount.h>
 

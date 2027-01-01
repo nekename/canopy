@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with FreeBSD's [lists of network services and protocols](network.md), and applies `patches/freebsd/sys`. The one patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU.
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The other is for [sound](#sound).
 
 PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
 
@@ -58,7 +58,7 @@ FreeBSD's sound drivers come with its layer for playing, recording and mixing. P
 
 - Laptops whose speakers or microphones are on I2C, SoundWire or Intel's DSP instead of HD Audio have no sound.
 - HDMI and DisplayPort outputs have not been tested.
-- A patch keeps cards from playing only noise if they run at another rate than the mixer.
+- The patch keeps cards from playing only noise if they run at another rate than the mixer.
 - USB devices for MIDI have no nodes, and there is no `/dev/dsp` for the default device.
 
 ## Network

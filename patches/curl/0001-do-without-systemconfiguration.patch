@@ -1,4 +1,4 @@
-Do not ask macOS's SystemConfiguration for proxies, which Canopy does not have
+Do not ask SystemConfiguration for proxies, as Canopy's never has any
 ---
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt

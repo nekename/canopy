@@ -28,6 +28,6 @@ The scripts are written in execline, which comes with s6, so that starting the s
 ## Limitations
 
 - Nothing plays launchd's other part, the Mach bootstrap server through which programs find services such as notifyd and configd. It does not need to be process 1, as processes inherit its port from their parent.
-- `packages/init/remount-root.c` stands in for the tools of OpenZFS.
+- `packages/init/remount-root.c` makes the root filesystem writable, so that starting does not depend on OpenZFS's tools.
 
 Tested in QEMU: starting services in order, restarting one that exits, restarting the machine and turning it off, and what happens when s6-svscan fails.

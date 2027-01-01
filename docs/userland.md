@@ -49,7 +49,7 @@ Bash and nano are licensed under the GPLv3, as is rsync, and fish, Git, htop and
 | ctrlc | Do not link the Objective-C runtime and Foundation, which it does not use |
 | coreutils | Use the patched ctrlc |
 | sed | Let `^` and `$` anchor within groups, as in `\(^a\)` |
-| curl | Do without SystemConfiguration, which would know about proxies |
+| curl | Do not ask [SystemConfiguration](libraries.md) for proxies, as it never has any |
 | htop | Do without batteries |
 | fish-shell | Watch for changes of universal variables with kqueue, as there is no notifyd |
 | fastfetch | Support Canopy, which lacks most of Apple's frameworks, and add its logo |

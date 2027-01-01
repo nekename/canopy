@@ -22,7 +22,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | networkmanager1 | Shows and changes the settings of wired networks through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) (Canopy's own) |
 | dillo, xdg-utils | A small web browser without JavaScript, and `xdg-open`, which opens links and files |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
-| cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, fonts | Icons, mouse cursors, wallpapers, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
+| cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, cosmic-sound-theme, fonts | Icons, mouse cursors, wallpapers, sounds, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
 
 The lock screen is a program of the user, who cannot read their own password's hash, so the setuid program `check-password` checks it (see [accounts.md](accounts.md)). Programs find the sockets of their session in `/run/user/<uid>`, which `/etc/profile` creates at login.
 
@@ -80,7 +80,7 @@ Mesa has the half of each graphics driver that runs in programs. It is built wit
 | Virtual machines | virgl | |
 | None, or without acceleration | llvmpipe, softpipe | lavapipe |
 
-Mesa treats Canopy like Linux with a different kernel, not like macOS: programs reach cards through `/dev/dri`, and draw in Wayland windows or directly on the display through GBM. There is no X11, so no GLX.
+Mesa treats Canopy like Linux with a different kernel, not like macOS: programs reach cards through `/dev/dri`, and draw in Wayland windows or directly on the display through GBM. It is built without X11, so there is no GLX.
 
 AMD's drivers use Mesa's own compiler for shaders rather than LLVM. LLVM is only there for llvmpipe and lavapipe, so it only has the code for x86. The compiler that prepares the Intel and NVIDIA drivers' shaders runs at build time, from Debian's LLVM (`mesa-clc`).
 
@@ -130,7 +130,8 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 - Virtual machines have no Vulkan on the host's card, as VirtIOGPU cannot map its memory. They use lavapipe.
 - libudev knows less about devices than on Linux, such as which driver they use.
 
-Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs. 
+Tested in QEMU: both of D-Bus's buses, also as an ordinary user, compiling a keyboard layout, and libinput with a PS/2 keyboard and mouse and a USB tablet, keyboard and mouse, including plugging them in and removing them while it runs.
+
 COSMIC has been tested in QEMU, where it draws without acceleration: logging in and out, the wallpaper, dock and its menus, launcher, application library and overview of workspaces, the terminal, files and settings, tiling, both themes, locking and unlocking, also with a wrong password, and turning off.
 
 Also tested there: playing and recording through PipeWire, the volume in the dock, its display and the settings, which is remembered; turning the wired network off and on; the whole desktop in Japanese; the on-screen keyboard; opening a website, a video and a picture with `xdg-open`; a screenshot through the portal; the image viewer, the system monitor, and the media player with MJPEG and FLAC; Dillo through Xwayland.
