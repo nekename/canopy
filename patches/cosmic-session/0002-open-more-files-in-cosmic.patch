@@ -1,0 +1,34 @@
+Open all files that COSMIC's programs know in them
+
+Other programs would otherwise take over those without a default once they are installed.
+---
+--- a/data/cosmic-mimeapps.list
++++ b/data/cosmic-mimeapps.list
+@@ -1,4 +1,27 @@
+ [Default Applications]
++application/json=com.system76.CosmicEdit.desktop
++application/x-zerosize=com.system76.CosmicEdit.desktop
++application/vnd.apple.mpegurl=com.system76.CosmicPlayer.desktop
++application/vnd.ms-asf=com.system76.CosmicPlayer.desktop
++application/vnd.rn-realmedia-vbr=com.system76.CosmicPlayer.desktop
++video/3gp=com.system76.CosmicPlayer.desktop
++video/3gpp2=com.system76.CosmicPlayer.desktop
++video/divx=com.system76.CosmicPlayer.desktop
++video/mpeg-system=com.system76.CosmicPlayer.desktop
++video/vnd.mpegurl=com.system76.CosmicPlayer.desktop
++video/x-mjpeg=com.system76.CosmicPlayer.desktop
++video/x-mpeg2=com.system76.CosmicPlayer.desktop
++video/x-ms-asf-plugin=com.system76.CosmicPlayer.desktop
++video/x-theora=com.system76.CosmicPlayer.desktop
++x-scheme-handler/rtmp=com.system76.CosmicPlayer.desktop
++image/avif=com.system76.CosmicViewer.desktop
++image/heic=com.system76.CosmicViewer.desktop
++image/heif=com.system76.CosmicViewer.desktop
++image/jxl=com.system76.CosmicViewer.desktop
++image/vnd.radiance=com.system76.CosmicViewer.desktop
++image/webp=com.system76.CosmicViewer.desktop
++image/x-portable-anymap=com.system76.CosmicViewer.desktop
++image/x-qoi=com.system76.CosmicViewer.desktop
+ text/plain=com.system76.CosmicEdit.desktop
+ text/css=com.system76.CosmicEdit.desktop
+ text/javascript=com.system76.CosmicEdit.desktop
