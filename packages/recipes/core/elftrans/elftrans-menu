@@ -1,0 +1,61 @@
+#!/bin/bash
+# elftrans-menu <folder>: lists the graphical programs of the Linux system in a folder on Canopy's desktop. elftrans-shell
+# runs it after every command as root, which may have installed or removed some. Runs as root.
+shopt -s nullglob
+root=$(realpath "$1") || exit
+apps=/usr/local/share/applications
+marker=X-Canopy-Linux
+# xdg-open does not understand quotes, so only use them if they are needed.
+case $root in *[!A-Za-z0-9/._-]*) run="elftrans-shell -r \"$root\"" ;; *) run="elftrans-shell -r $root" ;; esac
+
+# The file of an icon, as the desktop does not look for them in the Linux system. Others keep their name, and the desktop
+# uses its own by that name.
+icon() {
+    local file
+    case $1 in
+    '') return ;;
+    /*) [ -f "$root$1" ] && echo "$root$1" || echo "$1"; return ;;
+    esac
+    for file in "$root"/usr/share/icons/hicolor/{scalable,512x512,256x256,128x128,96x96,64x64,48x48}/apps/"$1".{svg,png} \
+        "$root"/usr/share/pixmaps/"$1".{svg,png} "$root"/usr/share/icons/*/{apps/{scalable,64,48},{scalable,64x64,48x48}/apps}/"$1".{svg,png}; do
+        [ -f "$file" ] && echo "$file" && return
+    done
+    echo "$1"
+}
+
+new=$(mktemp -d) || exit
+trap 'rm -rf "$new"' EXIT
+for entry in "$root"/usr/{local/,}share/applications/*.desktop; do
+    name=${entry##*/}
+    # Canopy's own programs keep their place.
+    [ -e "/usr/share/applications/$name" ] && name=linux-$name
+    [ -e "$new/$name" ] && continue
+    # Files of Canopy have other names there, so programs are only offered for links.
+    ICON=$(icon "$(sed -n '/^\[Desktop Entry\]/,/^Icon *=/s/^Icon *= *//p' "$entry")") ROOT=$root RUN=$run MARKER=$marker awk '
+        /^\[/ { main = /^\[Desktop Entry\]/ }
+        /^(TryExec|DBusActivatable|Path) *=/ { next }
+        /^Icon *=/ && main { print "Icon=" ENVIRON["ICON"]; next }
+        /^Exec *=/ { sub(/^Exec *= */, ""); print "Exec=" ENVIRON["RUN"] " " $0; next }
+        /^MimeType *=/ {
+            sub(/^MimeType *= */, ""); n = split($0, types, ";"); links = ""
+            for (i = 1; i <= n; i++) if (types[i] ~ /^x-scheme-handler\//) links = links types[i] ";"
+            if (links) print "MimeType=" links
+            next
+        }
+        { print }
+        /^\[Desktop Entry\]/ { print ENVIRON["MARKER"] "=" ENVIRON["ROOT"] }' "$entry" > "$new/$name"
+done
+
+# Remove those of programs, and of whole systems, that are gone.
+for entry in "$apps"/*.desktop; do
+    from=$(sed -n "s/^$marker=//p" "$entry")
+    [ -n "$from" ] || continue
+    if [ ! -d "$from" ] || { [ "$from" = "$root" ] && [ ! -e "$new/${entry##*/}" ]; }; then rm "$entry"; fi
+done
+for entry in "$new"/*; do
+    mkdir -p "$apps"
+    # Somebody's own file
+    [ -e "$apps/${entry##*/}" ] && ! grep -q "^$marker=" "$apps/${entry##*/}" && continue
+    cmp -s "$entry" "$apps/${entry##*/}" || install -m 644 "$entry" "$apps/"
+done
+[ ! -d "$apps" ] || ! command -v update-desktop-database > /dev/null || update-desktop-database -q "$apps"

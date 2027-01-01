@@ -29,5 +29,5 @@ ${CC} -w -O2 -Iinclude mach_exc.c \\
     $source/{sysv,procnet,netlink,ns,vdso,follow,compat32,compat32_calls}.c \\
     -Wl,-pagezero_size,0x1000 -Wl,-image_base,0x100000000000 -Wl,-no_pie -Wl,-segaddr,__GUEST,0x10000 \\
     -Wl,-no_fixup_chains -Wl,-no_huge -o "$bin/elftrans"
-cp $source/elftrans-{bootstrap,shell} "$bin/"
+cp $source/elftrans-{bootstrap,shell} "${COOKBOOK_RECIPE}/elftrans-menu" "$bin/"
 """

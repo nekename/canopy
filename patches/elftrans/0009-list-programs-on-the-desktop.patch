@@ -1,0 +1,30 @@
+List programs on the desktop
+
+Canopy's elftrans-menu does so after each command as root, which may have installed or removed programs, and once there
+is a new system.
+---
+--- a/elftrans-shell
++++ b/elftrans-shell
+@@ -59,8 +59,11 @@
+ exec "$@"'
+ 
+ # nothing of this system's own settings, they name programs and folders Linux doesn't have
+-exec env -i USER="$USER" LOGNAME="$USER" HOME="$HOME" SHELL="$shell" TERM="${TERM:-dumb}" LANG=C.UTF-8 \
++env -i USER="$USER" LOGNAME="$USER" HOME="$HOME" SHELL="$shell" TERM="${TERM:-dumb}" LANG=C.UTF-8 \
+ 	PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games \
+ 	${DISPLAY:+DISPLAY="$DISPLAY"} ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} ${COLORTERM:+COLORTERM="$COLORTERM"} \
+ 	XDG_RUNTIME_DIR="/var/run/user/$uid" ELFTRANS_CACHE_DIR="$root/var/cache/elftrans" \
+ 	/usr/bin/elftrans --root "$root" /bin/sh -c "$start" sh "$@"
++status=$?
++[ "$uid" != 0 ] || elftrans-menu "$root"
++exit $status
+--- a/elftrans-bootstrap
++++ b/elftrans-bootstrap
+@@ -125,6 +125,7 @@
+ mv "$new" "$root" || exit 1
+ rm -f "$new.tar.xz"
+ trap - EXIT INT TERM HUP
++elftrans-menu "$root"
+ [ -z "$default" ] || [ -e /var/linux/default ] || ln -s "$name" /var/linux/default
+ 
+ shell="elftrans-shell"
