@@ -1,0 +1,44 @@
+[package]
+description = "zpool and zfs, which manage the filesystem, and zdb to examine it"
+version = "2.4.3rc5"
+dependencies = ["kext-zfs"]
+
+[source]
+path = "/build/src/openzfs"
+
+# The header stands in for a framework that asks a service for what a disk is, which only tells virtual disks apart here.
+[build]
+template = "custom"
+dependencies = [
+    "corefoundation", "corefoundation.dev", "icu", "iokit", "iokit.dev", "libintl", "libintl.dev", "openssl",
+    "openssl.dev", "zlib", "zlib.dev",
+]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" ./
+mkdir -p shims/{CoreServices,DiskArbitration}
+echo "#include <CoreFoundation/CoreFoundation.h>" > shims/CoreServices/CoreServices.h
+cat > shims/DiskArbitration/DiskArbitration.h <<'X'
+#include <CoreFoundation/CoreFoundation.h>
+typedef CFTypeRef DASessionRef, DADiskRef;
+#define kDADiskDescriptionMediaPathKey CFSTR("DAMediaPath")
+#define kDADiskDescriptionDeviceProtocolKey CFSTR("DADeviceProtocol")
+#define DASessionCreate(allocator) NULL
+#define DADiskCreateFromBSDName(allocator, session, name) NULL
+#define DADiskCopyDescription(disk) NULL
+X
+cp shims/DiskArbitration/{DiskArbitration,DADisk}.h
+echo '#define KERNEL_MODPREFIX "/System/Library/Extensions"' > shims/kernel.h
+sed -i -E 's/-framework (DiskArbitration|CoreServices|Foundation)|-lobjc//g' lib/{libzfs,libefi,os/macos/libdiskmgt}/Makefile.am
+sed -i '/module.os.macos.Makefile.am\\|tests.Makefile.am/d' Makefile.am
+sed -i '/InvariantDisks\\|ZetaWatch\\|zconfigd\\|zfs_util\\|zsysctl/d' cmd/os/macos/Makefile.am
+# libSystem has functions of the same names, and is linked through -lpthread before this.
+sed -i 's/^zfs_LDFLAGS = /&-Wl,.libs\\/libnvpair.dylib /' cmd/zfs/Makefile.am
+echo 'zdb_LDFLAGS = -Wl,.libs/libnvpair.dylib' >> cmd/zdb/Makefile.am
+# The C code expects other names for some functions in assembly than they get.
+: > module/icp/include/modes/gcm_asm_rename_funcs.h
+./autogen.sh
+export CPPFLAGS="-I$PWD/shims -include $PWD/shims/kernel.h ${CPPFLAGS}" LIBS="-lintl -framework CoreFoundation"
+COOKBOOK_CONFIGURE=./configure cookbook_configure --with-config=user --disable-pyzfs --disable-nls
+rm -rf "${COOKBOOK_STAGE}/Library"
+"""

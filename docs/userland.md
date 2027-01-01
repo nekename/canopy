@@ -22,6 +22,7 @@ The shell and the basic utilities are [packages](packages.md), with their recipe
 | `git`, `curl`, `ssh`, `rsync` | [Git](https://git-scm.com/), [curl](https://curl.se/), [OpenSSH](https://www.openssh.org/), [rsync](https://rsync.samba.org/) |
 | `nc`, `traceroute`, `tcpdump` | See [network.md](network.md) |
 | `pw` | FreeBSD's, see [accounts.md](accounts.md) |
+| `zpool`, `zfs`, `zdb` | OpenZFS, see [zfs.md](zfs.md) |
 | `login`, `passwd`, `su`, `sudo` | See [accounts.md](accounts.md) |
 | `ioreg` | Apple's IOKitTools |
 | `ifconfig`, `route`, `ping`, `ping6`, `arp`, `ndp`, `netstat` | Apple's network_cmds |
@@ -65,6 +66,6 @@ Bash and nano are licensed under the GPLv3, as is rsync, and fish, Git, htop and
 - Git has no mail, Subversion and graphical commands, which need Perl and Tcl.
 - libutil has no `tzlink`, which needs XPC.
 
-Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, Starship in both shells, and fastfetch.
+Tested in QEMU: 28 checks of findutils, diffutils, sed and grep, and at the console editing a line, stopping and suspending programs, typing and printing UTF-8, sorting and formatting numbers by locale, time zones, some of coreutils, fish, Starship in both shells, and fastfetch. Of the other tools, each has been run at least once, such as packing and unpacking with every format, cloning a repository with Git, and copying with rsync.
 
 The FAT tools and driver were tested in QEMU on a FAT32 partition: reading and writing large files and many small ones, long names, renaming, read-only mounts, checking and formatting. Linux's `fsck.vfat` finds no errors in the result.

@@ -56,6 +56,7 @@ traceroute = {}
 tree = {}
 tzdata = {}
 xz = {}
+zfs = {}
 zstd = {}
 
 # Packages only contain files and links, so the directories that start out empty are here.
