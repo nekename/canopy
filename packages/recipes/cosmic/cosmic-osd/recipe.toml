@@ -1,7 +1,7 @@
 [package]
-description = "Shows changes of brightness and asks for passwords of administrators"
+description = "Shows changes of volume and brightness, and asks for passwords of administrators"
 version = "1.12.0"
-dependencies = ["cosmic-icons", "fonts", "libinput", "libudev", "libxkbcommon", "mesa", "vulkan-loader", "wayland"]
+dependencies = ["cosmic-icons", "fonts", "libinput", "libudev", "libxkbcommon", "mesa", "pipewire", "vulkan-loader", "wayland"]
 
 [source]
 path = "/build/src/cosmic-osd"
@@ -10,7 +10,7 @@ path = "/build/src/cosmic-osd"
 template = "custom"
 dependencies = [
     "corefoundation", "libiconv", "libinput", "libinput.dev", "libudev", "libudev.dev", "libxkbcommon",
-    "libxkbcommon.dev", "wayland", "wayland.dev",
+    "libxkbcommon.dev", "pipewire", "pipewire.dev", "wayland", "wayland.dev",
 ]
 script = """
 DYNAMIC_INIT

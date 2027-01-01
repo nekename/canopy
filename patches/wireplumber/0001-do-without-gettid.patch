@@ -1,0 +1,13 @@
+Do not name the thread in messages for systemd's journal, which Canopy lacks
+---
+--- a/lib/wp/log.c
++++ b/lib/wp/log.c
+@@ -791,7 +791,7 @@
+   g_autofree gchar *full_message = NULL;
+   const gchar *message = lf->message ? lf->message : "";
+   g_autofree gchar *pid = g_strdup_printf("%d", getpid());
+-  g_autofree gchar *tid = g_strdup_printf("%d", gettid());
++  g_autofree gchar *tid = g_strdup_printf("%d", getpid());
+ #ifdef HAS_SHORT_NAME
+   const gchar *syslog_identifier = program_invocation_short_name;
+ #else

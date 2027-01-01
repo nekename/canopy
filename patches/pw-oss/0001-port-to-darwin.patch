@@ -1,0 +1,460 @@
+Read the list of sound devices and devd's messages from the kernel, as there are no sysctls for devices and no devd
+---
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -11,4 +11,3 @@
+ libspa = "0.9.2"
+ nix    = { version = "0.30.1", features = ["ioctl"] } # same version as in libspa's dependencies
+ regex  = "1.10.6"
+-uds    = "=0.4.2"
+--- a/conf/pipewire/pipewire.conf.d/exec.conf
++++ b/conf/pipewire/pipewire.conf.d/exec.conf
+@@ -1,4 +1,4 @@
+ context.exec = [
+-  { path = "/usr/local/bin/pipewire-pulse" },
+-  { path = "sh", args = ["-c", "pgrep -U $(id -u) wireplumber > /dev/null || /usr/local/bin/wireplumber"] }
++  { path = "/usr/bin/pipewire-pulse" },
++  { path = "sh", args = ["-c", "pgrep -U $(id -u) wireplumber > /dev/null || /usr/bin/wireplumber"] }
+ ]
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -39,44 +39,17 @@
+ 
+ use libspa::sys::{spa_log_topic, spa_log_topic_enum, SPA_VERSION_LOG_TOPIC_ENUM};
+ 
+-#[allow(dead_code)]
+-#[cfg(target_pointer_width = "64")]
+-#[repr(align(8))]
+-struct AlignedTopicPointer(*mut spa_log_topic);
+-
+-#[link_section = "spa_log_topic"]
+-#[no_mangle]
+-#[used]
+-static mut spa_log_topic_export_oss_device:  AlignedTopicPointer =
+-  AlignedTopicPointer(&raw mut device::OSS_DEVICE_TOPIC);
+-
+-#[link_section = "spa_log_topic"]
+-#[no_mangle]
+-#[used]
+-static mut spa_log_topic_export_oss_sink:    AlignedTopicPointer =
+-  AlignedTopicPointer(&raw mut sink::OSS_SINK_TOPIC);
+-
+-#[link_section = "spa_log_topic"]
+-#[no_mangle]
+-#[used]
+-static mut spa_log_topic_export_oss_source:  AlignedTopicPointer =
+-  AlignedTopicPointer(&raw mut source::OSS_SOURCE_TOPIC);
+-
+-#[link_section = "spa_log_topic"]
+-#[no_mangle]
+-#[used]
+-static mut spa_log_topic_export_oss_monitor: AlignedTopicPointer =
+-  AlignedTopicPointer(&raw mut monitor::OSS_MONITOR_TOPIC);
+-
+-extern "C" {
+-  static __start_spa_log_topic: *mut spa_log_topic;
+-  static __stop_spa_log_topic:  *mut spa_log_topic;
+-}
++static mut TOPICS: [*mut spa_log_topic; 4] = [
++  &raw mut device::OSS_DEVICE_TOPIC,
++  &raw mut sink::OSS_SINK_TOPIC,
++  &raw mut source::OSS_SOURCE_TOPIC,
++  &raw mut monitor::OSS_MONITOR_TOPIC
++];
+ 
+ #[no_mangle]
+ #[used]
+ static mut spa_log_topic_enum: spa_log_topic_enum = libspa::sys::spa_log_topic_enum {
+   version: SPA_VERSION_LOG_TOPIC_ENUM,
+-  topics:     &raw const __start_spa_log_topic,
+-  topics_end: &raw const __stop_spa_log_topic,
++  topics:     (&raw const TOPICS).cast(),
++  topics_end: unsafe { (&raw const TOPICS).add(1).cast() },
+ };
+--- a/src/monitor.rs
++++ b/src/monitor.rs
+@@ -124,34 +124,39 @@
+ 
+   state.devd_socket.read_event(|line| {
+ 
+-    if !(line.starts_with("+uaudio") || line.starts_with("-uaudio")) {
++    if !line.contains("cdev=dsp") {
+       return;
+     }
+ 
+-    let re = regex::Regex::new(r"^([\+-])(uaudio\d+)").unwrap();
+-    if let Some(groups) = re.captures(line) {
++    // the kernel reports the device right before it adds it to the list
++    std::thread::sleep(std::time::Duration::from_millis(200));
+ 
+-      let change = groups.get(1).unwrap();
+-      let driver = groups.get(2).unwrap();
++    let current = match crate::sound::read_sndstat() {
++      Ok(devices) => crate::sound::group_pcm_devices_by_parent(&devices),
++      Err(_)      => return
++    };
++    let previous = std::mem::replace(&mut state.pcm_indexes, current);
++
++    for (driver, indexes) in &previous {
++      if state.pcm_indexes.get(driver) != Some(indexes) {
++        crate::info!(state.log, "removing {} ({:?})", driver, indexes);
++        crate::spa::for_each_hook(&mut state.hooks, |entry| {
++          let f = entry.cb.funcs.cast::<spa_device_events>().as_ref()
++            .expect("callback should be initialized");
++          assert!(f.version >= SPA_VERSION_DEVICE_EVENTS);
++          remove_dev_node(entry, f, indexes);
++        });
++      }
++    }
+ 
+-      if change.as_str() == "+" {
+-        state.pcm_indexes = crate::sound::group_pcm_devices_by_parent(&crate::sound::read_sndstat().unwrap());
+-        if let Some(indexes) = state.pcm_indexes.get(driver.as_str()) {
+-          crate::info!(state.log, "registering {} ({:?})", driver.as_str(), indexes);
+-          crate::spa::for_each_hook(&mut state.hooks, |entry| {
+-            let f = entry.cb.funcs.cast::<spa_device_events>().as_ref()
+-              .expect("callback should be initialized");
+-            assert!(f.version >= SPA_VERSION_DEVICE_EVENTS);
+-            emit_dev_node(entry, f, driver.as_str(), indexes);
+-          });
+-        }
+-      } else if let Some(indexes) = state.pcm_indexes.remove(driver.as_str()) {
+-        crate::info!(state.log, "removing {} ({:?})", driver.as_str(), indexes);
++    for (driver, indexes) in &state.pcm_indexes {
++      if previous.get(driver) != Some(indexes) {
++        crate::info!(state.log, "registering {} ({:?})", driver, indexes);
+         crate::spa::for_each_hook(&mut state.hooks, |entry| {
+           let f = entry.cb.funcs.cast::<spa_device_events>().as_ref()
+             .expect("callback should be initialized");
+           assert!(f.version >= SPA_VERSION_DEVICE_EVENTS);
+-          remove_dev_node(entry, f, &indexes);
++          emit_dev_node(entry, f, driver, indexes);
+         });
+       }
+     }
+@@ -183,7 +188,7 @@
+     .expect("handle is not supposed to be null");
+ 
+   let pcm_indexes = match crate::sound::read_sndstat() {
+-    Ok(indexes) => crate::sound::group_pcm_devices_by_parent(&indexes),
++    Ok(devices) => crate::sound::group_pcm_devices_by_parent(&devices),
+     Err(err)    => {
+       crate::error!(log, "Can't open /dev/sndstat: {}", err);
+       return -(err as c_int);
+--- a/src/sink.rs
++++ b/src/sink.rs
+@@ -846,7 +846,7 @@
+   let data_loop   = crate::spa::Loop  ::wrap(data_loop);
+   let data_system = crate::spa::System::wrap(data_system);
+ 
+-  let timer_fd = data_system.timerfd_create(libc::CLOCK_MONOTONIC, (SPA_FD_CLOEXEC | SPA_FD_NONBLOCK) as i32);
++  let timer_fd = data_system.timerfd_create(libc::CLOCK_MONOTONIC as _, (SPA_FD_CLOEXEC | SPA_FD_NONBLOCK) as i32);
+   assert!(timer_fd >= 0);
+ 
+   let mut dsp_path = None;
+--- a/src/sound.rs
++++ b/src/sound.rs
+@@ -381,24 +381,20 @@
+ 
+ use std::fs::read_to_string;
+ 
+-pub fn read_sndstat() -> Result<Vec<u32>, Errno> {
+-  let mut result = vec![];
+-  match read_to_string("/dev/sndstat") {
+-    Ok(str) =>
+-      for line in str.lines() {
+-        if line.starts_with("pcm") {
+-          if let Some(separator_index) = line.find(':') {
+-            if let Ok(index) = line[3..separator_index].parse::<u32>() {
+-              result.push(index);
+-            }
+-          }
+-        }
+-      },
+-    Err(err) => {
+-      return Err(Errno::from_raw(err.raw_os_error().unwrap_or(libc::EINVAL)));
+-    }
+-  }
+-  Ok(result)
++// The kernel has no sysctls for devices, but lists them like this when it is verbose:
++// pcm0: <Realtek ALC897 (Rear Analog)> on hdaa0 (1p:1v/1r:1v) default
++pub fn read_sndstat() -> Result<Vec<PcmDevice>, Errno> {
++  let re = regex::Regex::new(r"^pcm(\d+): <(.*)>(?: .*?\bon (\w+))?.* \((?:(\d+)p:\d+v/(\d+)r:\d+v)").unwrap();
++  let list = read_to_string("/dev/sndstat")
++    .map_err(|err| Errno::from_raw(err.raw_os_error().unwrap_or(libc::EINVAL)))?;
++  Ok(list.lines().filter_map(|line| re.captures(line)).map(|groups| PcmDevice {
++    index:    groups[1].parse().unwrap(),
++    desc:     groups[2].to_string(),
++    location: String::new(),
++    parent:   groups.get(3).map_or_else(|| format!("pcm{}", &groups[1]), |parent| parent.as_str().to_string()),
++    play:     &groups[4] != "0",
++    rec:      &groups[5] != "0"
++  }).collect())
+ }
+ 
+ #[derive(Debug)]
+@@ -406,58 +402,21 @@
+   pub index:    u32,
+   pub desc:     String,
+   pub location: String,
++  pub parent:   String,
+   pub play:     bool,
+   pub rec:      bool
+ }
+ 
+-pub fn read_pcm_device_description(sysctl: &mut crate::utils::SysctlReader, index: u32) -> Option<String> {
+-
+-  let parent = sysctl.read_string(format!("dev.pcm.{}.%parent", index), 1024).unwrap();
+-  if let Some(str) = parent.strip_prefix("uaudio") {
+-    if let Ok(idx) = str.parse::<u32>() {
+-      if let Ok(desc) = sysctl.read_string(format!("dev.uaudio.{}.%desc", idx), 1024) {
+-        // let's get rid of ", class %d/%d, rev %x.%02x/%x.%02x, addr %d" suffix
+-        let re = regex::Regex::new(r"^(.*?), class \d+/\d+, rev [^\s]+, addr \d$").unwrap();
+-        if let Some(groups) = re.captures(&desc) {
+-          if let Some(str) = groups.get(1) {
+-            return Some(str.as_str().to_string());
+-          }
+-        } else {
+-          return Some(desc);
+-        }
+-      }
+-    }
+-  }
+-
+-  sysctl.read_string(format!("dev.pcm.{}.%desc", index), 1024).ok()
+-}
+-
+-pub fn group_pcm_devices_by_parent(indexes: &[u32]) -> BTreeMap<String, Vec<u32>> {
+-  let mut sysctl = crate::utils::SysctlReader::new();
++pub fn group_pcm_devices_by_parent(devices: &[PcmDevice]) -> BTreeMap<String, Vec<u32>> {
+   let mut indexes_by_parent: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+-  for index in indexes {
+-    if let Ok(parent) = sysctl.read_string(format!("dev.pcm.{}.%parent", index), 1024) {
+-      let values = indexes_by_parent.entry(parent).or_default();
+-      values.push(*index);
+-    }
++  for device in devices {
++    indexes_by_parent.entry(device.parent.clone()).or_default().push(device.index);
+   }
+   indexes_by_parent
+ }
+ 
+ pub fn list_pcm_devices(indexes: &[u32]) -> Vec<PcmDevice> {
+-
+-  let mut result = Vec::with_capacity(indexes.len());
+-  let mut sysctl = crate::utils::SysctlReader::new();
+-
+-  for index in indexes {
+-    if let Some(desc) = read_pcm_device_description(&mut sysctl, *index) {
+-      if let Ok(location) = sysctl.read_string(format!("dev.pcm.{}.%location", index), 1024) {
+-        let play = sysctl.read_string(format!("dev.pcm.{}.play.vchanformat", index), 1024).is_ok();
+-        let rec  = sysctl.read_string(format!("dev.pcm.{}.rec.vchanformat",  index), 1024).is_ok();
+-        result.push(PcmDevice { index: *index, desc, location, play, rec });
+-      }
+-    }
+-  }
+-
+-  result
++  let mut devices = read_sndstat().unwrap_or_default();
++  devices.retain(|device| indexes.contains(&device.index));
++  devices
+ }
+--- a/src/source.rs
++++ b/src/source.rs
+@@ -259,7 +259,7 @@
+   crate::trace!(state.log, "set_timers");
+ 
+   let mut now = timespec { tv_sec: 0, tv_nsec: 0 };
+-  let err = state.data_system.clock_gettime(libc::CLOCK_MONOTONIC, &mut now);
++  let err = state.data_system.clock_gettime(libc::CLOCK_MONOTONIC as _, &mut now);
+   assert!(err >= 0);
+ 
+   state.next_time = (now.tv_sec * SPA_NSEC_PER_SEC as i64 + now.tv_nsec) as u64;
+@@ -832,7 +832,7 @@
+   let data_loop   = crate::spa::Loop  ::wrap(data_loop);
+   let data_system = crate::spa::System::wrap(data_system);
+ 
+-  let timer_fd = data_system.timerfd_create(libc::CLOCK_MONOTONIC, (SPA_FD_CLOEXEC | SPA_FD_NONBLOCK) as i32);
++  let timer_fd = data_system.timerfd_create(libc::CLOCK_MONOTONIC as _, (SPA_FD_CLOEXEC | SPA_FD_NONBLOCK) as i32);
+   assert!(timer_fd >= 0);
+ 
+   let mut dsp_path = None;
+--- a/src/utils.rs
++++ b/src/utils.rs
+@@ -1,81 +1,48 @@
+-use std::ffi::CString;
+-use libc::sysctlbyname;
+ use nix::errno::Errno;
+-
+-pub enum SysctlName {
+-  CString(CString)
+-}
+-
+-impl From<&str> for SysctlName {
+-
+-  fn from(str: &str) -> Self {
+-    SysctlName::CString(CString::new(str).unwrap())
+-  }
+-}
+-
+-impl From<String> for SysctlName {
+-
+-  fn from(str: String) -> Self {
+-    SysctlName::CString(CString::new(str).unwrap())
+-  }
+-}
+-
+-pub struct SysctlReader {
+-  scratch_buffer: Vec<u8>
+-}
+-
+-impl SysctlReader {
+-
+-  pub fn new() -> Self {
+-    Self {
+-      scratch_buffer: Vec::with_capacity(32)
+-    }
+-  }
+-
+-  pub fn read_string<T: Into<SysctlName>>(&mut self, name: T, max_len: usize) -> Result<String, Errno> {
+-
+-    let SysctlName::CString(name) = name.into();
+-
+-    let mut len = 0;
+-    if unsafe { sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null(), 0) } == -1 {
+-      return Err(Errno::last())
+-    }
+-
+-    if len > max_len {
+-      return Err(Errno::ENOMEM);
+-    }
+-
+-    if len == 0 {
+-      return Ok("".to_string());
+-    }
+-
+-    self.scratch_buffer.resize(len, 0);
+-    if unsafe { sysctlbyname(name.as_ptr(), self.scratch_buffer.as_mut_ptr().cast(), &mut len, std::ptr::null(), 0) } == -1 {
+-      return Err(Errno::last());
+-    }
+-
+-    Ok(String::from_utf8_lossy(&self.scratch_buffer[0..len]).to_string())
+-  }
+-}
+-
++use std::fs::File;
++use std::io::Read;
+ use std::os::fd::AsRawFd;
++use std::os::fd::FromRawFd;
+ use std::os::fd::RawFd;
+-use uds::UnixSeqpacketConn;
+ 
++// <sys/kern_event.h>
++const SYSPROTO_EVENT: libc::c_int = 1;
++const KEV_MSG_HEADER_SIZE: usize = 24;
++const SIOCGKEVVENDOR: libc::c_ulong = nix::request_code_readwrite!(b'e', 4, std::mem::size_of::<VendorCode>());
++const SIOCSKEVFILT: libc::c_ulong = nix::request_code_write!(b'e', 2, 3 * std::mem::size_of::<u32>());
++
++#[repr(C)]
++struct VendorCode {
++  code: u32,
++  name: [u8; 200]
++}
++
++// The kernel sends devd's messages as events of its own.
+ pub struct DevdSocket {
+-  socket: UnixSeqpacketConn,
++  socket: File,
+   buffer: Vec<u8>
+ }
+ 
+ impl DevdSocket {
+ 
+   pub fn open() -> Result<Self, std::io::Error> {
+-    let socket = UnixSeqpacketConn::connect("/var/run/devd.seqpacket.pipe")?;
+-    let buffer = [0; 8192 /* DEVCTL_MAXBUF */].to_vec();
+-    Ok(Self {
+-      socket,
+-      buffer
+-    })
++    let mut vendor = VendorCode { code: 0, name: [0; 200] };
++    let name = b"org.freebsd.devctl";
++    vendor.name[..name.len()].copy_from_slice(name);
++    let socket = unsafe {
++      let fd = libc::socket(libc::PF_SYSTEM, libc::SOCK_RAW, SYSPROTO_EVENT);
++      if fd == -1 {
++        return Err(std::io::Error::last_os_error());
++      }
++      let socket = File::from_raw_fd(fd);
++      libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
++      libc::fcntl(fd, libc::F_SETFL, libc::O_NONBLOCK);
++      if libc::ioctl(fd, SIOCGKEVVENDOR, &mut vendor) == -1 || libc::ioctl(fd, SIOCSKEVFILT, &[vendor.code, 0, 0]) == -1 {
++        return Err(std::io::Error::last_os_error());
++      }
++      socket
++    };
++    Ok(Self { socket, buffer: vec![0; 8192 /* DEVCTL_MAXBUF */] })
+   }
+ 
+   pub fn fd(&self) -> RawFd {
+@@ -83,9 +50,10 @@
+   }
+ 
+   pub fn read_event(&mut self, mut apply: impl FnMut(&str)) {
+-    if let Ok(len) = self.socket.recv(&mut self.buffer) {
+-      assert!(len <= self.buffer.len());
+-      apply(std::str::from_utf8(&self.buffer[..len]).unwrap());
++    if let Ok(len) = self.socket.read(&mut self.buffer) {
++      if len > KEV_MSG_HEADER_SIZE {
++        apply(&String::from_utf8_lossy(&self.buffer[KEV_MSG_HEADER_SIZE..len]));
++      }
+     }
+   }
+ }
+@@ -147,7 +115,7 @@
+ 
+ pub fn now_ns(system: &crate::spa::System) -> u64 {
+   let mut now = libspa::sys::timespec { tv_sec: 0, tv_nsec: 0 };
+-  let err = unsafe { system.clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
++  let err = unsafe { system.clock_gettime(libc::CLOCK_MONOTONIC as _, &mut now) };
+   assert!(err != -1);
+   (now.tv_sec * libspa::sys::SPA_NSEC_PER_SEC as i64 + now.tv_nsec) as u64
+ }
+@@ -174,36 +142,5 @@
+   }
+ }
+ 
+-pub fn log_process_priority(log: &crate::spa::Log) {
+-
+-  fn prio_type(type_: libc::c_ushort) -> &'static str {
+-    match type_ {
+-      libc::RTP_PRIO_REALTIME => "realtime",
+-      libc::RTP_PRIO_NORMAL   => "normal",
+-      libc::RTP_PRIO_IDLE     => "idle",
+-      _ => unreachable!()
+-    }
+-  }
+-
+-  fn gettid() -> i32 {
+-    let mut tid = 0;
+-    if unsafe { libc::thr_self(&mut tid) } != -1 {
+-      assert!(tid <= i32::MAX as i64);
+-      tid as i32
+-    } else {
+-      0
+-    }
+-  }
+-
+-  let mut rtp = libc::rtprio { type_: 0, prio:  0 };
+-
+-  let pid = unsafe { libc::getpid() };
+-  if unsafe { libc::rtprio(libc::RTP_LOOKUP, pid, &mut rtp) != -1 } {
+-    crate::debug!(log, "process priority ({:5}): type = {}, prio = {}", pid, prio_type(rtp.type_), rtp.prio);
+-  }
+-
+-  let tid = gettid();
+-  if unsafe { libc::rtprio_thread(libc::RTP_LOOKUP, tid, &mut rtp) != -1 } {
+-    crate::debug!(log, "thread priority ({:6}): type = {}, prio = {}", tid, prio_type(rtp.type_), rtp.prio);
+-  }
++pub fn log_process_priority(_log: &crate::spa::Log) {
+ }

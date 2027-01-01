@@ -1,7 +1,7 @@
 [package]
 description = "Applies COSMIC's settings and reacts to special keys"
 version = "1.12.0"
-dependencies = ["libinput", "libudev", "libxkbcommon", "wayland"]
+dependencies = ["cosmic-sound-theme", "libinput", "libudev", "libxkbcommon", "pipewire", "wayland"]
 
 [source]
 path = "/build/src/cosmic-settings-daemon"
@@ -10,7 +10,7 @@ path = "/build/src/cosmic-settings-daemon"
 template = "custom"
 dependencies = [
     "corefoundation", "libiconv", "libinput", "libinput.dev", "libudev", "libudev.dev", "libxkbcommon",
-    "libxkbcommon.dev", "wayland", "wayland.dev",
+    "libxkbcommon.dev", "pipewire", "pipewire.dev", "wayland", "wayland.dev",
 ]
 script = """
 DYNAMIC_INIT

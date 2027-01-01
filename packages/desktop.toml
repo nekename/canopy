@@ -24,6 +24,7 @@ libxkbcommon = {}
 login1 = {}
 mesa = {}
 pixman = {}
+pw-oss = {}
 seatd = {}
 vulkan-loader = {}
 wayland = {}

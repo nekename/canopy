@@ -32,6 +32,8 @@ COSMIC reads its defaults from `/usr/share/cosmic`, and what people change from 
 - **Dock:** It is along the bottom, with programs on the left, and the state of the system and the clock on the right. There is no panel. The defaults are in the patch for cosmic-panel.
 - **Wallpaper:** `/usr/share/backgrounds/canopy` is the default in the patch for cosmic-bg. COSMIC's own are there to choose from. The login screen shows Canopy's until somebody has logged in, and then theirs.
 
+### Sound
+[PipeWire](https://pipewire.org/) mixes the sound of programs. It starts with the session, and then starts WirePlumber, which decides which devices to use, and its server for programs that use PulseAudio. [pw-oss](https://github.com/shkhln/pw-oss) connects it to [FreeBSD's drivers](freebsd.md#sound), and follows devices that are plugged in through the kernel's events. The recipes are in `packages/recipes/sound`.
 ## Libraries and services
 [libraries.md](libraries.md) has the libraries that are there for programs in general.
 
@@ -81,8 +83,11 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | Vulkan-Loader | Offer Wayland windows |
 | elftoolchain (libelf) | Use the names of elfutils that Mesa expects |
 | greetd, cosmic-greeter | Change groups through the C library, and do without locking memory and Linux's `prctl`. Use Canopy's wallpaper until somebody has logged in |
-| cosmic-settings-daemon, cosmic-osd | Leave out sound, which needs PipeWire, and run commands that Canopy has for shortcuts |
-| cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, PulseAudio, GVfs and searches on the web, and programs that Canopy lacks from the dock |
+| pipewire | Use epoll-shim, and Mach-O sections for lists of plugins |
+| wireplumber | Do without Linux's thread numbers |
+| pw-oss | Read the devices from `/dev/sndstat` and changes from the kernel's events, as there are no sysctls for devices and no devd |
+| cosmic-settings-daemon | Run commands that Canopy has for shortcuts, and report the volume of a device once it is known |
+| cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, GVfs and searches on the web, and programs that Canopy lacks from the dock |
 | cosmic-app-library | Use Canopy's logo |
 | cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, leave out applets that cannot work, and have a dock in place of the panel |
 | cosmic-settings | Use the light theme by default |
@@ -95,7 +100,7 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- There is no sound, Bluetooth, suspending, or settings for networks, which need PipeWire, BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
+- There is no Bluetooth, suspending, or settings for networks, which need BlueZ, logind and NetworkManager. The network is set up without the desktop, see [network.md](network.md).
 - Programs for X11 do not run, as there is no Xwayland.
 - COSMIC's image viewer, media player, system monitor, store, on-screen keyboard, initial setup, and its portal, which takes screenshots, are not included.
 - COSMIC is only in English, and there are no fonts for Chinese, Japanese and Korean.

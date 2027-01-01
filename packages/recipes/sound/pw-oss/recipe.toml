@@ -1,0 +1,28 @@
+[package]
+description = "Connects PipeWire to FreeBSD's sound drivers"
+version = "0.1.0"
+dependencies = ["wireplumber"]
+
+[source]
+path = "/build/src/pw-oss"
+
+[build]
+template = "custom"
+dependencies = ["libiconv", "pipewire", "pipewire.dev"]
+script = """
+DYNAMIC_INIT
+"${COOKBOOK_CARGO}" build --release --manifest-path "${COOKBOOK_SOURCE}/Cargo.toml"
+install -Dm755 "${CARGO_TARGET_DIR}/${TARGET}/release/libspa_freebsd_oss.dylib" "${COOKBOOK_STAGE}/usr/lib/spa-0.2/libspa_freebsd_oss.so"
+mkdir -p "${COOKBOOK_STAGE}/usr/share"
+cp -r "${COOKBOOK_SOURCE}"/conf/* "${COOKBOOK_SOURCE}"/share/* "${COOKBOOK_STAGE}/usr/share/"
+# This starts the others.
+mkdir -p "${COOKBOOK_STAGE}/etc/xdg/autostart"
+cat > "${COOKBOOK_STAGE}/etc/xdg/autostart/pipewire.desktop" <<'X'
+[Desktop Entry]
+Type=Application
+Name=PipeWire
+Exec=pipewire
+NoDisplay=true
+X
+rm -r "${CARGO_TARGET_DIR}"
+"""

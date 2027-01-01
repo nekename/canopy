@@ -1,0 +1,25 @@
+[package]
+description = "PulseAudio's library and tools, with which most programs play sound through PipeWire"
+version = "17.0"
+
+[source]
+path = "/build/src/pulseaudio"
+
+[build]
+template = "custom"
+dependencies = ["dbus", "dbus.dev", "glib", "glib.dev", "libintl", "libintl.dev", "libsndfile", "libsndfile.dev"]
+script = """
+DYNAMIC_INIT
+# It asks Git for its version.
+rsync -a --delete "${COOKBOOK_SOURCE}/" source/
+sed -i '/CoreServices.h/d' source/src/pulsecore/core-rtclock.c
+echo 17.0 > source/.tarball-version
+COOKBOOK_SOURCE="$PWD/source"
+mkdir -p build
+cd build
+cookbook_meson -Ddaemon=false -Dtests=false -Dman=false -Ddoxygen=false -Ddatabase=simple -Ddbus=enabled -Dglib=enabled
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**", "usr/lib/cmake/**", "usr/share/vala/**"]

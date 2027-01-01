@@ -1,0 +1,15 @@
+[package]
+description = "COSMIC's sounds"
+version = "1.2.0"
+
+[source]
+path = "/build/src/cosmic-sound-theme"
+
+[build]
+template = "custom"
+script = """
+theme="${COOKBOOK_STAGE}/usr/share/sounds/COSMIC"
+mkdir -p "$theme"
+cp -r "${COOKBOOK_SOURCE}/src/stereo" "$theme/"
+sed 's/@ThemeName@/COSMIC/' "${COOKBOOK_SOURCE}/src/index.theme.in" > "$theme/index.theme"
+"""

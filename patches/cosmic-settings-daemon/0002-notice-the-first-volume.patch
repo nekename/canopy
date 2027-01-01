@@ -1,0 +1,13 @@
+Tell programs when the volume of a device becomes known, as the daemon otherwise only reports changes to it
+---
+--- a/cosmic-pipewire/src/node.rs
++++ b/cosmic-pipewire/src/node.rs
+@@ -233,7 +233,7 @@
+             ) {
+                 (None, None) => true,
+                 (Some(_), None) => true,
+-                (None, Some(_)) => true,
++                (None, Some(_)) => false,
+                 (Some(prev), Some(other)) => {
+                     prev.len() == other.len()
+                         && prev

@@ -1,0 +1,75 @@
+Collect the log topics of a plugin, and the modules for PulseAudio's programs, in sections of Mach-O files, whose bounds have other names
+---
+--- a/spa/include/spa/support/log.h
++++ b/spa/include/spa/support/log.h
+@@ -331,6 +331,14 @@
+ 		.topics_end = (e), \
+ 	}
+ 
++#ifdef __APPLE__
++#define SPA_LOG_TOPIC_SECTION "__DATA,spa_log_topic"
++#define SPA_LOG_TOPIC_BOUND(which) __asm(#which "$__DATA$spa_log_topic")
++#else
++#define SPA_LOG_TOPIC_SECTION "spa_log_topic"
++#define SPA_LOG_TOPIC_BOUND(which)
++#endif
++
+ /**
+  * Magically register a statically defined \ref spa_log_topic into
+  * the log topic enumeration for a plugin.
+@@ -339,7 +347,7 @@
+  */
+ #define SPA_LOG_TOPIC_REGISTER(v)		      \
+ 	__attribute__((used)) __attribute__((retain)) \
+-	__attribute__((section("spa_log_topic"))) __attribute__((aligned(__alignof__(struct spa_log_topic *)))) \
++	__attribute__((section(SPA_LOG_TOPIC_SECTION))) __attribute__((aligned(__alignof__(struct spa_log_topic *)))) \
+ 	static struct spa_log_topic * const spa_log_topic_export_##v = &v
+ 
+ /**
+@@ -367,8 +375,8 @@
+  * \since 1.1.0
+  */
+ #define SPA_LOG_TOPIC_ENUM_DEFINE_REGISTERED \
+-	extern struct spa_log_topic * const __start_spa_log_topic[]; \
+-	extern struct spa_log_topic * const __stop_spa_log_topic[]; \
++	extern struct spa_log_topic * const __start_spa_log_topic[] SPA_LOG_TOPIC_BOUND(section$start); \
++	extern struct spa_log_topic * const __stop_spa_log_topic[] SPA_LOG_TOPIC_BOUND(section$end); \
+ 	SPA_LOG_TOPIC_ENUM_DEFINE(__start_spa_log_topic, __stop_spa_log_topic)
+ 
+ /** \fn spa_log_error */
+--- a/src/modules/module-protocol-pulse/module.c
++++ b/src/modules/module-protocol-pulse/module.c
+@@ -300,8 +300,13 @@
+ 
+ const struct module_info *module_info_next(struct impl *impl, const struct module_info *info)
+ {
++#ifdef __APPLE__
++	extern const struct module_info __start_pw_mod_pulse_modules[] __asm("section$start$__DATA$pulse_modules");
++	extern const struct module_info __stop_pw_mod_pulse_modules[] __asm("section$end$__DATA$pulse_modules");
++#else
+ 	extern const struct module_info __start_pw_mod_pulse_modules[];
+ 	extern const struct module_info __stop_pw_mod_pulse_modules[];
++#endif
+ 
+ 	if (info == NULL)
+ 		info = __start_pw_mod_pulse_modules;
+--- a/src/modules/module-protocol-pulse/module.h
++++ b/src/modules/module-protocol-pulse/module.h
+@@ -32,10 +32,16 @@
+ 	size_t data_size;
+ };
+ 
++#ifdef __APPLE__
++#define MODULE_INFO_SECTION "__DATA,pulse_modules"
++#else
++#define MODULE_INFO_SECTION "pw_mod_pulse_modules"
++#endif
++
+ #define DEFINE_MODULE_INFO(name)					\
+ 	__attribute__((used))						\
+ 	__attribute__((retain))						\
+-	__attribute__((section("pw_mod_pulse_modules")))		\
++	__attribute__((section(MODULE_INFO_SECTION)))			\
+ 	__attribute__((aligned(__alignof__(struct module_info))))	\
+ 	const struct module_info name
+ 

@@ -1,0 +1,37 @@
+[package]
+description = "Mixes and routes the sound of programs, and shares pictures of the screen"
+version = "1.6.12"
+
+[source]
+path = "/build/src/pipewire"
+
+[build]
+template = "custom"
+dependencies = [
+    "dbus", "dbus.dev", "epoll-shim", "epoll-shim.dev", "glib", "glib.dev", "libintl", "libintl.dev", "libsndfile",
+    "libsndfile.dev", "ncurses", "ncurses.dev", "openssl", "openssl.dev",
+]
+script = """
+DYNAMIC_INIT
+# Most of what is different on FreeBSD is so on Darwin. This is the name whose conditions fit it best.
+mkdir -p shims/sys
+touch shims/sys/thr.h shims/malloc.h
+cat > shims/sys/timerfd.h <<'X'
+#define itimerspec epoll_shim_itimerspec
+#include_next <sys/timerfd.h>
+#undef itimerspec
+#define timerfd_settime(fd, flags, new, old) timerfd_settime(fd, flags, (void *)(new), (void *)(old))
+#define timerfd_gettime(fd, current) timerfd_gettime(fd, (void *)(current))
+X
+# The shims have to come before epoll-shim.
+CC="${CC} -I$PWD/shims"
+CPPFLAGS="-D__MidnightBSD__ -D_DARWIN_C_SOURCE -include ${COOKBOOK_RECIPE}/darwin.h ${CPPFLAGS}"
+cookbook_meson -Dexamples=disabled -Dtests=disabled -Dpipewire-jack=disabled -Dpipewire-v4l2=disabled -Dpw-cat=enabled \\
+    -Dsndfile=enabled -Dlegacy-rtkit=false -Dsession-managers=[] -Drlimits-install=false -Dflatpak=disabled
+# PipeWire looks for its modules by this name.
+find "${COOKBOOK_STAGE}/usr/lib/spa-0.2" "${COOKBOOK_STAGE}/usr/lib/pipewire-0.3" -name '*.dylib' -exec sh -c 'mv "$1" "${1%.dylib}.so"' - {} \\;
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]

@@ -1,0 +1,21 @@
+[package]
+description = "Decides which devices PipeWire uses"
+version = "0.5.21"
+dependencies = ["pipewire"]
+
+[source]
+path = "/build/src/wireplumber"
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev", "libintl", "libintl.dev", "lua", "lua.dev", "pipewire", "pipewire.dev"]
+script = """
+DYNAMIC_INIT
+cookbook_meson -Dsystem-lua=true -Dtests=false -Dsystemd-user-service=false
+# WirePlumber looks for its modules by this name.
+find "${COOKBOOK_STAGE}/usr/lib/wireplumber-0.5" -name '*.dylib' -exec sh -c 'mv "$1" "${1%.dylib}.so"' - {} \\;
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**", "usr/lib/pkgconfig/**"]
