@@ -46,9 +46,11 @@ XNU starts from a single file, the kernel collection, which contains the kernel 
 
 ## Repositories
 
-Files in `/etc/pkg.d` list the URLs of repositories, one per line. There are none yet, so nothing can be installed until one is added. `out/repo` can be served as it is over HTTP, or copied to the machine and used with `file:///path`. An update keeps files that have been changed locally.
+Files in `/etc/pkg.d` list the URLs of repositories, one per line. Canopy's own is https://canopy.amankhanna.me/pkg. `out/repo` can also be served over HTTP as it is, or copied to the machine and used with `file:///path`. An update keeps files that have been changed locally.
 
-The first build creates the key that signs the packages, `/build/cookbook/build/id_ed25519.toml`. `make clean` deletes it, after which installed systems do not accept newer packages. Keep a copy of the key before publishing a repository.
+`make publish PUBLISH=host:folder` copies `out/repo` to the folder that the web server serves. Before that, push the commit that it was built from: the packages include programs under the GPL, whose source is this repository with its submodules and patches.
+
+The first build creates the key that signs the packages, in the volume `canopy-keys`, which `make clean` keeps. Without it, installed systems do not accept newer packages, so keep a copy of `id_ed25519.toml` somewhere safe and secret.
 
 ## Programs from elsewhere
 

@@ -2,9 +2,9 @@
 PODMAN ?= podman
 # The image to build or run: server or desktop
 IMAGE ?= server
-RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v canopy-build:/build
+RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v canopy-build:/build -v canopy-keys:/keys
 
-.PHONY: image kernel kexts libsystem packages run container clean
+.PHONY: image kernel kexts libsystem packages publish run container clean
 
 # Bootable image, out/server.img or out/desktop.img
 image: packages
@@ -23,6 +23,12 @@ libsystem: kernel
 # All packages of the image, or only those in PACKAGES. The repository is out/repo.
 packages: kexts libsystem
 	$(RUN) canopy packages/build.sh $(or $(PACKAGES),--filesystem=/canopy/packages/$(IMAGE).toml)
+
+# Copy the repository to PUBLISH, a folder that rsync can reach such as host:folder, with the list of packages last so that it never names one that is not there yet.
+publish:
+	$(if $(PUBLISH),,$(error Set PUBLISH to where the repository goes, such as host:folder))
+	rsync -a --exclude=repo.toml out/repo/ $(PUBLISH)/
+	rsync -a --delete-after out/repo/ $(PUBLISH)/
 
 # Boot the image in QEMU; press Ctrl-A X to quit. With IMAGE=desktop, its display is at vnc://localhost:5900.
 run:

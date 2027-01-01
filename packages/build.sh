@@ -47,7 +47,11 @@ export lt_cv_prog_gnu_ld=no
 export CANOPY_SDK=$sdk CANOPY_CFLAGS="-isysroot $sdk -fdefine-target-os-macros" SDKROOT=$sdk MACOSX_DEPLOYMENT_TARGET=26.5
 cd $cookbook
 [ $# != 0 ] || set -- --filesystem=$root/packages/server.toml
+# The key that signs the packages is kept apart from what make clean deletes. The first build creates it.
+mkdir -p build
+[ ! -e /keys/id_ed25519.toml ] || cp /keys/id_ed25519*.toml build/
 /build/obj/cookbook/release/repo cook --with-package-deps "$@"
+[ -e /keys/id_ed25519.toml ] || cp build/id_ed25519*.toml /keys/
 
 mkdir -p $root/out/repo
 cp build/id_ed25519.pub.toml repo/

@@ -12,7 +12,8 @@ dependencies = ["libiconv"]
 script = """
 DYNAMIC_INIT
 COOKBOOK_CARGO_PATH=pkg-cli cookbook_cargo
-mkdir -p "${COOKBOOK_STAGE}/usr/libexec"
+mkdir -p "${COOKBOOK_STAGE}/usr/libexec" "${COOKBOOK_STAGE}/etc/pkg.d"
 mv "${COOKBOOK_STAGE}/usr/bin/pkg" "${COOKBOOK_STAGE}/usr/libexec/"
 cp "${COOKBOOK_RECIPE}/pkg" "${COOKBOOK_STAGE}/usr/bin/"
+cp "${COOKBOOK_RECIPE}/repositories" "${COOKBOOK_STAGE}/etc/pkg.d/canopy"
 """
