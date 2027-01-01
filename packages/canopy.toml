@@ -31,6 +31,7 @@ kext-zfs = {}
 less = {}
 libarchive = {}
 libbsm = {}
+libcompression = {}
 libedit = {}
 libffi = {}
 libiconv = {}

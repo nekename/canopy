@@ -1,0 +1,19 @@
+[package]
+description = "PureDarwin's version of Apple's compression library, which only has DEFLATE"
+version = "1.0"
+
+[build]
+template = "custom"
+dependencies = ["zlib", "zlib.dev"]
+script = """
+DYNAMIC_INIT
+s=/canopy/upstream/PureDarwin/src/Libraries/libcompression
+mkdir -p "${COOKBOOK_STAGE}"/usr/{include,lib}
+cp "$s/compression.h" "${COOKBOOK_STAGE}/usr/include/"
+${CC} -w -Os -dynamiclib ${CPPFLAGS} -I"${COOKBOOK_SYSROOT}/usr/include" "$s/compression.c" ${LDFLAGS} -L"${COOKBOOK_SYSROOT}/usr/lib" -lz \\
+    -current_version 1 -compatibility_version 1 -install_name /usr/lib/libcompression.dylib -o "${COOKBOOK_STAGE}/usr/lib/libcompression.dylib"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]
