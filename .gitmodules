@@ -1,6 +1,7 @@
-[submodule "upstream/xnu"]
-	path = upstream/xnu
-	url = https://github.com/apple-oss-distributions/xnu
+# Toolchain
+[submodule "upstream/apple-libdispatch"]
+	path = upstream/apple-libdispatch
+	url = https://github.com/tpoechtrager/apple-libdispatch
 	shallow = true
 [submodule "upstream/AvailabilityVersions"]
 	path = upstream/AvailabilityVersions
@@ -10,215 +11,211 @@
 	path = upstream/bootstrap_cmds
 	url = https://github.com/apple-oss-distributions/bootstrap_cmds
 	shallow = true
-[submodule "upstream/libdispatch"]
-	path = upstream/libdispatch
-	url = https://github.com/apple-oss-distributions/libdispatch
-	shallow = true
 [submodule "upstream/cctools-port"]
 	path = upstream/cctools-port
 	url = https://github.com/tpoechtrager/cctools-port
-	shallow = true
-[submodule "upstream/apple-libdispatch"]
-	path = upstream/apple-libdispatch
-	url = https://github.com/tpoechtrager/apple-libdispatch
-	shallow = true
-[submodule "upstream/iig-tools"]
-	path = upstream/iig-tools
-	url = https://github.com/PureDarwin/iig-tools
-	shallow = true
-[submodule "upstream/kc-tools"]
-	path = upstream/kc-tools
-	url = https://github.com/PureDarwin/kc-tools
-	shallow = true
-[submodule "upstream/corecrypto"]
-	path = upstream/corecrypto
-	url = https://github.com/Vali0004/corecrypto
-	shallow = true
-[submodule "upstream/PureDarwin"]
-	path = upstream/PureDarwin
-	url = https://github.com/PureDarwin/PureDarwin
-	shallow = true
-[submodule "upstream/libpthread"]
-	path = upstream/libpthread
-	url = https://github.com/apple-oss-distributions/libpthread
-	shallow = true
-[submodule "upstream/IOACPIFamily"]
-	path = upstream/IOACPIFamily
-	url = https://github.com/apple-oss-distributions/IOACPIFamily
-	shallow = true
-[submodule "upstream/AppleAPIC"]
-	path = upstream/AppleAPIC
-	url = https://github.com/apple-oss-distributions/AppleAPIC
-	shallow = true
-[submodule "upstream/IOPCIFamily"]
-	path = upstream/IOPCIFamily
-	url = https://github.com/apple-oss-distributions/IOPCIFamily
-	shallow = true
-[submodule "upstream/AppleI386PCI"]
-	path = upstream/AppleI386PCI
-	url = https://github.com/apple-oss-distributions/AppleI386PCI
-	shallow = true
-[submodule "upstream/IOStorageFamily"]
-	path = upstream/IOStorageFamily
-	url = https://github.com/apple-oss-distributions/IOStorageFamily
-	shallow = true
-[submodule "upstream/IONetworkingFamily"]
-	path = upstream/IONetworkingFamily
-	url = https://github.com/apple-oss-distributions/IONetworkingFamily
-	shallow = true
-[submodule "upstream/freebsd"]
-	path = upstream/freebsd
-	url = https://github.com/freebsd/freebsd-src
-	update = none
-	shallow = true
-[submodule "upstream/openzfs"]
-	path = upstream/openzfs
-	url = https://github.com/openzfsonosx/openzfs-fork
-	shallow = true
-[submodule "upstream/grub"]
-	path = upstream/grub
-	url = https://gitlab.freedesktop.org/gnu-grub/grub.git
 	shallow = true
 [submodule "upstream/gnulib"]
 	path = upstream/gnulib
 	url = https://git.savannah.gnu.org/git/gnulib.git
 	shallow = true
-[submodule "upstream/dyld"]
-	path = upstream/dyld
-	url = https://github.com/apple-oss-distributions/dyld
-	shallow = true
-[submodule "upstream/Libsystem"]
-	path = upstream/Libsystem
-	url = https://github.com/apple-oss-distributions/Libsystem
-	shallow = true
-[submodule "upstream/Libc"]
-	path = upstream/Libc
-	url = https://github.com/apple-oss-distributions/Libc
-	shallow = true
-[submodule "upstream/libmalloc"]
-	path = upstream/libmalloc
-	url = https://github.com/apple-oss-distributions/libmalloc
-	shallow = true
-[submodule "upstream/libplatform"]
-	path = upstream/libplatform
-	url = https://github.com/apple-oss-distributions/libplatform
-	shallow = true
-[submodule "upstream/Libinfo"]
-	path = upstream/Libinfo
-	url = https://github.com/apple-oss-distributions/Libinfo
-	shallow = true
-[submodule "upstream/Libnotify"]
-	path = upstream/Libnotify
-	url = https://github.com/apple-oss-distributions/Libnotify
-	shallow = true
-[submodule "upstream/syslog"]
-	path = upstream/syslog
-	url = https://github.com/apple-oss-distributions/syslog
-	shallow = true
-[submodule "upstream/libclosure"]
-	path = upstream/libclosure
-	url = https://github.com/apple-oss-distributions/libclosure
-	shallow = true
-[submodule "upstream/CommonCrypto"]
-	path = upstream/CommonCrypto
-	url = https://github.com/apple-oss-distributions/CommonCrypto
-	shallow = true
-[submodule "upstream/copyfile"]
-	path = upstream/copyfile
-	url = https://github.com/apple-oss-distributions/copyfile
-	shallow = true
-[submodule "upstream/removefile"]
-	path = upstream/removefile
-	url = https://github.com/apple-oss-distributions/removefile
-	shallow = true
-[submodule "upstream/architecture"]
-	path = upstream/architecture
-	url = https://github.com/apple-oss-distributions/architecture
-	shallow = true
-[submodule "upstream/libresolv"]
-	path = upstream/libresolv
-	url = https://github.com/apple-oss-distributions/libresolv
-	shallow = true
-[submodule "upstream/mDNSResponder"]
-	path = upstream/mDNSResponder
-	url = https://github.com/apple-oss-distributions/mDNSResponder
-	shallow = true
-[submodule "upstream/configd"]
-	path = upstream/configd
-	url = https://github.com/apple-oss-distributions/configd
-	shallow = true
-[submodule "upstream/Librpcsvc"]
-	path = upstream/Librpcsvc
-	url = https://github.com/apple-oss-distributions/Librpcsvc
-	shallow = true
-[submodule "upstream/xcbuild"]
-	path = upstream/xcbuild
-	url = https://github.com/facebookarchive/xcbuild
-	shallow = true
-[submodule "upstream/openlibm"]
-	path = upstream/openlibm
-	url = https://github.com/JuliaMath/openlibm
+[submodule "upstream/iig-tools"]
+	path = upstream/iig-tools
+	url = https://github.com/PureDarwin/iig-tools
 	shallow = true
 [submodule "upstream/llvm"]
 	path = upstream/llvm
 	url = https://github.com/llvm/llvm-project
 	update = none
 	shallow = true
-[submodule "upstream/skalibs"]
-	path = upstream/skalibs
-	url = https://github.com/skarnet/skalibs
+[submodule "upstream/xcbuild"]
+	path = upstream/xcbuild
+	url = https://github.com/facebookarchive/xcbuild
 	shallow = true
-[submodule "upstream/execline"]
-	path = upstream/execline
-	url = https://github.com/skarnet/execline
+
+# Boot loader
+[submodule "upstream/grub"]
+	path = upstream/grub
+	url = https://gitlab.freedesktop.org/gnu-grub/grub.git
 	shallow = true
-[submodule "upstream/s6"]
-	path = upstream/s6
-	url = https://github.com/skarnet/s6
+
+# Kernel
+[submodule "upstream/corecrypto"]
+	path = upstream/corecrypto
+	url = https://github.com/Vali0004/corecrypto
 	shallow = true
-[submodule "upstream/s6-rc"]
-	path = upstream/s6-rc
-	url = https://github.com/skarnet/s6-rc
+[submodule "upstream/kc-tools"]
+	path = upstream/kc-tools
+	url = https://github.com/PureDarwin/kc-tools
 	shallow = true
-[submodule "upstream/s6-portable-utils"]
-	path = upstream/s6-portable-utils
-	url = https://github.com/skarnet/s6-portable-utils
+[submodule "upstream/PureDarwin"]
+	path = upstream/PureDarwin
+	url = https://github.com/PureDarwin/PureDarwin
 	shallow = true
-[submodule "upstream/coreutils"]
-	path = upstream/coreutils
-	url = https://github.com/uutils/coreutils
+[submodule "upstream/xnu"]
+	path = upstream/xnu
+	url = https://github.com/apple-oss-distributions/xnu
 	shallow = true
-[submodule "upstream/findutils"]
-	path = upstream/findutils
-	url = https://github.com/uutils/findutils
+
+# Kernel extensions: Apple's
+[submodule "upstream/AppleAPIC"]
+	path = upstream/AppleAPIC
+	url = https://github.com/apple-oss-distributions/AppleAPIC
 	shallow = true
-[submodule "upstream/diffutils"]
-	path = upstream/diffutils
-	url = https://github.com/uutils/diffutils
+[submodule "upstream/AppleI386PCI"]
+	path = upstream/AppleI386PCI
+	url = https://github.com/apple-oss-distributions/AppleI386PCI
 	shallow = true
-[submodule "upstream/sed"]
-	path = upstream/sed
-	url = https://github.com/uutils/sed
+[submodule "upstream/IOACPIFamily"]
+	path = upstream/IOACPIFamily
+	url = https://github.com/apple-oss-distributions/IOACPIFamily
 	shallow = true
-[submodule "upstream/grep"]
-	path = upstream/grep
-	url = https://github.com/uutils/grep
+[submodule "upstream/IONetworkingFamily"]
+	path = upstream/IONetworkingFamily
+	url = https://github.com/apple-oss-distributions/IONetworkingFamily
 	shallow = true
-[submodule "upstream/bash"]
-	path = upstream/bash
-	url = https://git.savannah.gnu.org/git/bash.git
+[submodule "upstream/IOPCIFamily"]
+	path = upstream/IOPCIFamily
+	url = https://github.com/apple-oss-distributions/IOPCIFamily
 	shallow = true
-[submodule "upstream/ncurses"]
-	path = upstream/ncurses
-	url = https://github.com/ThomasDickey/ncurses-snapshots
+[submodule "upstream/IOStorageFamily"]
+	path = upstream/IOStorageFamily
+	url = https://github.com/apple-oss-distributions/IOStorageFamily
 	shallow = true
+[submodule "upstream/msdosfs"]
+	path = upstream/msdosfs
+	url = https://github.com/apple-oss-distributions/msdosfs
+	shallow = true
+
+# Kernel extensions: other systems' drivers
+[submodule "upstream/drm-kmod"]
+	path = upstream/drm-kmod
+	url = https://github.com/freebsd/drm-kmod
+	update = none
+	shallow = true
+[submodule "upstream/freebsd"]
+	path = upstream/freebsd
+	url = https://github.com/freebsd/freebsd-src
+	update = none
+	shallow = true
+[submodule "upstream/linux"]
+	path = upstream/linux
+	url = https://github.com/torvalds/linux
+	update = none
+	shallow = true
+[submodule "upstream/linux-firmware"]
+	path = upstream/linux-firmware
+	url = https://gitlab.com/kernel-firmware/linux-firmware.git
+	update = none
+	shallow = true
+[submodule "upstream/openzfs"]
+	path = upstream/openzfs
+	url = https://github.com/openzfsonosx/openzfs-fork
+	shallow = true
+[submodule "upstream/umr"]
+	path = upstream/umr
+	url = https://gitlab.freedesktop.org/tomstdenis/umr.git
+	update = none
+	shallow = true
+
+# dyld and libSystem
+[submodule "upstream/architecture"]
+	path = upstream/architecture
+	url = https://github.com/apple-oss-distributions/architecture
+	shallow = true
+[submodule "upstream/CommonCrypto"]
+	path = upstream/CommonCrypto
+	url = https://github.com/apple-oss-distributions/CommonCrypto
+	shallow = true
+[submodule "upstream/configd"]
+	path = upstream/configd
+	url = https://github.com/apple-oss-distributions/configd
+	shallow = true
+[submodule "upstream/copyfile"]
+	path = upstream/copyfile
+	url = https://github.com/apple-oss-distributions/copyfile
+	shallow = true
+[submodule "upstream/dyld"]
+	path = upstream/dyld
+	url = https://github.com/apple-oss-distributions/dyld
+	shallow = true
+[submodule "upstream/Libc"]
+	path = upstream/Libc
+	url = https://github.com/apple-oss-distributions/Libc
+	shallow = true
+[submodule "upstream/libclosure"]
+	path = upstream/libclosure
+	url = https://github.com/apple-oss-distributions/libclosure
+	shallow = true
+[submodule "upstream/libdispatch"]
+	path = upstream/libdispatch
+	url = https://github.com/apple-oss-distributions/libdispatch
+	shallow = true
+[submodule "upstream/Libinfo"]
+	path = upstream/Libinfo
+	url = https://github.com/apple-oss-distributions/Libinfo
+	shallow = true
+[submodule "upstream/libmalloc"]
+	path = upstream/libmalloc
+	url = https://github.com/apple-oss-distributions/libmalloc
+	shallow = true
+[submodule "upstream/Libnotify"]
+	path = upstream/Libnotify
+	url = https://github.com/apple-oss-distributions/Libnotify
+	shallow = true
+[submodule "upstream/libplatform"]
+	path = upstream/libplatform
+	url = https://github.com/apple-oss-distributions/libplatform
+	shallow = true
+[submodule "upstream/libpthread"]
+	path = upstream/libpthread
+	url = https://github.com/apple-oss-distributions/libpthread
+	shallow = true
+[submodule "upstream/libresolv"]
+	path = upstream/libresolv
+	url = https://github.com/apple-oss-distributions/libresolv
+	shallow = true
+[submodule "upstream/Librpcsvc"]
+	path = upstream/Librpcsvc
+	url = https://github.com/apple-oss-distributions/Librpcsvc
+	shallow = true
+[submodule "upstream/Libsystem"]
+	path = upstream/Libsystem
+	url = https://github.com/apple-oss-distributions/Libsystem
+	shallow = true
+[submodule "upstream/openlibm"]
+	path = upstream/openlibm
+	url = https://github.com/JuliaMath/openlibm
+	shallow = true
+[submodule "upstream/removefile"]
+	path = upstream/removefile
+	url = https://github.com/apple-oss-distributions/removefile
+	shallow = true
+[submodule "upstream/syslog"]
+	path = upstream/syslog
+	url = https://github.com/apple-oss-distributions/syslog
+	shallow = true
+
+# CoreFoundation and IOKit
 [submodule "upstream/ICU"]
 	path = upstream/ICU
 	url = https://github.com/apple-oss-distributions/ICU
 	shallow = true
+[submodule "upstream/IOKitTools"]
+	path = upstream/IOKitTools
+	url = https://github.com/apple-oss-distributions/IOKitTools
+	shallow = true
+[submodule "upstream/IOKitUser"]
+	path = upstream/IOKitUser
+	url = https://github.com/apple-oss-distributions/IOKitUser
+	shallow = true
 [submodule "upstream/libiconv"]
 	path = upstream/libiconv
 	url = https://github.com/apple-oss-distributions/libiconv
+	shallow = true
+[submodule "upstream/libutil"]
+	path = upstream/libutil
+	url = https://github.com/apple-oss-distributions/libutil
 	shallow = true
 [submodule "upstream/swift-corelibs-foundation"]
 	path = upstream/swift-corelibs-foundation
@@ -228,62 +225,114 @@
 	path = upstream/tz
 	url = https://github.com/eggert/tz
 	shallow = true
-[submodule "upstream/ctrlc"]
-	path = upstream/ctrlc
-	url = https://github.com/Detegr/rust-ctrlc.git
+
+# Init system
+[submodule "upstream/execline"]
+	path = upstream/execline
+	url = https://github.com/skarnet/execline
 	shallow = true
-[submodule "upstream/adv_cmds"]
+[submodule "upstream/s6"]
+	path = upstream/s6
+	url = https://github.com/skarnet/s6
 	shallow = true
-	path = upstream/adv_cmds
-	url = https://github.com/apple-oss-distributions/adv_cmds.git
-[submodule "upstream/system_cmds"]
-	path = upstream/system_cmds
-	url = https://github.com/apple-oss-distributions/system_cmds.git
+[submodule "upstream/s6-portable-utils"]
+	path = upstream/s6-portable-utils
+	url = https://github.com/skarnet/s6-portable-utils
+	shallow = true
+[submodule "upstream/s6-rc"]
+	path = upstream/s6-rc
+	url = https://github.com/skarnet/s6-rc
+	shallow = true
+[submodule "upstream/skalibs"]
+	path = upstream/skalibs
+	url = https://github.com/skarnet/skalibs
+	shallow = true
+
+# Packages
+[submodule "upstream/pkgutils"]
+	path = upstream/pkgutils
+	url = https://gitlab.redox-os.org/redox-os/pkgutils.git
 	shallow = true
 [submodule "upstream/redox"]
 	path = upstream/redox
 	url = https://gitlab.redox-os.org/redox-os/redox.git
 	shallow = true
-[submodule "upstream/redoxer"]
-	path = upstream/redoxer
-	url = https://gitlab.redox-os.org/redox-os/redoxer.git
-	shallow = true
-[submodule "upstream/pkgutils"]
-	path = upstream/pkgutils
-	url = https://gitlab.redox-os.org/redox-os/pkgutils.git
-	shallow = true
 [submodule "upstream/redox-installer"]
 	path = upstream/redox-installer
 	url = https://gitlab.redox-os.org/redox-os/installer.git
 	shallow = true
-[submodule "upstream/msdosfs"]
-	path = upstream/msdosfs
-	url = https://github.com/apple-oss-distributions/msdosfs
+[submodule "upstream/redoxer"]
+	path = upstream/redoxer
+	url = https://gitlab.redox-os.org/redox-os/redoxer.git
 	shallow = true
-[submodule "upstream/libutil"]
-	path = upstream/libutil
-	url = https://github.com/apple-oss-distributions/libutil
+
+# Shells
+[submodule "upstream/bash"]
+	path = upstream/bash
+	url = https://git.savannah.gnu.org/git/bash.git
 	shallow = true
+[submodule "upstream/fish-shell"]
+	path = upstream/fish-shell
+	url = https://github.com/fish-shell/fish-shell.git
+	shallow = true
+[submodule "upstream/starship"]
+	path = upstream/starship
+	url = https://github.com/starship/starship.git
+	shallow = true
+
+# Command-line tools: Apple's
+[submodule "upstream/adv_cmds"]
+	shallow = true
+	path = upstream/adv_cmds
+	url = https://github.com/apple-oss-distributions/adv_cmds.git
 [submodule "upstream/diskdev_cmds"]
 	path = upstream/diskdev_cmds
 	url = https://github.com/apple-oss-distributions/diskdev_cmds
-	shallow = true
-[submodule "upstream/IOKitUser"]
-	path = upstream/IOKitUser
-	url = https://github.com/apple-oss-distributions/IOKitUser
-	shallow = true
-[submodule "upstream/IOKitTools"]
-	path = upstream/IOKitTools
-	url = https://github.com/apple-oss-distributions/IOKitTools
 	shallow = true
 [submodule "upstream/network_cmds"]
 	path = upstream/network_cmds
 	url = https://github.com/apple-oss-distributions/network_cmds
 	shallow = true
-[submodule "upstream/dhcpcd"]
-	path = upstream/dhcpcd
-	url = https://github.com/NetworkConfiguration/dhcpcd
+[submodule "upstream/shell_cmds"]
+	path = upstream/shell_cmds
+	url = https://github.com/apple-oss-distributions/shell_cmds
 	shallow = true
+[submodule "upstream/system_cmds"]
+	path = upstream/system_cmds
+	url = https://github.com/apple-oss-distributions/system_cmds.git
+	shallow = true
+
+# Command-line tools
+[submodule "upstream/coreutils"]
+	path = upstream/coreutils
+	url = https://github.com/uutils/coreutils
+	shallow = true
+[submodule "upstream/ctrlc"]
+	path = upstream/ctrlc
+	url = https://github.com/Detegr/rust-ctrlc.git
+	shallow = true
+[submodule "upstream/diffutils"]
+	path = upstream/diffutils
+	url = https://github.com/uutils/diffutils
+	shallow = true
+[submodule "upstream/fastfetch"]
+	path = upstream/fastfetch
+	url = https://github.com/fastfetch-cli/fastfetch.git
+	shallow = true
+[submodule "upstream/findutils"]
+	path = upstream/findutils
+	url = https://github.com/uutils/findutils
+	shallow = true
+[submodule "upstream/grep"]
+	path = upstream/grep
+	url = https://github.com/uutils/grep
+	shallow = true
+[submodule "upstream/sed"]
+	path = upstream/sed
+	url = https://github.com/uutils/sed
+	shallow = true
+
+# Accounts
 [submodule "upstream/OpenPAM"]
 	path = upstream/OpenPAM
 	url = https://github.com/apple-oss-distributions/OpenPAM
@@ -292,85 +341,43 @@
 	path = upstream/pam_modules
 	url = https://github.com/apple-oss-distributions/pam_modules
 	shallow = true
-[submodule "upstream/shell_cmds"]
-	path = upstream/shell_cmds
-	url = https://github.com/apple-oss-distributions/shell_cmds
-	shallow = true
 [submodule "upstream/sudo"]
 	path = upstream/sudo
 	url = https://github.com/sudo-project/sudo
 	shallow = true
-[submodule "upstream/drm-kmod"]
-	path = upstream/drm-kmod
-	url = https://github.com/freebsd/drm-kmod
-	update = none
+
+# Network
+[submodule "upstream/dhcpcd"]
+	path = upstream/dhcpcd
+	url = https://github.com/NetworkConfiguration/dhcpcd
 	shallow = true
-[submodule "upstream/linux"]
-	path = upstream/linux
-	url = https://github.com/torvalds/linux
-	update = none
+[submodule "upstream/mDNSResponder"]
+	path = upstream/mDNSResponder
+	url = https://github.com/apple-oss-distributions/mDNSResponder
 	shallow = true
-[submodule "upstream/umr"]
-	path = upstream/umr
-	url = https://gitlab.freedesktop.org/tomstdenis/umr.git
-	update = none
-	shallow = true
-[submodule "upstream/linux-firmware"]
-	path = upstream/linux-firmware
-	url = https://gitlab.com/kernel-firmware/linux-firmware.git
-	update = none
-	shallow = true
-[submodule "upstream/wayland"]
-	path = upstream/wayland
-	url = https://gitlab.freedesktop.org/wayland/wayland
-	shallow = true
-[submodule "upstream/wayland-protocols"]
-	path = upstream/wayland-protocols
-	url = https://gitlab.freedesktop.org/wayland/wayland-protocols
-	shallow = true
-[submodule "upstream/epoll-shim"]
-	path = upstream/epoll-shim
-	url = https://github.com/jiixyj/epoll-shim
-	shallow = true
-[submodule "upstream/libudev-devd"]
-	path = upstream/libudev-devd
-	url = https://github.com/wulf7/libudev-devd
+
+# Libraries
+[submodule "upstream/libexpat"]
+	path = upstream/libexpat
+	url = https://github.com/libexpat/libexpat
 	shallow = true
 [submodule "upstream/libffi"]
 	path = upstream/libffi
 	url = https://github.com/libffi/libffi
 	shallow = true
-[submodule "upstream/libevdev"]
-	path = upstream/libevdev
-	url = https://gitlab.freedesktop.org/libevdev/libevdev
+[submodule "upstream/ncurses"]
+	path = upstream/ncurses
+	url = https://github.com/ThomasDickey/ncurses-snapshots
 	shallow = true
-[submodule "upstream/libinput"]
-	path = upstream/libinput
-	url = https://gitlab.freedesktop.org/libinput/libinput
+[submodule "upstream/zlib"]
+	path = upstream/zlib
+	url = https://github.com/madler/zlib.git
 	shallow = true
-[submodule "upstream/libxkbcommon"]
-	path = upstream/libxkbcommon
-	url = https://github.com/xkbcommon/libxkbcommon
-	shallow = true
-[submodule "upstream/xkeyboard-config"]
-	path = upstream/xkeyboard-config
-	url = https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config
-	shallow = true
-[submodule "upstream/seatd"]
-	path = upstream/seatd
-	url = https://git.sr.ht/~kennylevinsen/seatd
-	shallow = true
-[submodule "upstream/dbus"]
-	path = upstream/dbus
-	url = https://gitlab.freedesktop.org/dbus/dbus
-	shallow = true
-[submodule "upstream/pixman"]
-	path = upstream/pixman
-	url = https://gitlab.freedesktop.org/pixman/pixman
-	shallow = true
-[submodule "upstream/libexpat"]
-	path = upstream/libexpat
-	url = https://github.com/libexpat/libexpat
+
+# Graphics
+[submodule "upstream/elftoolchain"]
+	path = upstream/elftoolchain
+	url = https://github.com/elftoolchain/elftoolchain.git
 	shallow = true
 [submodule "upstream/libdisplay-info"]
 	path = upstream/libdisplay-info
@@ -384,9 +391,9 @@
 	path = upstream/mesa
 	url = https://gitlab.freedesktop.org/mesa/mesa.git
 	shallow = true
-[submodule "upstream/elftoolchain"]
-	path = upstream/elftoolchain
-	url = https://github.com/elftoolchain/elftoolchain.git
+[submodule "upstream/pixman"]
+	path = upstream/pixman
+	url = https://gitlab.freedesktop.org/pixman/pixman
 	shallow = true
 [submodule "upstream/Vulkan-Headers"]
 	path = upstream/Vulkan-Headers
@@ -396,10 +403,8 @@
 	path = upstream/Vulkan-Loader
 	url = https://github.com/KhronosGroup/Vulkan-Loader.git
 	shallow = true
-[submodule "upstream/zlib"]
-	path = upstream/zlib
-	url = https://github.com/madler/zlib.git
-	shallow = true
+
+# Desktop
 [submodule "upstream/cosmic-epoch"]
 	path = upstream/cosmic-epoch
 	url = https://github.com/pop-os/cosmic-epoch.git
@@ -408,27 +413,55 @@
 	path = upstream/dav1d
 	url = https://code.videolan.org/videolan/dav1d.git
 	shallow = true
+[submodule "upstream/dbus"]
+	path = upstream/dbus
+	url = https://gitlab.freedesktop.org/dbus/dbus
+	shallow = true
+[submodule "upstream/epoll-shim"]
+	path = upstream/epoll-shim
+	url = https://github.com/jiixyj/epoll-shim
+	shallow = true
 [submodule "upstream/greetd"]
 	path = upstream/greetd
 	url = https://git.sr.ht/~kennylevinsen/greetd
-	shallow = true
-[submodule "upstream/pop-icon-theme"]
-	path = upstream/pop-icon-theme
-	url = https://github.com/pop-os/icon-theme.git
 	shallow = true
 [submodule "upstream/hicolor-icon-theme"]
 	path = upstream/hicolor-icon-theme
 	url = https://gitlab.freedesktop.org/xdg/default-icon-theme.git
 	shallow = true
-[submodule "upstream/fish-shell"]
-	path = upstream/fish-shell
-	url = https://github.com/fish-shell/fish-shell.git
+[submodule "upstream/libevdev"]
+	path = upstream/libevdev
+	url = https://gitlab.freedesktop.org/libevdev/libevdev
 	shallow = true
-[submodule "upstream/starship"]
-	path = upstream/starship
-	url = https://github.com/starship/starship.git
+[submodule "upstream/libinput"]
+	path = upstream/libinput
+	url = https://gitlab.freedesktop.org/libinput/libinput
 	shallow = true
-[submodule "upstream/fastfetch"]
-	path = upstream/fastfetch
-	url = https://github.com/fastfetch-cli/fastfetch.git
+[submodule "upstream/libudev-devd"]
+	path = upstream/libudev-devd
+	url = https://github.com/wulf7/libudev-devd
+	shallow = true
+[submodule "upstream/libxkbcommon"]
+	path = upstream/libxkbcommon
+	url = https://github.com/xkbcommon/libxkbcommon
+	shallow = true
+[submodule "upstream/pop-icon-theme"]
+	path = upstream/pop-icon-theme
+	url = https://github.com/pop-os/icon-theme.git
+	shallow = true
+[submodule "upstream/seatd"]
+	path = upstream/seatd
+	url = https://git.sr.ht/~kennylevinsen/seatd
+	shallow = true
+[submodule "upstream/wayland"]
+	path = upstream/wayland
+	url = https://gitlab.freedesktop.org/wayland/wayland
+	shallow = true
+[submodule "upstream/wayland-protocols"]
+	path = upstream/wayland-protocols
+	url = https://gitlab.freedesktop.org/wayland/wayland-protocols
+	shallow = true
+[submodule "upstream/xkeyboard-config"]
+	path = upstream/xkeyboard-config
+	url = https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config
 	shallow = true
