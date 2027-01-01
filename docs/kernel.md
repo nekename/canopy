@@ -25,6 +25,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0017 | Let programs set the base address of the FS segment, which [those for Linux](linux.md) need (from PureDarwin) |
 | 0018 | Wait for input on `/dev/console` with `poll` and kqueue, not only with `select` |
 | 0019 | Keep sockets that wait in the queue of another socket, instead of dropping their data as garbage once the sender has closed them (from PureDarwin) |
+| 0020 | Let drivers of character devices return a value from `ioctl`, as FreeBSD's input drivers do |
 
 ## Differences from Apple's kernel
 

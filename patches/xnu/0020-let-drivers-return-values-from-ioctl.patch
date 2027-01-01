@@ -1,0 +1,16 @@
+Let drivers use the function that sets what a system call returns
+
+XNU only takes errors from the ioctls of drivers. Those of FreeBSD's input devices return lengths, as on Linux.
+---
+--- a/bsd/pthread/pthread_shims.c
++++ b/bsd/pthread/pthread_shims.c
+@@ -114,7 +114,8 @@
+ 	return p->user_stack;
+ }
+ 
+-static void
++void uthread_set_returnval(struct uthread *uth, int retval);
++void
+ uthread_set_returnval(struct uthread *uth, int retval)
+ {
+ 	uth->uu_rval[0] = retval;
