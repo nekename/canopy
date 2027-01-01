@@ -1,0 +1,15 @@
+Let the C++ library lack operators that programs could replace
+
+The check is for the shared cache, but every program with weak symbols of its own fails to start without them.
+---
+--- a/common/MachOLayout.cpp
++++ b/common/MachOLayout.cpp
+@@ -506,7 +506,7 @@
+             info.libOrdinal  = BIND_SPECIAL_DYLIB_WEAK_LOOKUP;
+             info.symbolName  = symbolName;
+             info.addend      = 0;
+-            info.weakImport  = false;
++            info.weakImport  = true;
+             info.lazyBind    = false;
+             bool stop = false;
+             handler(info, stop);

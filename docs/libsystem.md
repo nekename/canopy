@@ -28,7 +28,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | --- | --- |
 | CommonCrypto | Leave out SHA-3, which corecrypto lacks |
 | copyfile | Build without libquarantine |
-| dyld | Build with clang 19 |
+| dyld | Build with clang 19, and start programs with weak symbols although the C++ library lacks the newest variants of `operator new` |
 | Libc, libpthread | Declare a variable from an unpublished header; leave out Libc's fast path for APFS; accept passwords hashed with SHA-512 (from PureDarwin); count monotonic time from the same moment as the kernel |
 | libdispatch | Build without work intervals, which the kernel only has on Arm |
 | Libinfo | Build with the published DNS-SD header and on Linux; export `getifmaddrs`; check group membership without Open Directory |
