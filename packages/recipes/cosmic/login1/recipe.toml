@@ -1,0 +1,21 @@
+[package]
+description = "Lets desktops turn off and restart the machine, in place of systemd's logind"
+version = "0.1.0"
+dependencies = ["dbus", "init"]
+
+[build]
+template = "custom"
+dependencies = ["dbus", "dbus.dev"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}/usr"/{libexec,share/dbus-1/{system.d,system-services}}
+${CC} -Os ${CPPFLAGS} $(x86_64-apple-darwin-pkg-config --cflags dbus-1) "${COOKBOOK_RECIPE}/login1.c" ${LDFLAGS} -ldbus-1 \\
+    -o "${COOKBOOK_STAGE}/usr/libexec/login1"
+cp "${COOKBOOK_RECIPE}/org.freedesktop.login1.conf" "${COOKBOOK_STAGE}/usr/share/dbus-1/system.d/"
+cat > "${COOKBOOK_STAGE}/usr/share/dbus-1/system-services/org.freedesktop.login1.service" <<'X'
+[D-BUS Service]
+Name=org.freedesktop.login1
+Exec=/usr/libexec/login1
+User=root
+X
+"""
