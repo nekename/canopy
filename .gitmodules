@@ -599,6 +599,14 @@
 	path = upstream/pango
 	url = https://gitlab.gnome.org/GNOME/pango.git
 	shallow = true
+[submodule "upstream/SDL"]
+	path = upstream/SDL
+	url = https://github.com/libsdl-org/SDL.git
+	shallow = true
+[submodule "upstream/sdl2-compat"]
+	path = upstream/sdl2-compat
+	url = https://github.com/libsdl-org/sdl2-compat.git
+	shallow = true
 
 # Sound and video
 [submodule "upstream/dav1d"]
@@ -609,6 +617,10 @@
 	path = upstream/ffmpeg
 	url = https://github.com/FFmpeg/FFmpeg.git
 	shallow = true
+[submodule "upstream/gstreamer"]
+	path = upstream/gstreamer
+	url = https://gitlab.freedesktop.org/gstreamer/gstreamer.git
+	shallow = true
 [submodule "upstream/libsndfile"]
 	path = upstream/libsndfile
 	url = https://github.com/libsndfile/libsndfile.git
@@ -616,6 +628,22 @@
 [submodule "upstream/lua"]
 	path = upstream/lua
 	url = https://github.com/lua/lua.git
+	shallow = true
+[submodule "upstream/pipewire"]
+	path = upstream/pipewire
+	url = https://gitlab.freedesktop.org/pipewire/pipewire.git
+	shallow = true
+[submodule "upstream/pulseaudio"]
+	path = upstream/pulseaudio
+	url = https://gitlab.freedesktop.org/pulseaudio/pulseaudio.git
+	shallow = true
+[submodule "upstream/pw-oss"]
+	path = upstream/pw-oss
+	url = https://github.com/shkhln/pw-oss
+	shallow = true
+[submodule "upstream/wireplumber"]
+	path = upstream/wireplumber
+	url = https://gitlab.freedesktop.org/pipewire/wireplumber.git
 	shallow = true
 
 # X11
