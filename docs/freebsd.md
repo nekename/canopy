@@ -1,6 +1,6 @@
 # FreeBSD's drivers
 
-FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [sound](#sound), [raw HID devices](#usb-and-raw-hid-devices) and [Wi-Fi](#wi-fi).
+FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [input](#input), [sound](#sound), [raw HID devices](#usb-and-raw-hid-devices) and [Wi-Fi](#wi-fi).
 
 PDFreeBSDKPI, from PureDarwin, provides the kernel interfaces they call: [Haiku's compatibility layer](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network) for FreeBSD network drivers, running on XNU through PureDarwin's glue. Canopy [patches it](extensions.md#patches), and adds what storage, USB, input and sound need, as Haiku's layer is made for network cards. It presents one processor to drivers and calls interrupt handlers on threads.
 
@@ -29,6 +29,7 @@ Keyboards, mice, touchpads and the like are in `/dev/input` with the interface o
 - `nodes.cpp` and `nodes.c` connect FreeBSD's character devices to XNU's. Each open file has a device number of its own, whose low 10 bits are the same for every file of a device. Programs only see the number of the node. The sysctls in `kern.evdev.input` describe the devices, as on FreeBSD.
 - `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
 - `ps2.c` attaches PS/2 keyboards and mice to the controller that PDACPIPlatform finds.
+- Patch 0008 ends each group of events with the value that Linux uses. libinput ignored everything from touchpads without it.
 
 | Drivers | Devices | State |
 | --- | --- | --- |

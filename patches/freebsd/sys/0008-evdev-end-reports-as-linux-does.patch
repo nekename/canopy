@@ -1,0 +1,27 @@
+End groups of input events with the value that Linux uses
+
+Linux sends 0, and 1 only when it repeats a key by itself. libinput relies on this: it ignores what touchpads report
+together with a 1.
+---
+--- a/sys/dev/evdev/evdev.c
++++ b/sys/dev/evdev/evdev.c
+@@ -937,7 +937,7 @@
+ 	evdev_stop_repeat(evdev);
+ 	bit_foreach(evdev->ev_key_states, KEY_CNT, code)
+ 		evdev_send_event(evdev, EV_KEY, code, KEY_EVENT_UP);
+-	evdev_send_event(evdev, EV_SYN, SYN_REPORT, 1);
++	evdev_send_event(evdev, EV_SYN, SYN_REPORT, 0);
+ }
+ 
+ int
+--- a/sys/dev/evdev/evdev.h
++++ b/sys/dev/evdev/evdev.h
+@@ -180,7 +180,7 @@
+ evdev_sync(struct evdev_dev *evdev)
+ {
+ 
+-	return (evdev_push_event(evdev, EV_SYN, SYN_REPORT, 1));
++	return (evdev_push_event(evdev, EV_SYN, SYN_REPORT, 0));
+ }
+ 
+ static __inline int
