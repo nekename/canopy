@@ -31,7 +31,7 @@ static bool
 has_node(struct cdev *dev)
 {
 	static const char *const names[] = { "dsp", "hidraw", "input/", "midi", "mixer", "sndstat", "u2f/", "uinput",
-	    "umidi", "usb" };
+	    "umidi", "usb", "vhid" };
 
 	for (int i = 0; i < nitems(names); i++) {
 		if (strncmp(dev->si_name, names[i], strlen(names[i])) == 0)

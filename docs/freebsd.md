@@ -73,6 +73,7 @@ Programs can also talk to devices themselves, through the same nodes as on FreeB
 | `/dev/hidraw*` | HID devices of any kind, such as key pads with displays, lights and fan controllers | Group `admin`, and only root for keyboards and mice, which would show what others type | Work |
 | `/dev/u2f/*` | Security keys | Group `admin` | Only built |
 | `/dev/uinput` | Virtual input devices | Root | Works |
+| `/dev/vhid` | HID devices that a program provides, with Canopy's own `vhid.c` | Root | Works |
 | `/dev/ugen*`, `/dev/usb/*`, `/dev/usbctl` | Any USB device, through libusb | Root | Work. Isochronous transfers have not been tested |
 
 [hidapi and libusb](libraries.md) use them, and `usbconfig` lists and configures USB devices. The sysctls in `dev` say which device a node belongs to, as on FreeBSD, but only have its description, parent and location.

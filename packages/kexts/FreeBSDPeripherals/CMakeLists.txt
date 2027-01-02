@@ -51,6 +51,7 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${CMAKE_CURRENT_SOURCE_DIR}/nodes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/ps2.c
         ${CMAKE_CURRENT_SOURCE_DIR}/sound.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/vhid.c
         ${FREEBSD}/cam/cam.c
         ${FREEBSD}/cam/cam_iosched.c
         ${FREEBSD}/cam/cam_periph.c

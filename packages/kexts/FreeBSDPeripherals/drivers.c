@@ -33,6 +33,7 @@
 	DRIVER(hconf, hidbus) \
 	DRIVER(hcons, hidbus) \
 	DRIVER(hgame, hidbus) \
+	DRIVER(hidbus, hvhid) \
 	DRIVER(hidbus, iichid) \
 	DRIVER(hidbus, usbhid) \
 	DRIVER(hidraw, hidbus) \
