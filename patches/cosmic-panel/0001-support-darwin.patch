@@ -1,5 +1,4 @@
-Name sockets for sandboxed programs in the filesystem, as Darwin has no abstract ones, and leave applets that cannot
-work out of the panel
+Name sockets for sandboxed programs in the filesystem, as Darwin has no abstract ones
 ---
 --- a/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/wp_security_context.rs
 +++ b/cosmic-panel-bin/src/xdg_shell_wrapper/client/handlers/wp_security_context.rs
@@ -26,8 +25,3 @@ work out of the panel
          // XXX make sure no one else can connect to the listener
          drop(close_fd_ours);
  
---- a/data/default_schema/com.system76.CosmicPanel.Panel/v1/plugins_wings
-+++ b/data/default_schema/com.system76.CosmicPanel.Panel/v1/plugins_wings
-@@ -1 +1 @@
--Some((["com.system76.CosmicPanelWorkspacesButton", "com.system76.CosmicPanelAppButton"],["com.system76.CosmicAppletInputSources","com.system76.CosmicAppletA11y", "com.system76.CosmicAppletStatusArea", "com.system76.CosmicAppletTiling", "com.system76.CosmicAppletAudio", "com.system76.CosmicAppletBluetooth", "com.system76.CosmicAppletNetwork", "com.system76.CosmicAppletBattery", "com.system76.CosmicAppletNotifications", "com.system76.CosmicAppletPower"]))
-+Some((["com.system76.CosmicPanelWorkspacesButton", "com.system76.CosmicPanelAppButton"],["com.system76.CosmicAppletInputSources","com.system76.CosmicAppletA11y", "com.system76.CosmicAppletStatusArea", "com.system76.CosmicAppletTiling", "com.system76.CosmicAppletAudio", "com.system76.CosmicAppletNetwork", "com.system76.CosmicAppletBattery", "com.system76.CosmicAppletNotifications", "com.system76.CosmicAppletPower"]))

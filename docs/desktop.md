@@ -20,6 +20,7 @@ The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmi
 | login1 | Turns off and restarts the machine for members of `admin`, through the D-Bus interface of systemd's logind (Canopy's own) |
 | settings1 | Changes the language, time zone, clock and name of the machine through the D-Bus interfaces of systemd's localed, timedated and hostnamed (Canopy's own) |
 | networkmanager1 | Shows and changes the network connections through the D-Bus interface of NetworkManager, with [dhcpcd](network.md) and, for Wi-Fi, [wpa_supplicant](network.md#wi-fi) (Canopy's own) |
+| bluez1 | Shows and pairs [Bluetooth](bluetooth.md) keyboards and mice through the D-Bus interface of BlueZ (Canopy's own) |
 | dillo, xdg-utils | A small web browser without JavaScript, and `xdg-open`, which opens links and files |
 | canopy-theme | Canopy's [colours, wallpaper and logo](design.md) for COSMIC |
 | cosmic-icons, pop-icon-theme, hicolor-icon-theme, cosmic-wallpapers, cosmic-sound-theme, fonts | Icons, mouse cursors, wallpapers, sounds, and the fonts Open Sans, Noto Sans, Noto Sans Mono and, for Chinese, Japanese and Korean, Noto Sans CJK |
@@ -105,9 +106,9 @@ nvk is partly written in Rust. Meson downloads the crates that it needs, and che
 | pw-oss | Read the devices from `/dev/sndstat` and changes from the kernel's events, as there are no sysctls for devices and no devd |
 | cosmic-settings-daemon | Run commands that Canopy has for shortcuts, and report the volume of a device once it is known |
 | xdg-desktop-portal, xdg-desktop-portal-cosmic | Leave out what only Linux has, such as passing files into sandboxes through FUSE, and GVfs |
-| cosmic-applets, pop-launcher, cosmic-files | Leave out Bluetooth, GVfs and searches on the web, and programs that Canopy lacks from the dock |
+| cosmic-applets, pop-launcher, cosmic-files | Leave out GVfs and searches on the web, and programs that Canopy lacks from the dock |
 | cosmic-app-library | Use Canopy's logo |
-| cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, leave out applets that cannot work, and have a dock in place of the panel |
+| cosmic-panel | Put sockets in the filesystem, as Darwin has no abstract ones, and have a dock in place of the panel |
 | cosmic-settings | Use the light theme by default |
 | cosmic-session, cosmic-idle | Start the lock screen when it is needed, as there is no logind to tell it |
 | cosmic-session | Open all files that COSMIC's programs know in them by default, whatever else is installed |
@@ -119,7 +120,7 @@ Most changes that Canopy needs are in the crates that these share, see [packages
 
 ## Limitations
 
-- There is no Bluetooth or suspending.
+- There is no suspending, and Bluetooth is [only for keyboards, mice and the like](bluetooth.md#limitations).
 - COSMIC's store and initial setup are not included.
 - The media player does not play H.264 and HEVC, as in most MP4 files, see [libraries.md](libraries.md#limitations).
 - The system monitor does not show disks and what programs read and write.

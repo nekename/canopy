@@ -20,6 +20,7 @@
 				'Wi-Fi cards from Intel and Realtek',
 				'Most wired network cards',
 				'Touchpads, touchscreens and game controllers',
+				'Bluetooth keyboards and mice',
 				'Starting on a real computer'
 			]
 		},
@@ -27,7 +28,7 @@
 			title: 'Not there yet',
 			note: 'Do not count on these',
 			items: [
-				'Bluetooth and suspending',
+				'Suspending, and Bluetooth headphones',
 				'An installer',
 				'Secure cryptography in the kernel'
 			]

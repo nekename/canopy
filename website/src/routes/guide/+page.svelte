@@ -123,7 +123,8 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu Skylake-Client,-hle,-rtm \
 		<pre>passwd
 sudo passwd root</pre>
 		<p>
-			The network works by itself when a cable is connected, and Wi-Fi networks are in the settings. These keys help on the
+			The network works by itself when a cable is connected, and Wi-Fi networks are in the settings, as are
+			Bluetooth keyboards and mice. These keys help on the
 			desktop, where Super is the Windows key:
 		</p>
 		<dl class="keys">
@@ -189,7 +190,8 @@ pkg remove neovim         # remove it</pre>
 				secrets off it.
 			</li>
 			<li><strong>Keep backups.</strong> This is an early system with its own kernel and drivers.</li>
-			<li><strong>Laptops</strong> cannot sleep and have no Bluetooth, and their touchpads have not been tried on real hardware.</li>
+			<li><strong>Laptops</strong> cannot sleep, and their touchpads have not been tried on real hardware. Bluetooth is only for
+				keyboards and mice.</li>
 			<li>
 				<strong>Videos</strong> in H.264 and HEVC, as in most MP4 files, do not play in Canopy’s own player because of patents.
 				Firefox plays H.264.

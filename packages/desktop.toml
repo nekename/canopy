@@ -2,6 +2,8 @@
 include = ["server.toml"]
 
 [packages]
+bluetooth = {}
+bluez1 = {}
 cosmic-edit = {}
 cosmic-files = {}
 cosmic-greeter = {}

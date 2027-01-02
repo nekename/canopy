@@ -1,0 +1,22 @@
+[package]
+description = "Shows desktops the Bluetooth devices, in place of BlueZ"
+version = "0.1.0"
+dependencies = ["bluetooth", "dbus"]
+
+[build]
+template = "custom"
+dependencies = ["glib", "glib.dev", "libintl"]
+script = """
+DYNAMIC_INIT
+mkdir -p "${COOKBOOK_STAGE}/usr"/{libexec,share/dbus-1/{system.d,system-services}}
+${CC} -Os ${CPPFLAGS} -I"${COOKBOOK_RECIPE}/../../core/bluetooth" $(x86_64-apple-darwin-pkg-config --cflags gio-unix-2.0) \\
+    "${COOKBOOK_RECIPE}/bluez1.c" ${LDFLAGS} $(x86_64-apple-darwin-pkg-config --libs gio-unix-2.0) \\
+    -o "${COOKBOOK_STAGE}/usr/libexec/bluez1"
+cp "${COOKBOOK_RECIPE}/org.bluez.conf" "${COOKBOOK_STAGE}/usr/share/dbus-1/system.d/"
+cat > "${COOKBOOK_STAGE}/usr/share/dbus-1/system-services/org.bluez.service" <<'X'
+[D-BUS Service]
+Name=org.bluez
+Exec=/usr/libexec/bluez1
+User=root
+X
+"""

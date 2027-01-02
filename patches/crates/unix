@@ -3,6 +3,7 @@
 # conditions for particular systems have the name of one, whose place Canopy takes.
 accesskit_winit openbsd
 alacritty_terminal linux
+bluer linux
 build_helpers
 cosmic-files
 cosmic-launch
