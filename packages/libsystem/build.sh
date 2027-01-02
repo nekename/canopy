@@ -66,12 +66,14 @@ library() {
         -Wl,-dead_strip_dylibs -Wl,-upward-lobjc -Wl,-upward-lc++abi "${others[@]}" -o "$output/lib$1.dylib"
 }
 
-# cxx <directory> links the C++ library
+# cxx <directory> links the C++ library. LLVM's lists keep dyld from mixing it up with another copy that a program has.
 cxx() {
-    local name inputs
+    local name inputs lists=/build/src/llvm/libcxx/lib
     for name in c++abi:c++abi c++.1:c++; do
         inputs=(-Wl,-force_load,$llvm/lib${name#*:}.a)
-        [ $name = c++abi:c++abi ] || inputs+=(-Wl,-reexport_library,$1/libc++abi.dylib)
+        [ $name = c++abi:c++abi ] || inputs+=(-Wl,-reexport_library,$1/libc++abi.dylib
+            -Wl,-unexported_symbols_list,$lists/libc++unexp.exp -Wl,-force_symbols_not_weak_list,$lists/notweak.exp
+            -Wl,-force_symbols_weak_list,$lists/weak.exp)
         $clang -dynamiclib -nostdlib -isysroot $sdk -install_name /usr/lib/lib${name%:*}.dylib -compatibility_version 1 \
             -current_version 1 "${inputs[@]}" -L$1 -L$sdk/usr/local/lib -lSystem -lCrashReporterClient -o $1/lib${name%:*}.dylib
     done
