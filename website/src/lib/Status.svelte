@@ -15,6 +15,7 @@
 			title: 'Needs testers',
 			note: 'Built, but not yet tried on real hardware',
 			items: [
+				'AMD processors since 2011',
 				'Graphics cards from Intel, AMD and NVIDIA',
 				'Wi-Fi cards from Intel and Realtek',
 				'Most wired network cards',
@@ -26,7 +27,7 @@
 			title: 'Not there yet',
 			note: 'Do not count on these',
 			items: [
-				'AMD processors, and Intel’s newer Atoms',
+				'Intel’s newer Atoms',
 				'Bluetooth, suspending and WPA3',
 				'Touchpads connected through I2C, as in most recent laptops',
 				'An installer',

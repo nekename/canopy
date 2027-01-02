@@ -1,0 +1,335 @@
+Support AMD processors
+
+Recognise AMD's CPUs since Bulldozer and Jaguar, and Hygon's. Older ones lack SSE4.1, which programs
+are built for. Read the caches, the number of cores and the microcode version where AMD has them, and
+leave out registers that only Intel has. AVX-512 stays off, as AMD saves its registers in another layout.
+Mostly from PureDarwin.
+---
+--- a/osfmk/i386/commpage/commpage.c
++++ b/osfmk/i386/commpage/commpage.c
+@@ -391,7 +391,8 @@ commpage_init_cpu_capabilities( void )
+ 	}
+ 
+ 	if (cpuid_leaf7_features() & CPUID_LEAF7_FEATURE_ERMS) {
+-		uint64_t misc_enable = rdmsr64(MSR_IA32_MISC_ENABLE);
++		/* Only Intel's can be turned off. */
++		uint64_t misc_enable = cpuid_info()->cpuid_is_amd ? 1 : rdmsr64(MSR_IA32_MISC_ENABLE);
+ 		setif(bits, kHasENFSTRG, (misc_enable & 1ULL));
+ 	}
+ 
+--- a/osfmk/i386/cpuid.c
++++ b/osfmk/i386/cpuid.c
+@@ -324,7 +324,6 @@ cpuid_do_was(void)
+ }
+ 
+ 
+-/* this function is Intel-specific */
+ static void
+ cpuid_set_cache_info( i386_cpu_info_t * info_p )
+ {
+@@ -369,6 +368,11 @@ cpuid_set_cache_info( i386_cpu_info_t * info_p )
+ 	if (cpuid_result[eax] >= 4) {
+ 		cpuid_deterministic_supported = TRUE;
+ 	}
++	if (info_p->cpuid_is_amd) {
++		/* AMD has the same information in another leaf, as part of its topology extensions. */
++		cpuid_deterministic_supported = info_p->cpuid_max_ext >= 0x8000001E &&
++		    (info_p->cpuid_extfeatures & _HBit(22)) != 0;
++	}
+ 
+ 	for (index = 0; cpuid_deterministic_supported; index++) {
+ 		cache_type_t    type = Lnone;
+@@ -382,7 +386,7 @@ cpuid_set_cache_info( i386_cpu_info_t * info_p )
+ 		uint32_t        cache_partitions;
+ 		uint32_t        colors;
+ 
+-		reg[eax] = 4;           /* cpuid request 4 */
++		reg[eax] = info_p->cpuid_is_amd ? 0x8000001D : 4;
+ 		reg[ecx] = index;       /* index starting at 0 */
+ 		cpuid(reg);
+ 		DBG("cpuid(4) index=%d eax=0x%x\n", index, reg[eax]);
+@@ -486,7 +490,7 @@ cpuid_set_cache_info( i386_cpu_info_t * info_p )
+ 	 * If deterministic cache parameters are not available, use
+ 	 * something else
+ 	 */
+-	if (info_p->cpuid_cores_per_package == 0) {
++	if (info_p->cpuid_cores_per_package == 0 || !cpuid_deterministic_supported) {
+ 		info_p->cpuid_cores_per_package = 1;
+ 
+ 		/* cpuid define in 1024 quantities */
+@@ -496,6 +500,20 @@ cpuid_set_cache_info( i386_cpu_info_t * info_p )
+ 
+ 		linesizes[L2U] = info_p->cpuid_cache_linesize;
+ 
++		if (info_p->cpuid_is_amd && info_p->cpuid_max_ext >= 0x80000006) {
++			cpuid_fn(0x80000005, reg);
++			info_p->cache_size[L1D] = bitfield32(reg[ecx], 31, 24) * 1024;
++			info_p->cache_size[L1I] = bitfield32(reg[edx], 31, 24) * 1024;
++			cpuid_fn(0x80000006, reg);
++			info_p->cache_size[L3U] = bitfield32(reg[edx], 31, 18) * 512 * 1024;
++			for (i = L1I; i < LCACHE_MAX; i++) {
++				info_p->cache_sharing[i] = info_p->cache_partitions[i] = 1;
++			}
++			/* Which CPUs share the last cache is unknown: assume that all do. */
++			info_p->cache_sharing[info_p->cache_size[L3U] ? L3U : L2U] =
++			    info_p->cpuid_logical_per_package;
++		}
++
+ 		DBG(" cache_size[L2U]      : %d\n",
+ 		    info_p->cache_size[L2U]);
+ 		DBG(" cache_sharing[L2U]   : 1\n");
+@@ -581,6 +599,8 @@ cpuid_set_generic_info(i386_cpu_info_t *info_p)
+ 	bcopy((char *)&reg[ecx], &info_p->cpuid_vendor[8], 4);
+ 	bcopy((char *)&reg[edx], &info_p->cpuid_vendor[4], 4);
+ 	info_p->cpuid_vendor[12] = 0;
++	info_p->cpuid_is_amd = !strcmp(info_p->cpuid_vendor, CPUID_VID_AMD) ||
++	    !strcmp(info_p->cpuid_vendor, CPUID_VID_HYGON);
+ 
+ 	/* get extended cpuid results */
+ 	cpuid_fn(0x80000000, reg);
+@@ -656,10 +676,16 @@ cpuid_set_generic_info(i386_cpu_info_t *info_p)
+ 	 * and bracket this with the approved procedure for reading the
+ 	 * the microcode version number a.k.a. signature a.k.a. BIOS ID
+ 	 */
+-	wrmsr64(MSR_IA32_BIOS_SIGN_ID, 0);
+-	cpuid_fn(1, reg);
+-	info_p->cpuid_microcode_version =
+-	    (uint32_t) (rdmsr64(MSR_IA32_BIOS_SIGN_ID) >> 32);
++	if (info_p->cpuid_is_amd) {
++		/* The same MSR, but read-only and with the version in the lower half */
++		cpuid_fn(1, reg);
++		info_p->cpuid_microcode_version = (uint32_t)rdmsr64(MSR_IA32_BIOS_SIGN_ID);
++	} else {
++		wrmsr64(MSR_IA32_BIOS_SIGN_ID, 0);
++		cpuid_fn(1, reg);
++		info_p->cpuid_microcode_version =
++		    (uint32_t) (rdmsr64(MSR_IA32_BIOS_SIGN_ID) >> 32);
++	}
+ 	info_p->cpuid_signature = reg[eax];
+ 	info_p->cpuid_stepping  = bitfield32(reg[eax], 3, 0);
+ 	info_p->cpuid_model     = bitfield32(reg[eax], 7, 4);
+@@ -671,7 +697,8 @@ cpuid_set_generic_info(i386_cpu_info_t *info_p)
+ 	info_p->cpuid_features  = quad(reg[ecx], reg[edx]);
+ 
+ 	/* Get "processor flag"; necessary for microcode update matching */
+-	info_p->cpuid_processor_flag = (rdmsr64(MSR_IA32_PLATFORM_ID) >> 50) & 0x7;
++	info_p->cpuid_processor_flag = info_p->cpuid_is_amd ? 0 :
++	    (rdmsr64(MSR_IA32_PLATFORM_ID) >> 50) & 0x7;
+ 
+ 	/* Fold extensions into family/model */
+ 	if (info_p->cpuid_family == 0x0f || info_p->cpuid_family == 0x06) {
+@@ -687,6 +714,12 @@ cpuid_set_generic_info(i386_cpu_info_t *info_p)
+ 	} else {
+ 		info_p->cpuid_logical_per_package = 1;
+ 	}
++	if (info_p->cpuid_is_amd) {
++		uint32_t size[4];
++
++		cpuid_fn(0x80000008, size);
++		info_p->cpuid_logical_per_package = bitfield32(size[ecx], 7, 0) + 1;
++	}
+ 
+ 	if (info_p->cpuid_max_ext >= 0x80000001) {
+ 		cpuid_fn(0x80000001, reg);
+@@ -877,11 +910,42 @@ cpuid_set_generic_info(i386_cpu_info_t *info_p)
+ 	}
+ }
+ 
++/* By ranges of models, so that CPUs newer than this are recognised too. */
++static uint32_t
++cpuid_amd_cpufamily(i386_cpu_info_t *info_p)
++{
++	uint8_t model = info_p->cpuid_model;
++
++	/* Programs are built for SSE4.1, which older CPUs than these lack. */
++	switch (info_p->cpuid_family) {
++	case 0x15:
++		return model < 0x02 ? CPUFAMILY_AMD_BULLDOZER :
++		       model < 0x30 ? CPUFAMILY_AMD_PILEDRIVER :
++		       model < 0x60 ? CPUFAMILY_AMD_STEAMROLLER : CPUFAMILY_AMD_EXCAVATOR;
++	case 0x16:
++		return model < 0x30 ? CPUFAMILY_AMD_JAGUAR : CPUFAMILY_AMD_PUMA;
++	case 0x17:
++		return model == 0x08 || model == 0x18 ? CPUFAMILY_AMD_ZENX :
++		       model < 0x30 ? CPUFAMILY_AMD_ZEN : CPUFAMILY_AMD_ZEN2;
++	case 0x18:
++		return CPUFAMILY_AMD_ZEN;       /* Hygon */
++	case 0x19:
++		return (model & 0xf0) == 0x10 || model >= 0x60 ?
++		       CPUFAMILY_AMD_ZEN4 : CPUFAMILY_AMD_ZEN3;
++	default:
++		return info_p->cpuid_family > 0x19 ? CPUFAMILY_AMD_ZEN5 : CPUFAMILY_UNKNOWN;
++	}
++}
++
+ static uint32_t
+ cpuid_set_cpufamily(i386_cpu_info_t *info_p)
+ {
+ 	uint32_t cpufamily = CPUFAMILY_UNKNOWN;
+ 
++	if (info_p->cpuid_is_amd) {
++		return info_p->cpuid_cpufamily = cpuid_amd_cpufamily(info_p);
++	}
++
+ 	switch (info_p->cpuid_family) {
+ 	case 6:
+ 		switch (info_p->cpuid_model) {
+@@ -966,7 +1030,7 @@ cpuid_set_info(void)
+ 	cpuid_set_generic_info(info_p);
+ 
+ 	/* verify we are running on a supported CPU */
+-	if ((strncmp(CPUID_VID_INTEL, info_p->cpuid_vendor,
++	if ((!info_p->cpuid_is_amd && strncmp(CPUID_VID_INTEL, info_p->cpuid_vendor,
+ 	    min(strlen(CPUID_STRING_UNKNOWN) + 1,
+ 	    sizeof(info_p->cpuid_vendor)))) ||
+ 	    (cpuid_set_cpufamily(info_p) == CPUFAMILY_UNKNOWN)) {
+@@ -1006,6 +1070,16 @@ cpuid_set_info(void)
+ 		info_p->core_count = 1;
+ 		info_p->thread_count = 1;
+ 		cpuid_set_cache_info(info_p);
++	} else if (info_p->cpuid_is_amd) {
++		uint32_t reg[4] = {};
++
++		cpuid_set_cache_info(info_p);
++		if (info_p->cpuid_family >= 0x17 && info_p->cpuid_max_ext >= 0x8000001E) {
++			cpuid_fn(0x8000001E, reg);
++		}
++		info_p->thread_count = info_p->cpuid_logical_per_package;
++		info_p->core_count = MAX(info_p->thread_count / (bitfield32(reg[ebx], 15, 8) + 1), 1);
++		info_p->cpuid_cores_per_package = info_p->core_count;
+ 	} else {
+ 		switch (info_p->cpuid_cpufamily) {
+ 		case CPUFAMILY_INTEL_PENRYN:
+--- a/osfmk/i386/cpuid.h
++++ b/osfmk/i386/cpuid.h
+@@ -49,6 +49,7 @@
+ 
+ #define CPUID_VID_INTEL         "GenuineIntel"
+ #define CPUID_VID_AMD           "AuthenticAMD"
++#define CPUID_VID_HYGON         "HygonGenuine"
+ 
+ #define CPUID_VMM_ID_VMWARE     "VMwareVMware"
+ #define CPUID_VMM_ID_PARALLELS  "Parallels\0\0\0"
+@@ -504,6 +505,7 @@ typedef struct i386_cpu_info {
+ 	uint64_t                cpuid_leaf7_extfeatures;
+ 	cpuid_tsc_leaf_t        cpuid_tsc_leaf;
+ 	cpuid_xsave_leaf_t      cpuid_xsave_leaf[8];
++	boolean_t               cpuid_is_amd;   /* or Hygon, whose CPUs are AMD's */
+ } i386_cpu_info_t;
+ 
+ #if defined(MACH_KERNEL_PRIVATE) && !defined(ASSEMBLER)
+--- a/osfmk/i386/fpu.c
++++ b/osfmk/i386/fpu.c
+@@ -490,7 +490,10 @@ init_fpu(void)
+ 
+ 	static boolean_t is_avx512_enabled = TRUE;
+ 	if (cpu_number() == boot_cpu_id) {
+-		if (cpuid_leaf7_features() & CPUID_LEAF7_FEATURE_AVX512F) {
++		/* AMD saves these registers at other offsets than x86_avx512_thread_state has. */
++		if (cpuid_info()->cpuid_is_amd) {
++			is_avx512_enabled = FALSE;
++		} else if (cpuid_leaf7_features() & CPUID_LEAF7_FEATURE_AVX512F) {
+ 			PE_parse_boot_argn("avx512", &is_avx512_enabled, sizeof(boolean_t));
+ 			kprintf("AVX512 supported %s\n",
+ 			    is_avx512_enabled ? "and enabled" : "but disabled");
+--- a/osfmk/i386/lapic_native.c
++++ b/osfmk/i386/lapic_native.c
+@@ -418,7 +418,7 @@ lapic_init(void)
+ 	LAPIC_INIT();
+ 
+ 	kprintf("ID: 0x%x LDR: 0x%x\n", LAPIC_READ(ID), LAPIC_READ(LDR));
+-	if ((LAPIC_READ(VERSION) & LAPIC_VERSION_MASK) < 0x14) {
++	if (!cpuid_info()->cpuid_is_amd && (LAPIC_READ(VERSION) & LAPIC_VERSION_MASK) < 0x14) {
+ 		panic("Local APIC version 0x%x, 0x14 or more expected",
+ 		    (LAPIC_READ(VERSION) & LAPIC_VERSION_MASK));
+ 	}
+--- a/osfmk/i386/locks_i386.c
++++ b/osfmk/i386/locks_i386.c
+@@ -2239,7 +2239,8 @@ lck_init_pv(void)
+ 	if (pvtck == 0) {
+ 		return;
+ 	}
+-	has_lock_pv = cpuid_vmm_present() &&
++	/* AMD has another instruction for hypercalls. */
++	has_lock_pv = cpuid_vmm_present() && !cpuid_info()->cpuid_is_amd &&
+ 	    (cpuid_vmm_get_kvm_features() & CPUID_KVM_FEATURE_PV_UNHALT) != 0;
+ }
+ STARTUP(LOCKS, STARTUP_RANK_FIRST, lck_init_pv);
+--- a/osfmk/i386/tsc.c
++++ b/osfmk/i386/tsc.c
+@@ -226,8 +226,8 @@ tsc_init(void)
+ 		uint64_t msr_flex_ratio = 0;
+ 		uint64_t msr_platform_info = 0;
+ 
+-		/* Virtual machines may not have them. */
+-		if (!cpuid_vmm_present()) {
++		/* Virtual machines may not have them, and AMD does not. */
++		if (!cpuid_vmm_present() && !cpuid_info()->cpuid_is_amd) {
+ 			/* See if FLEX_RATIO is being used */
+ 			msr_flex_ratio = rdmsr64(MSR_FLEX_RATIO);
+ 			msr_platform_info = rdmsr64(MSR_PLATFORM_INFO);
+--- a/osfmk/mach/machine.h
++++ b/osfmk/mach/machine.h
+@@ -437,6 +437,19 @@ __END_DECLS
+ #define CPUFAMILY_INTEL_KABYLAKE        0x0f817246
+ #define CPUFAMILY_INTEL_ICELAKE         0x38435547
+ #define CPUFAMILY_INTEL_COMETLAKE       0x1cf8a03e
++/* Apple shipped none of these. The numbers are PureDarwin's. */
++#define CPUFAMILY_AMD_BULLDOZER         0xa67cf51c
++#define CPUFAMILY_AMD_PILEDRIVER        0x26df7c2b
++#define CPUFAMILY_AMD_STEAMROLLER       0x94deb6cf
++#define CPUFAMILY_AMD_EXCAVATOR         0x016e0b7a
++#define CPUFAMILY_AMD_JAGUAR            0xa2809e27
++#define CPUFAMILY_AMD_PUMA              0x248fda86
++#define CPUFAMILY_AMD_ZEN               0xa0462bf0
++#define CPUFAMILY_AMD_ZENX              0x26af45f6 /* Zen+ */
++#define CPUFAMILY_AMD_ZEN2              0x7352772b
++#define CPUFAMILY_AMD_ZEN3              0x67f5ea5f
++#define CPUFAMILY_AMD_ZEN4              0x4cbfaf43
++#define CPUFAMILY_AMD_ZEN5              0x1b5515e1
+ #define CPUFAMILY_ARM_9                 0xe73283ae
+ #define CPUFAMILY_ARM_11                0x8ff620d8
+ #define CPUFAMILY_ARM_XSCALE            0x53b005f5
+--- a/osfmk/x86_64/cpc_x86_64.c
++++ b/osfmk/x86_64/cpc_x86_64.c
+@@ -82,6 +82,10 @@ union cpc_machine_regs cpc_machine_regs_base = _CPC_X86_64_REGS_INIT;
+ static void __unused
+ _cpc_core_disable(void)
+ {
++	/* Without Intel's performance counters, these registers fault. */
++	if (!cpc_cpmu_supported) {
++		return;
++	}
+ 	wrmsr64(MSR_IA32_PERF_GLOBAL_CTRL, 0);
+ }
+ 
+@@ -233,6 +237,9 @@ cpc_counters_resync(cpc_hw_t __assert_only hw,
+ static void
+ _cpc_x86_64_cpmu_registers_reenable(const struct _cpc_x86_64_cpmu_regs *regs)
+ {
++	if (!cpc_cpmu_supported) {
++		return;
++	}
+ 	wrmsr64(MSR_IA32_PERF_GLOBAL_CTRL, regs->cxcr_global_ctrl);
+ }
+ 
+@@ -621,6 +628,9 @@ cpc_machine_regs_reset(
+ 	cpc_hw_t __assert_only hw)
+ {
+ 	assert3u(hw, ==, CPC_HW_CPMU);
++	if (!cpc_cpmu_supported) {
++		return;
++	}
+ 	cpc_machine_regs_apply(&cpc_machine_regs_init, hw);
+ 	_cpc_cpmu_regs_zero_pmcs();
+ 	cpc_counter_t counters = cpc_cpmu_counters();
+@@ -637,6 +647,9 @@ cpc_machine_regs_apply(
+ {
+ 	assert3u(hw, ==, CPC_HW_CPMU);
+ 
++	if (!cpc_cpmu_supported) {
++		return;
++	}
+ 	wrmsr64(MSR_IA32_PERF_FIXED_CTR_CTRL, regs->cmr_cpmu.cxcr_fixed_ctrl);
+ 	wrmsr64(MSR_IA32_PERF_GLOBAL_CTRL, regs->cmr_cpmu.cxcr_global_ctrl);
+ 	wrmsr64(MSR_IA32_EVNTSEL0, regs->cmr_cpmu.cxcr_evtsel[0]);

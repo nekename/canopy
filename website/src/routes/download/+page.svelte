@@ -14,7 +14,7 @@
 	<Images />
 	<p class="note">
 		Canopy is for trying out, not for anything that you depend on. It needs an x86-64 computer or virtual machine with UEFI
-		and an Intel processor. <a href="/guide#hardware">Check your hardware</a>, then <a href="/guide#start">follow the guide</a>.
+		and a processor from Intel or AMD. <a href="/guide#hardware">Check your hardware</a>, then <a href="/guide#start">follow the guide</a>.
 	</p>
 </section>
 

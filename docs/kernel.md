@@ -26,6 +26,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0018 | Wait for input on `/dev/console` with `poll` and kqueue, not only with `select` |
 | 0019 | Keep sockets that wait in the queue of another socket, instead of dropping their data as garbage once the sender has closed them (from PureDarwin) |
 | 0020 | Let drivers of character devices return a value from `ioctl`, as FreeBSD's input drivers do |
+| 0021 | Support AMD's processors since Bulldozer and Jaguar, and Hygon's (mostly from PureDarwin) |
 
 ## Differences from Apple's kernel
 
@@ -35,6 +36,16 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 
 ## CPU support
 
-Intel CPUs that XNU does not recognise are treated as Ice Lake if they have AVX2, and rejected otherwise. Newer Atom-class chips without AVX2 and all AMD CPUs are therefore unsupported. PureDarwin's XNU has AMD support that could be ported.
+Intel CPUs that XNU does not recognise are treated as Ice Lake if they have AVX2, and rejected otherwise, which leaves out newer Atom-class chips without it.
 
-Booting has only been tested in QEMU, with models from Penryn to Sapphire Rapids and up to 8 CPUs in 4 sockets. QEMU's default Haswell reports a pre-release stepping that XNU rejects; use `-cpu Haswell-noTSX,stepping=3`.
+AMD CPUs work from Bulldozer and Jaguar (2011 and 2013) up to Zen 5, and newer ones are treated as Zen 5. Older ones, such as Phenom, are rejected, as they lack the SSE4.1 that programs are built for. On AMD, AVX-512 and performance counters are off.
+
+A CPU that is rejected stops right after the boot loader without a message, as the kernel has no console yet.
+
+Booting has only been tested in QEMU, on an Intel host. **No real AMD machine was tried.** These models started, logged in, kept time and ran programs:
+
+- **Intel, with KVM:** models from Penryn to Sapphire Rapids, and up to 8 CPUs in 4 sockets.
+- **AMD, with KVM:** EPYC, EPYC-Rome, EPYC-Milan, EPYC-Genoa (also posing as Zen 5), Dhyana, Opteron_G4 and Opteron_G5, with 1 to 12 CPUs, with and without SMT, and in 2 sockets. Only the identification is AMD's in this case, as the host's CPU runs the code.
+- **AMD, emulated:** EPYC and EPYC-Rome. Opteron_G4 and G5 need KVM, as QEMU 10.0 hangs on an instruction while it emulates them.
+
+On an Intel host, KVM needs the vendor too, as in `-cpu EPYC,vendor=AuthenticAMD`. QEMU's default Haswell reports a pre-release stepping that XNU rejects; use `-cpu Haswell-noTSX,stepping=3`.
