@@ -1,8 +1,8 @@
 Fall back to the measured TSC frequency
 
-Skylake and later may leave CPUID leaf 0x15 empty, and virtual machines may not implement the
-MSRs holding the bus ratio on other CPUs. Rather than dividing by zero or faulting, use the
-TSCFrequency that the boot loader measures.
+Skylake and later may leave CPUID leaf 0x15 empty, and virtual machines may lack the MSRs holding the
+bus ratio on other CPUs, or make up their contents. Rather than dividing by zero, faulting or running
+the clock at the wrong speed, use the TSCFrequency that the boot loader measures.
 ---
 --- a/osfmk/i386/tsc.c
 +++ b/osfmk/i386/tsc.c
@@ -22,7 +22,7 @@ TSCFrequency that the boot loader measures.
  		tscFreq = refFreq * N / M;
  		busFreq = tscFreq;              /* bus is APIC frequency */
  
-@@ -215,12 +220,12 @@
+@@ -215,12 +220,15 @@
  		break;
  	}
  	default: {
@@ -31,15 +31,29 @@ TSCFrequency that the boot loader measures.
 +		uint64_t msr_flex_ratio = 0;
 +		uint64_t msr_platform_info = 0;
  
- 		/* See if FLEX_RATIO is being used */
+-		/* See if FLEX_RATIO is being used */
 -		msr_flex_ratio = rdmsr64(MSR_FLEX_RATIO);
 -		msr_platform_info = rdmsr64(MSR_PLATFORM_INFO);
-+		(void)rdmsr64_carefully(MSR_FLEX_RATIO, &msr_flex_ratio);
-+		(void)rdmsr64_carefully(MSR_PLATFORM_INFO, &msr_platform_info);
++		/* Virtual machines may not have them. */
++		if (!cpuid_vmm_present()) {
++			/* See if FLEX_RATIO is being used */
++			msr_flex_ratio = rdmsr64(MSR_FLEX_RATIO);
++			msr_platform_info = rdmsr64(MSR_PLATFORM_INFO);
++		}
  		flex_ratio_min = (uint32_t)bitfield(msr_platform_info, 47, 40);
  		flex_ratio_max = (uint32_t)bitfield(msr_platform_info, 15, 8);
  		/* No BIOS-programed flex ratio. Use hardware max as default */
-@@ -283,7 +288,15 @@
+@@ -246,7 +254,8 @@
+ 	case CPUFAMILY_INTEL_PENRYN: {
+ 		uint64_t        prfsts;
+ 
+-		prfsts = rdmsr64(IA32_PERF_STS);
++		/* Virtual machines may make up the ratio. */
++		prfsts = cpuid_vmm_present() ? 0 : rdmsr64(IA32_PERF_STS);
+ 		tscGranularity = (uint32_t)bitfield(prfsts, 44, 40);
+ 		N_by_2_bus_ratio = (prfsts & bit(46)) != 0;
+ 
+@@ -283,7 +292,15 @@
  		 * 0.5 more than this - i.e.  that the true bus ratio
  		 * is (2*tscGranularity + 1)/2.
  		 */
