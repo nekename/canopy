@@ -1,0 +1,830 @@
+Protected management frames: FreeBSD's changes after the release that the layer comes from.
+---
+diff --git a/freebsd/net80211/_ieee80211.h b/freebsd/net80211/_ieee80211.h
+index c970ba6..e3a524d 100644
+--- a/freebsd/net80211/_ieee80211.h
++++ b/freebsd/net80211/_ieee80211.h
+@@ -492,7 +492,7 @@ struct ieee80211_mimo_info {
+ #define	IEEE80211_C_SWSLEEP	0x00080000	/* CAPABILITY: do sleep here */
+ #define	IEEE80211_C_SWAMSDUTX	0x00100000	/* CAPABILITY: software A-MSDU TX */
+ #define	IEEE80211_C_UAPSD	0x00200000	/* CAPABILITY: U-APSD */
+-/* 0x7c0000 available */
++#define	IEEE80211_C_MFP		0x00400000	/* CAPABILITY: MFP */
+ #define	IEEE80211_C_WPA1	0x00800000	/* CAPABILITY: WPA1 avail */
+ #define	IEEE80211_C_WPA2	0x01000000	/* CAPABILITY: WPA2 avail */
+ #define	IEEE80211_C_WPA		0x01800000	/* CAPABILITY: WPA1+WPA2 avail*/
+@@ -659,4 +659,10 @@ struct ieee80211_rx_params {
+ 	struct ieee80211_rx_stats params;
+ };
+ 
++enum ieee80211_mfp_mode {
++	IEEE80211_MFP_PROTMODE_DISABLED = 0,
++	IEEE80211_MFP_PROTMODE_OPTIONAL = 1,
++	IEEE80211_MFP_PROTMODE_REQUIRED = 2,
++};
++
+ #endif /* _NET80211__IEEE80211_H_ */
+diff --git a/freebsd/net80211/ieee80211.c b/freebsd/net80211/ieee80211.c
+index 1299f86..aa8f7a8 100644
+--- a/freebsd/net80211/ieee80211.c
++++ b/freebsd/net80211/ieee80211.c
+@@ -574,6 +574,7 @@ ieee80211_vap_setup(struct ieee80211com *ic, struct ieee80211vap *vap,
+ 
+ 	vap->iv_opmode = opmode;
+ 	vap->iv_caps |= ieee80211_opcap[opmode];
++	vap->iv_mfp_cfg = IEEE80211_MFP_PROTMODE_DISABLED;
+ 	IEEE80211_ADDR_COPY(vap->iv_myaddr, ic->ic_macaddr);
+ 	switch (opmode) {
+ 	case IEEE80211_M_WDS:
+@@ -2710,6 +2711,22 @@ ieee80211_is_key_global(const struct ieee80211vap *vap,
+ 	    key < &vap->iv_nw_keys[IEEE80211_WEP_NKID]);
+ }
+ 
++/**
++ * @brief Determine whether the given key in the given VAP is an iGTK key.
++ *
++ * iGTK keys are at index 4 and 5, shared between all stations on a VAP.
++ *
++ * @param vap	the current vap
++ * @param key	ieee80211_key to use/check
++ * @returns true if the key is an iGTK key, false otherwise
++ */
++bool
++ieee80211_is_key_igtk(const struct ieee80211vap *vap,
++    const struct ieee80211_key *key)
++{
++	return (key == &vap->iv_nw_keys[4] || key == &vap->iv_nw_keys[5]);
++}
++
+ /**
+  * @brief Determine whether the given key in the given VAP is a unicast key.
+  *
+@@ -2737,7 +2754,8 @@ ieee80211_is_key_unicast(const struct ieee80211vap *vap,
+ 	 * to support multiple unicast keys, IGTK, etc) so we
+ 	 * will absolutely need to fix the key flags.
+ 	 */
+-	return (!ieee80211_is_key_global(vap, key));
++	return (!(ieee80211_is_key_global(vap, key)
++	    || ieee80211_is_key_igtk(vap, key)));
+ }
+ 
+ /**
+diff --git a/freebsd/net80211/ieee80211.h b/freebsd/net80211/ieee80211.h
+index cfe545b..952b348 100644
+--- a/freebsd/net80211/ieee80211.h
++++ b/freebsd/net80211/ieee80211.h
+@@ -2048,7 +2048,10 @@ enum {
+ #define	IEEE80211_WEP_TOTLEN		(IEEE80211_WEP_IVLEN + \
+ 					 IEEE80211_WEP_KIDLEN + \
+ 					 IEEE80211_WEP_CRCLEN)
+-#define	IEEE80211_WEP_NKID		4	/* number of key ids */
++#define	IEEE80211_WEP_NKID		4	/* number of WEP/global key ids */
++#define	IEEE80211_MAX_NKID		6	/* number of WEP/global/iGTK key ids */
++#define	IEEE80211_IGTK_KEYID		4	/* starting key id for iGTK */
++#define	IEEE80211_IGTK_NKID		2	/* number of iGTK key IDs */
+ 
+ /*
+  * 802.11i defines an extended IV for use with non-WEP ciphers.
+diff --git a/freebsd/net80211/ieee80211_crypto.c b/freebsd/net80211/ieee80211_crypto.c
+index 2d85d3d..38ad43c 100644
+--- a/freebsd/net80211/ieee80211_crypto.c
++++ b/freebsd/net80211/ieee80211_crypto.c
+@@ -63,7 +63,7 @@ null_key_alloc(struct ieee80211vap *vap, struct ieee80211_key *k,
+ 	ieee80211_keyix *keyix, ieee80211_keyix *rxkeyix)
+ {
+ 
+-	if (!ieee80211_is_key_global(vap, k)) {
++	if (ieee80211_is_key_unicast(vap, k)) {
+ 		/*
+ 		 * Not in the global key table, the driver should handle this
+ 		 * by allocating a slot in the h/w key table/cache.  In
+@@ -77,8 +77,17 @@ null_key_alloc(struct ieee80211vap *vap, struct ieee80211_key *k,
+ 		if (k->wk_flags & IEEE80211_KEY_GROUP)
+ 			return 0;
+ 		*keyix = 0;	/* NB: use key index 0 for ucast key */
+-	} else {
++	} else if (ieee80211_is_key_global(vap, k)) {
++		/* global/wep keys */
+ 		*keyix = ieee80211_crypto_get_key_wepidx(vap, k);
++	} else if (ieee80211_is_key_igtk(vap, k)) {
++		/* igtk - enforce software handling */
++		*keyix = IEEE80211_KEYIX_NONE;
++		k->wk_flags |= IEEE80211_KEY_SWCRYPT;
++	} else {
++		net80211_vap_printf(vap, "%s: called on unknown key type!\n",
++		    __func__);
++		return (0);
+ 	}
+ 	*rxkeyix = IEEE80211_KEYIX_NONE;	/* XXX maybe *keyix? */
+ 	return 1;
+@@ -229,9 +238,9 @@ ieee80211_crypto_vattach(struct ieee80211vap *vap)
+ 	int i;
+ 
+ 	/* NB: we assume everything is pre-zero'd */
+-	vap->iv_max_keyix = IEEE80211_WEP_NKID;
++	vap->iv_max_keyix = IEEE80211_WEP_NKID; /* Note: maximum HW key index */
+ 	vap->iv_def_txkey = IEEE80211_KEYIX_NONE;
+-	for (i = 0; i < IEEE80211_WEP_NKID; i++)
++	for (i = 0; i < IEEE80211_MAX_NKID; i++)
+ 		ieee80211_crypto_resetkey(vap, &vap->iv_nw_keys[i],
+ 			IEEE80211_KEYIX_NONE);
+ 	/*
+@@ -562,7 +571,7 @@ ieee80211_crypto_delglobalkeys(struct ieee80211vap *vap)
+ 	int i;
+ 
+ 	ieee80211_key_update_begin(vap);
+-	for (i = 0; i < IEEE80211_WEP_NKID; i++)
++	for (i = 0; i < IEEE80211_MAX_NKID; i++)
+ 		(void) _ieee80211_crypto_delkey(vap, &vap->iv_nw_keys[i]);
+ 	ieee80211_key_update_end(vap);
+ }
+@@ -611,6 +620,27 @@ ieee80211_crypto_setkey(struct ieee80211vap *vap, struct ieee80211_key *key)
+ 	return dev_key_set(vap, key);
+ }
+ 
++/*
++ * @brief Return index if the key is an IGTK key (4..5); -1 otherwise.
++ *
++ * This is different to "get_keyid" which defaults to returning
++ * 0 for unicast keys; it assumes that it won't be used for WEP.
++ *
++ * @param vap	ieee80211vap to check
++ * @param k	ieee80211_key to lookup index for
++ * @returns 4 or 5, otherwise -1 if it's not an iGTK key.
++ */
++int
++ieee80211_crypto_get_key_igtk_idx(const struct ieee80211vap *vap,
++    const struct ieee80211_key *k)
++{
++	if (ieee80211_is_key_igtk(vap, k)) {
++		return (k - vap->iv_nw_keys);
++	}
++
++	return (-1);
++}
++
+ /**
+  * @brief Return index if the key is a WEP key (0..3); -1 otherwise.
+  *
+@@ -633,17 +663,20 @@ ieee80211_crypto_get_key_wepidx(const struct ieee80211vap *vap,
+ }
+ 
+ /**
+- * @brief Return the index of a unicast, global or IGTK key.
++ * @brief Return the index of a unicast, global or IGTK key to populate
++ *        in the IV / extended IV field of a frame.
+  *
+  * Return the index of a key.  For unicast keys the index is 0..1.
+- * For global/WEP keys it's 0..3.  For IGTK keys its 4..5.
++ * For global/WEP keys it's 0..3.  Unicast protected management frames (PMF)
++ * will use the current key.  Mulicast PMF ("BIP") will not be encrypted in this
++ * path and will populate the relevant IE with either the full key
++ * index (4 or 5) via a call to ieee80211_crypto_get_key_igtk_idx().
+  *
+  * TODO: support >1 unicast key
+- * TODO: support IGTK keys
+  *
+  * @param vap the current VAP
+  * @param k ieee80211_key to check
+- * @returns 0..3 for a WEP/global key, 0..1 for unicast key, 4..5 for IGTK key
++ * @returns 0..3 for a WEP/global key, 0..1 for unicast key, undefined for IGTK key.
+  */
+ uint8_t
+ ieee80211_crypto_get_keyid(struct ieee80211vap *vap, struct ieee80211_key *k)
+@@ -652,6 +685,17 @@ ieee80211_crypto_get_keyid(struct ieee80211vap *vap, struct ieee80211_key *k)
+ 		return (k - vap->iv_nw_keys);
+ 	}
+ 
++	/*
++	 * This function shouldn't be called for an IGTK key, so just return
++	 * the default unicast key (0).
++	 */
++	if (ieee80211_is_key_igtk(vap, k)) {
++		net80211_printf("%s: called with an iGTK key, please check!\n",
++		    __func__);
++		return (0);
++	}
++
++	/* Default to unicast key 0 */
+ 	return (0);
+ }
+ 
+@@ -752,7 +796,7 @@ ieee80211_crypto_encap(struct ieee80211_node *ni, struct mbuf *m)
+ 
+ 	if ((k = ieee80211_crypto_get_txkey(ni, m)) != NULL) {
+ 		cip = k->wk_cipher;
+-		return (cip->ic_encap(k, m) ? k : NULL);
++		return (cip->ic_encap(k, ni, m) ? k : NULL);
+ 	}
+ 
+ 	return NULL;
+@@ -863,7 +907,7 @@ ieee80211_crypto_decap(struct ieee80211_node *ni, struct mbuf *m, int hdrlen,
+ 	 * If we fail then don't return the key - return NULL
+ 	 * and an error.
+ 	 */
+-	if (cip->ic_decap(k, m, hdrlen)) {
++	if (cip->ic_decap(k, ni, m, hdrlen)) {
+ 		/* success */
+ 		*key = k;
+ 		return (1);
+@@ -976,11 +1020,25 @@ ieee80211_crypto_reload_keys(struct ieee80211com *ic)
+ 	TAILQ_FOREACH(vap, &ic->ic_vaps, iv_next) {
+ 		if (vap->iv_state != IEEE80211_S_RUN)
+ 			continue;
++
++		/* Global/WEP keys */
+ 		for (i = 0; i < IEEE80211_WEP_NKID; i++) {
+ 			const struct ieee80211_key *k = &vap->iv_nw_keys[i];
+ 			if (k->wk_flags & IEEE80211_KEY_DEVKEY)
+ 				dev_key_set(vap, k);
+ 		}
++
++		/* IGTK keys if the driver supports it */
++		if ((ic->ic_caps & IEEE80211_C_MFP) != 0) {
++			for (i = IEEE80211_IGTK_KEYID;
++			    i < (IEEE80211_IGTK_KEYID + IEEE80211_IGTK_NKID);
++			    i++) {
++				const struct ieee80211_key *k =
++				    &vap->iv_nw_keys[i];
++				if (k->wk_flags & IEEE80211_KEY_DEVKEY)
++				dev_key_set(vap, k);
++			}
++		}
+ 	}
+ 	/*
+ 	 * Unicast keys.
+diff --git a/freebsd/net80211/ieee80211_crypto.h b/freebsd/net80211/ieee80211_crypto.h
+index 9b719f6..5a53cd2 100644
+--- a/freebsd/net80211/ieee80211_crypto.h
++++ b/freebsd/net80211/ieee80211_crypto.h
+@@ -101,6 +101,8 @@ struct ieee80211_key {
+ #define	IEEE80211_KEY_NOIVMGT	0x00008000	/* don't insert IV/MIC for mgmt */
+ #define	IEEE80211_KEY_NOMIC	0x00010000	/* don't insert MIC for !mgmt */
+ #define	IEEE80211_KEY_NOMICMGT	0x00020000	/* don't insert MIC for mgmt */
++#define	IEEE80211_KEY_IGTK	0x00040000	/* key is used for iGTK */
++#define	IEEE80211_KEY_MFP	0x00080000	/* key is used for MFP TX/RX */
+ 
+ 	ieee80211_keyix	wk_keyix;	/* h/w key index */
+ 	ieee80211_keyix	wk_rxkeyix;	/* optional h/w rx key index */
+@@ -117,7 +119,7 @@ struct ieee80211_key {
+ };
+ #define	IEEE80211_KEY_COMMON 		/* common flags passed in by apps */\
+ 	(IEEE80211_KEY_XMIT | IEEE80211_KEY_RECV | IEEE80211_KEY_GROUP | \
+-	 IEEE80211_KEY_NOREPLAY)
++	 IEEE80211_KEY_NOREPLAY | IEEE80211_KEY_IGTK | IEEE80211_KEY_MFP)
+ 
+ #define	IEEE80211_KEY_SWCRYPT \
+ 	(IEEE80211_KEY_SWENCRYPT | IEEE80211_KEY_SWDECRYPT)
+@@ -225,8 +227,10 @@ struct ieee80211_cipher {
+ 	void	(*ic_detach)(struct ieee80211_key *);
+ 	int	(*ic_setkey)(struct ieee80211_key *);
+ 	void	(*ic_setiv)(struct ieee80211_key *, uint8_t *);
+-	int	(*ic_encap)(struct ieee80211_key *, struct mbuf *);
+-	int	(*ic_decap)(struct ieee80211_key *, struct mbuf *, int);
++	int	(*ic_encap)(struct ieee80211_key *,
++			const struct ieee80211_node *, struct mbuf *);
++	int	(*ic_decap)(struct ieee80211_key *,
++			const struct ieee80211_node *, struct mbuf *, int);
+ 	/*
+ 	 * ic_enmic() and ic_demic() are currently only used by TKIP.
+ 	 * Please see ieee80211_crypto_enmic() and ieee80211_crypto_demic()
+@@ -246,6 +250,8 @@ int	ieee80211_crypto_available(u_int cipher);
+ 
+ int	ieee80211_crypto_get_key_wepidx(const struct ieee80211vap *,
+ 	    const struct ieee80211_key *k);
++int	ieee80211_crypto_get_key_igtk_idx(const struct ieee80211vap *,
++	    const struct ieee80211_key *k);
+ uint8_t	ieee80211_crypto_get_keyid(struct ieee80211vap *vap,
+ 		struct ieee80211_key *k);
+ struct ieee80211_key *ieee80211_crypto_get_txkey(struct ieee80211_node *,
+diff --git a/freebsd/net80211/ieee80211_crypto_ccmp.c b/freebsd/net80211/ieee80211_crypto_ccmp.c
+index 68b8a31..ad8816a 100644
+--- a/freebsd/net80211/ieee80211_crypto_ccmp.c
++++ b/freebsd/net80211/ieee80211_crypto_ccmp.c
+@@ -67,8 +67,10 @@ static	void *ccmp_attach(struct ieee80211vap *, struct ieee80211_key *);
+ static	void ccmp_detach(struct ieee80211_key *);
+ static	int ccmp_setkey(struct ieee80211_key *);
+ static	void ccmp_setiv(struct ieee80211_key *, uint8_t *);
+-static	int ccmp_encap(struct ieee80211_key *, struct mbuf *);
+-static	int ccmp_decap(struct ieee80211_key *, struct mbuf *, int);
++static	int ccmp_encap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *);
++static	int ccmp_decap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *, int);
+ static	int ccmp_enmic(struct ieee80211_key *, struct mbuf *, int);
+ static	int ccmp_demic(struct ieee80211_key *, struct mbuf *, int);
+ 
+@@ -106,9 +108,11 @@ static const struct ieee80211_cipher ccmp_256 = {
+ 	.ic_demic	= ccmp_demic,
+ };
+ 
+-static	int ccmp_encrypt(struct ieee80211_key *, struct mbuf *, int hdrlen);
+-static	int ccmp_decrypt(struct ieee80211_key *, u_int64_t pn,
+-		struct mbuf *, int hdrlen);
++static	int ccmp_encrypt(struct ieee80211_key *,
++	    const struct ieee80211_node *, struct mbuf *, int hdrlen);
++static	int ccmp_decrypt(struct ieee80211_key *,
++	    const struct ieee80211_node *, u_int64_t pn, struct mbuf *,
++	    int hdrlen);
+ 
+ /* number of references from net80211 layer */
+ static	int nrefs = 0;
+@@ -235,7 +239,8 @@ ccmp_setiv(struct ieee80211_key *k, uint8_t *ivp)
+  * Add privacy headers appropriate for the specified key.
+  */
+ static int
+-ccmp_encap(struct ieee80211_key *k, struct mbuf *m)
++ccmp_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
+ {
+ 	const struct ieee80211_frame *wh;
+ 	struct ccmp_ctx *ctx = k->wk_private;
+@@ -280,7 +285,7 @@ ccmp_encap(struct ieee80211_key *k, struct mbuf *m)
+ 	 * Finally, do software encrypt if needed.
+ 	 */
+ 	if ((k->wk_flags & IEEE80211_KEY_SWENCRYPT) &&
+-	    !ccmp_encrypt(k, m, hdrlen))
++	    !ccmp_encrypt(k, ni, m, hdrlen))
+ 		return 0;
+ 
+ 	return 1;
+@@ -310,7 +315,8 @@ READ_6(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5)
+  * is also verified.
+  */
+ static int
+-ccmp_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
++ccmp_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
+ {
+ 	const struct ieee80211_rx_stats *rxs;
+ 	struct ccmp_ctx *ctx = k->wk_private;
+@@ -367,7 +373,7 @@ ccmp_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
+ 	 * decryption work.
+ 	 */
+ 	if ((k->wk_flags & IEEE80211_KEY_SWDECRYPT) &&
+-	    !ccmp_decrypt(k, pn, m, hdrlen))
++	    !ccmp_decrypt(k, ni, pn, m, hdrlen))
+ 		return 0;
+ 
+ finish:
+@@ -429,18 +435,13 @@ xor_block(uint8_t *b, const uint8_t *a, size_t len)
+  * The AES-CCM nonce flags field is defined in 802.11-2020 12.5.3.3.4
+  * (Construct CCM nonce).
+  *
+- * TODO: net80211 currently doesn't support MFP (management frame protection)
+- * and so bit 4 is never set.  This routine and ccmp_init_blocks() will
+- * need a pointer to the ieee80211_node or a flag that explicitly states
+- * the frame will be sent w/ MFP encryption / received w/ MFP decryption.
+- *
+  * @param wh	the 802.11 header to populate
+  * @param b0	the CCM nonce to update (remembering b0[0] is the CCM
+  * 		nonce flags, and b0[1] is the AES-CCM nonce flags).
+  */
+ static void
+ ieee80211_crypto_ccmp_init_nonce_flags(const struct ieee80211_frame *wh,
+-    char *b0)
++    char *b0, int is_mfp)
+ {
+ 	if (IEEE80211_IS_DSTODS(wh)) {
+ 		/*
+@@ -488,7 +489,9 @@ ieee80211_crypto_ccmp_init_nonce_flags(const struct ieee80211_frame *wh,
+ 			b0[1] = 0;
+ 		}
+ 	}
+-	/* TODO: populate MFP flag */
++	/* Populate MFP flag */
++	if (is_mfp)
++		b0[1] |= 0x10;
+ }
+ 
+ /*
+@@ -507,7 +510,7 @@ ieee80211_crypto_ccmp_init_nonce_flags(const struct ieee80211_frame *wh,
+ 
+ static void
+ ccmp_init_blocks(rijndael_ctx *ctx, struct ieee80211_frame *wh,
+-	uint32_t m, u_int64_t pn, size_t dlen,
++	uint32_t m, u_int64_t pn, size_t dlen, bool is_mfp,
+ 	uint8_t b0[AES_BLOCK_LEN], uint8_t aad[2 * AES_BLOCK_LEN],
+ 	uint8_t auth[AES_BLOCK_LEN], uint8_t s0[AES_BLOCK_LEN])
+ {
+@@ -523,12 +526,13 @@ ccmp_init_blocks(rijndael_ctx *ctx, struct ieee80211_frame *wh,
+ 	 *    M=3 or 7 (8 or 16 octet auth field),
+ 	 *    L=1 (2-octet Dlen))
+ 	 *    Adata=1 (one or more auth blocks present)
+-	 * Nonce: 0x00 | A2 | PN
++	 * Nonce: flags | A2 | PN
++	 * Nonce Flags: 0..3: priority, 4: MFP mgmt, 5-7: zero
+ 	 * Dlen
+ 	 */
+ 	b0[0] = 0x40 | 0x01 | (m << 3);
+ 	/* Init b0[1] (CCM nonce flags) */
+-	ieee80211_crypto_ccmp_init_nonce_flags(wh, b0);
++	ieee80211_crypto_ccmp_init_nonce_flags(wh, b0, is_mfp);
+ 	IEEE80211_ADDR_COPY(b0 + 2, wh->i_addr2);
+ 	b0[8] = pn >> 40;
+ 	b0[9] = pn >> 32;
+@@ -565,7 +569,8 @@ ccmp_init_blocks(rijndael_ctx *ctx, struct ieee80211_frame *wh,
+ } while (0)
+ 
+ static int
+-ccmp_encrypt(struct ieee80211_key *key, struct mbuf *m0, int hdrlen)
++ccmp_encrypt(struct ieee80211_key *key, const struct ieee80211_node *ni,
++    struct mbuf *m0, int hdrlen)
+ {
+ 	struct ccmp_ctx *ctx = key->wk_private;
+ 	struct ieee80211_frame *wh;
+@@ -574,13 +579,20 @@ ccmp_encrypt(struct ieee80211_key *key, struct mbuf *m0, int hdrlen)
+ 	uint8_t aad[2 * AES_BLOCK_LEN], b0[AES_BLOCK_LEN], b[AES_BLOCK_LEN],
+ 		e[AES_BLOCK_LEN], s0[AES_BLOCK_LEN];
+ 	uint8_t *pos;
++	bool is_mfp = false;
+ 
+ 	ctx->cc_vap->iv_stats.is_crypto_ccmp++;
+ 
+ 	wh = mtod(m, struct ieee80211_frame *);
++
++	/* Check if node has MFP negotiated, and this is a mgmt frame */
++	if ((ni != NULL) && (ni->ni_flags & IEEE80211_NODE_MFP) &&
++	    IEEE80211_IS_MGMT(wh))
++		is_mfp = true;
++
+ 	data_len = m->m_pkthdr.len - (hdrlen + ccmp_get_header_len(key));
+ 	ccmp_init_blocks(&ctx->cc_aes, wh, ccmp_get_ccm_m(key),
+-	    key->wk_keytsc, data_len, b0, aad, b, s0);
++	    key->wk_keytsc, data_len, is_mfp, b0, aad, b, s0);
+ 
+ 	i = 1;
+ 	pos = mtod(m, uint8_t *) + hdrlen + ccmp_get_header_len(key);
+@@ -710,7 +722,8 @@ done:
+ } while (0)
+ 
+ static int
+-ccmp_decrypt(struct ieee80211_key *key, u_int64_t pn, struct mbuf *m, int hdrlen)
++ccmp_decrypt(struct ieee80211_key *key, const struct ieee80211_node *ni,
++    u_int64_t pn, struct mbuf *m, int hdrlen)
+ {
+ 	const struct ieee80211_rx_stats *rxs;
+ 	struct ccmp_ctx *ctx = key->wk_private;
+@@ -723,6 +736,7 @@ ccmp_decrypt(struct ieee80211_key *key, u_int64_t pn, struct mbuf *m, int hdrlen
+ 	int i;
+ 	uint8_t *pos;
+ 	u_int space;
++	bool is_mfp = false;
+ 
+ 	rxs = ieee80211_get_rx_params_ptr(m);
+ 	if ((rxs != NULL) && (rxs->c_pktflags & IEEE80211_RX_F_DECRYPTED) != 0)
+@@ -731,10 +745,16 @@ ccmp_decrypt(struct ieee80211_key *key, u_int64_t pn, struct mbuf *m, int hdrlen
+ 	ctx->cc_vap->iv_stats.is_crypto_ccmp++;
+ 
+ 	wh = mtod(m, struct ieee80211_frame *);
++
++	/* Check if node has MFP negotiated, and this is a mgmt frame */
++	if ((ni != NULL) && (ni->ni_flags & IEEE80211_NODE_MFP) &&
++	    IEEE80211_IS_MGMT(wh))
++		is_mfp = true;
++
+ 	data_len = m->m_pkthdr.len -
+ 	    (hdrlen + ccmp_get_header_len(key) + ccmp_get_trailer_len(key));
+ 	ccmp_init_blocks(&ctx->cc_aes, wh, ccmp_get_ccm_m(key), pn,
+-	    data_len, b0, aad, a, b);
++	    data_len, is_mfp, b0, aad, a, b);
+ 	m_copydata(m, m->m_pkthdr.len - ccmp_get_trailer_len(key),
+ 	    ccmp_get_trailer_len(key), mic);
+ 	xor_block(mic, b, ccmp_get_trailer_len(key));
+diff --git a/freebsd/net80211/ieee80211_crypto_gcmp.c b/freebsd/net80211/ieee80211_crypto_gcmp.c
+index 28e1cc5..3ed4c73 100644
+--- a/freebsd/net80211/ieee80211_crypto_gcmp.c
++++ b/freebsd/net80211/ieee80211_crypto_gcmp.c
+@@ -74,8 +74,10 @@ static	void *gcmp_attach(struct ieee80211vap *, struct ieee80211_key *);
+ static	void gcmp_detach(struct ieee80211_key *);
+ static	int gcmp_setkey(struct ieee80211_key *);
+ static	void gcmp_setiv(struct ieee80211_key *, uint8_t *);
+-static	int gcmp_encap(struct ieee80211_key *, struct mbuf *);
+-static	int gcmp_decap(struct ieee80211_key *, struct mbuf *, int);
++static	int gcmp_encap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *);
++static	int gcmp_decap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *, int);
+ static	int gcmp_enmic(struct ieee80211_key *, struct mbuf *, int);
+ static	int gcmp_demic(struct ieee80211_key *, struct mbuf *, int);
+ 
+@@ -216,7 +218,8 @@ gcmp_setiv(struct ieee80211_key *k, uint8_t *ivp)
+  * Add privacy headers appropriate for the specified key.
+  */
+ static int
+-gcmp_encap(struct ieee80211_key *k, struct mbuf *m)
++gcmp_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
+ {
+ 	const struct ieee80211_frame *wh;
+ 	struct gcmp_ctx *ctx = k->wk_private;
+@@ -285,7 +288,8 @@ READ_6(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5)
+  * is also verified.
+  */
+ static int
+-gcmp_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
++gcmp_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
+ {
+ 	const struct ieee80211_rx_stats *rxs;
+ 	struct gcmp_ctx *ctx = k->wk_private;
+diff --git a/freebsd/net80211/ieee80211_crypto_none.c b/freebsd/net80211/ieee80211_crypto_none.c
+index 4493bb3..5f29d91 100644
+--- a/freebsd/net80211/ieee80211_crypto_none.c
++++ b/freebsd/net80211/ieee80211_crypto_none.c
+@@ -50,8 +50,10 @@ static	void *none_attach(struct ieee80211vap *, struct ieee80211_key *);
+ static	void none_detach(struct ieee80211_key *);
+ static	int none_setkey(struct ieee80211_key *);
+ static	void none_setiv(struct ieee80211_key *, uint8_t *);
+-static	int none_encap(struct ieee80211_key *, struct mbuf *);
+-static	int none_decap(struct ieee80211_key *, struct mbuf *, int);
++static	int none_encap(struct ieee80211_key *,
++	    const struct ieee80211_node *, struct mbuf *);
++static	int none_decap(struct ieee80211_key *,
++	    const struct ieee80211_node *, struct mbuf *, int);
+ static	int none_enmic(struct ieee80211_key *, struct mbuf *, int);
+ static	int none_demic(struct ieee80211_key *, struct mbuf *, int);
+ 
+@@ -96,7 +98,8 @@ none_setiv(struct ieee80211_key *k, uint8_t *ivp)
+ }
+ 
+ static int
+-none_encap(struct ieee80211_key *k, struct mbuf *m)
++none_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
+ {
+ 	struct ieee80211vap *vap = k->wk_private;
+ #ifdef IEEE80211_DEBUG
+@@ -117,7 +120,8 @@ none_encap(struct ieee80211_key *k, struct mbuf *m)
+ }
+ 
+ static int
+-none_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
++none_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
+ {
+ 	struct ieee80211vap *vap = k->wk_private;
+ #ifdef IEEE80211_DEBUG
+diff --git a/freebsd/net80211/ieee80211_crypto_tkip.c b/freebsd/net80211/ieee80211_crypto_tkip.c
+index 4090d13..f4b68c6 100644
+--- a/freebsd/net80211/ieee80211_crypto_tkip.c
++++ b/freebsd/net80211/ieee80211_crypto_tkip.c
+@@ -55,9 +55,11 @@ static	void *tkip_attach(struct ieee80211vap *, struct ieee80211_key *);
+ static	void tkip_detach(struct ieee80211_key *);
+ static	int tkip_setkey(struct ieee80211_key *);
+ static	void tkip_setiv(struct ieee80211_key *, uint8_t *);
+-static	int tkip_encap(struct ieee80211_key *, struct mbuf *);
++static	int tkip_encap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *);
+ static	int tkip_enmic(struct ieee80211_key *, struct mbuf *, int);
+-static	int tkip_decap(struct ieee80211_key *, struct mbuf *, int);
++static	int tkip_decap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *, int);
+ static	int tkip_demic(struct ieee80211_key *, struct mbuf *, int);
+ 
+ static const struct ieee80211_cipher tkip  = {
+@@ -172,7 +174,8 @@ tkip_setiv(struct ieee80211_key *k, uint8_t *ivp)
+  * Add privacy headers and do any s/w encryption required.
+  */
+ static int
+-tkip_encap(struct ieee80211_key *k, struct mbuf *m)
++tkip_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
+ {
+ 	struct tkip_ctx *ctx = k->wk_private;
+ 	struct ieee80211vap *vap = ctx->tc_vap;
+@@ -284,7 +287,8 @@ READ_6(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5)
+  * the specified key.
+  */
+ static int
+-tkip_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
++tkip_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
+ {
+ 	const struct ieee80211_rx_stats *rxs;
+ 	struct tkip_ctx *ctx = k->wk_private;
+diff --git a/freebsd/net80211/ieee80211_crypto_wep.c b/freebsd/net80211/ieee80211_crypto_wep.c
+index cf947e5..1bcd0a0 100644
+--- a/freebsd/net80211/ieee80211_crypto_wep.c
++++ b/freebsd/net80211/ieee80211_crypto_wep.c
+@@ -51,8 +51,10 @@ static	void *wep_attach(struct ieee80211vap *, struct ieee80211_key *);
+ static	void wep_detach(struct ieee80211_key *);
+ static	int wep_setkey(struct ieee80211_key *);
+ static	void wep_setiv(struct ieee80211_key *, uint8_t *);
+-static	int wep_encap(struct ieee80211_key *, struct mbuf *);
+-static	int wep_decap(struct ieee80211_key *, struct mbuf *, int);
++static	int wep_encap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *);
++static	int wep_decap(struct ieee80211_key *, const struct ieee80211_node *,
++	    struct mbuf *, int);
+ static	int wep_enmic(struct ieee80211_key *, struct mbuf *, int);
+ static	int wep_demic(struct ieee80211_key *, struct mbuf *, int);
+ 
+@@ -176,7 +178,8 @@ wep_setiv(struct ieee80211_key *k, uint8_t *ivp)
+  * Add privacy headers appropriate for the specified key.
+  */
+ static int
+-wep_encap(struct ieee80211_key *k, struct mbuf *m)
++wep_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
+ {
+ 	struct wep_ctx *ctx = k->wk_private;
+ 	struct ieee80211com *ic = ctx->wc_ic;
+@@ -235,7 +238,8 @@ wep_enmic(struct ieee80211_key *k, struct mbuf *m, int force)
+  * the specified key.
+  */
+ static int
+-wep_decap(struct ieee80211_key *k, struct mbuf *m, int hdrlen)
++wep_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
+ {
+ 	struct wep_ctx *ctx = k->wk_private;
+ 	struct ieee80211vap *vap = ctx->wc_vap;
+diff --git a/freebsd/net80211/ieee80211_ddb.c b/freebsd/net80211/ieee80211_ddb.c
+index 1dd8e38..d0cff47 100644
+--- a/freebsd/net80211/ieee80211_ddb.c
++++ b/freebsd/net80211/ieee80211_ddb.c
+@@ -606,7 +606,7 @@ _db_show_vap(const struct ieee80211vap *vap, int showmesh, int showprocs)
+ 	db_printf("\tmax_keyix %u", vap->iv_max_keyix);
+ 	db_printf(" def_txkey %d", vap->iv_def_txkey);
+ 	db_printf("\n");
+-	for (i = 0; i < IEEE80211_WEP_NKID; i++)
++	for (i = 0; i < IEEE80211_MAX_NKID; i++)
+ 		_db_show_key("\tnw_keys[%u]", i, &vap->iv_nw_keys[i]);
+ 
+ 	db_printf("\tauth %p(%s)", vap->iv_auth, vap->iv_auth->ia_name);
+diff --git a/freebsd/net80211/ieee80211_ioctl.c b/freebsd/net80211/ieee80211_ioctl.c
+index fc297e8..2e14d3a 100644
+--- a/freebsd/net80211/ieee80211_ioctl.c
++++ b/freebsd/net80211/ieee80211_ioctl.c
+@@ -93,7 +93,7 @@ ieee80211_ioctl_getkey(u_long cmd, struct ieee80211vap *vap,
+ 			return ENOENT;
+ 		wk = &ni->ni_ucastkey;
+ 	} else {
+-		if (kid >= IEEE80211_WEP_NKID)
++		if (kid >= IEEE80211_MAX_NKID)
+ 			return EINVAL;
+ 		wk = &vap->iv_nw_keys[kid];
+ 		IEEE80211_ADDR_COPY(&ik.ik_macaddr, vap->iv_bss->ni_macaddr);
+@@ -1200,6 +1200,19 @@ ieee80211_ioctl_get80211(struct ieee80211vap *vap, u_long cmd,
+ 		if (vap->iv_flags_ext & IEEE80211_FEXT_UAPSD)
+ 			ireq->i_val = 1;
+ 		break;
++	case IEEE80211_IOC_MFP:
++		switch (vap->iv_mfp_cfg) {
++		case IEEE80211_MFP_PROTMODE_DISABLED:
++			ireq->i_val = IEEE80211_MFP_DISABLED;
++			break;
++		case IEEE80211_MFP_PROTMODE_OPTIONAL:
++			ireq->i_val = IEEE80211_MFP_OPTIONAL;
++			break;
++		case IEEE80211_MFP_PROTMODE_REQUIRED:
++			ireq->i_val = IEEE80211_MFP_REQUIRED;
++			break;
++	}
++	break;
+ 	case IEEE80211_IOC_VHTCONF:
+ 		ireq->i_val = vap->iv_vht_flags & IEEE80211_FVHT_MASK;
+ 		break;
+@@ -1216,6 +1229,7 @@ ieee80211_ioctl_setkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 	struct ieee80211req_key ik;
+ 	struct ieee80211_node *ni;
+ 	struct ieee80211_key *wk;
++	uint32_t key_flags;
+ 	uint16_t kid;
+ 	int error, i;
+ 
+@@ -1247,7 +1261,7 @@ ieee80211_ioctl_setkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 		}
+ 		wk = &ni->ni_ucastkey;
+ 	} else {
+-		if (kid >= IEEE80211_WEP_NKID)
++		if (kid >= IEEE80211_MAX_NKID)
+ 			return EINVAL;
+ 		wk = &vap->iv_nw_keys[kid];
+ 		/*
+@@ -1259,8 +1273,25 @@ ieee80211_ioctl_setkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 		ni = NULL;
+ 	}
+ 	error = 0;
++
++	/*
++	 * The ioctl API only has 8 bits, and the interesting
++	 * stuff for MFP is above that.  Grab the key contents
++	 * here, truncating to make sure it's not sign extended.
++	 */
++	key_flags = (((int) ik.ik_flags) & 0xff);
++
++	/*
++	 * See if the node may reqiure MFP.  If so then tag the node
++	 * as MFP so the key allocation logic has a chance to change
++	 * things.  (eg some older NICs may not do CCMP encrypt/decrypt
++	 * correctly for MFP frames due to the MFP nonce field flag.)
++	 */
++	if (ni != NULL && ni->ni_flags & IEEE80211_NODE_MFP)
++		key_flags |= IEEE80211_KEY_MFP;
++
+ 	ieee80211_key_update_begin(vap);
+-	if (ieee80211_crypto_newkey(vap, ik.ik_type, ik.ik_flags, wk)) {
++	if (ieee80211_crypto_newkey(vap, ik.ik_type, key_flags, wk)) {
+ 		uint32_t key_len;
+ 
+ 		for (i = 0; i < IEEE80211_TID_SIZE; i++)
+@@ -1382,7 +1413,7 @@ ieee80211_ioctl_delkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 		ieee80211_node_delucastkey(ni);
+ 		ieee80211_free_node(ni);
+ 	} else {
+-		if (kid >= IEEE80211_WEP_NKID)
++		if (kid >= IEEE80211_MAX_NKID)
+ 			return EINVAL;
+ 		/* XXX error return */
+ 		ieee80211_crypto_delkey(vap, &vap->iv_nw_keys[kid]);
+@@ -3613,6 +3644,29 @@ skip:
+ 		else
+ 			return EINVAL;
+ 		break;
++	case IEEE80211_IOC_MFP:
++		/*
++		 * Always allow setting to DISABLED so the ioctl layer
++		 * (eg supplicant/hostapd can always do an MFP call
++		 * for DISABLED without checking for driver support.)
++		 */
++		if ((ireq->i_val != IEEE80211_MFP_DISABLED) &&
++		    ((vap->iv_ic->ic_caps & IEEE80211_C_MFP) == 0))
++			return EOPNOTSUPP;
++		switch (ireq->i_val) {
++		case IEEE80211_MFP_DISABLED:
++			vap->iv_mfp_cfg = IEEE80211_MFP_PROTMODE_DISABLED;
++			break;
++		case IEEE80211_MFP_OPTIONAL:
++			vap->iv_mfp_cfg = IEEE80211_MFP_PROTMODE_OPTIONAL;
++			break;
++		case IEEE80211_MFP_REQUIRED:
++			vap->iv_mfp_cfg = IEEE80211_MFP_PROTMODE_REQUIRED;
++			break;
++		default:
++			return EINVAL;
++		}
++		break;
+ 
+ 	/* VHT */
+ 	case IEEE80211_IOC_VHTCONF:
+diff --git a/freebsd/net80211/ieee80211_ioctl.h b/freebsd/net80211/ieee80211_ioctl.h
+index ccb87da..61488db 100644
+--- a/freebsd/net80211/ieee80211_ioctl.h
++++ b/freebsd/net80211/ieee80211_ioctl.h
+@@ -721,6 +721,10 @@ struct ieee80211req {
+ #define	IEEE80211_IOC_LDPC		114	/* LDPC Tx/RX (on, off) */
+ #define	IEEE80211_IOC_UAPSD		115	/* UAPSD (on, off) */
+ #define	IEEE80211_IOC_UAPSD_INFO	116	/* UAPSD (SP, per-AC enable) */
++#define	IEEE80211_IOC_MFP		117	/* MFP (off, optional, required) */
++#define		IEEE80211_MFP_DISABLED		0
++#define		IEEE80211_MFP_OPTIONAL		1
++#define		IEEE80211_MFP_REQUIRED		2
+ 
+ /* VHT */
+ #define	IEEE80211_IOC_VHTCONF		130	/* VHT config (off, on; widths) */
+diff --git a/freebsd/net80211/ieee80211_node.h b/freebsd/net80211/ieee80211_node.h
+index 7b32370..0769879 100644
+--- a/freebsd/net80211/ieee80211_node.h
++++ b/freebsd/net80211/ieee80211_node.h
+@@ -208,6 +208,7 @@ struct ieee80211_node {
+ #define	IEEE80211_NODE_VHT	0x100000	/* VHT enabled */
+ #define	IEEE80211_NODE_LDPC	0x200000	/* LDPC enabled */
+ #define	IEEE80211_NODE_UAPSD	0x400000	/* U-APSD power save enabled */
++#define	IEEE80211_NODE_MFP	0x800000	/* MFP enabled */
+ 	uint16_t		ni_associd;	/* association ID */
+ 	uint16_t		ni_vlan;	/* vlan tag */
+ 	uint16_t		ni_txpower;	/* current transmit power */
+diff --git a/freebsd/net80211/ieee80211_var.h b/freebsd/net80211/ieee80211_var.h
+index f384891..f2aed58 100644
+--- a/freebsd/net80211/ieee80211_var.h
++++ b/freebsd/net80211/ieee80211_var.h
+@@ -534,7 +534,7 @@ struct ieee80211vap {
+ 	/* Key management */
+ 	uint16_t		iv_max_keyix;	/* max h/w key index */
+ 	ieee80211_keyix		iv_def_txkey;	/* default/group tx key index */
+-	struct ieee80211_key	iv_nw_keys[IEEE80211_WEP_NKID];
++	struct ieee80211_key	iv_nw_keys[IEEE80211_MAX_NKID];
+ 	int			(*iv_key_alloc)(struct ieee80211vap *,
+ 				    struct ieee80211_key *,
+ 				    ieee80211_keyix *, ieee80211_keyix *);
+@@ -636,6 +636,9 @@ struct ieee80211vap {
+ 	/* per-vap U-APSD state */
+ 	uint8_t			iv_uapsdinfo;	/* sta mode QoS Info flags */
+ 
++	/* per-VAP MFP configuration */
++	enum ieee80211_mfp_mode iv_mfp_cfg;
++
+ 	/* Optional transmit/receive histogram statistics */
+ 	struct ieee80211_rx_histogram	*rx_histogram;
+ 	struct ieee80211_tx_histogram	*tx_histogram;
+@@ -868,6 +871,8 @@ char	ieee80211_channel_type_char(const struct ieee80211_channel *c);
+ 
+ bool	ieee80211_is_key_global(const struct ieee80211vap *vap,
+ 	    const struct ieee80211_key *key);
++bool	ieee80211_is_key_igtk(const struct ieee80211vap *vap,
++	    const struct ieee80211_key *key);
+ bool	ieee80211_is_key_unicast(const struct ieee80211vap *vap,
+ 	    const struct ieee80211_key *key);
+ 

@@ -1,0 +1,777 @@
+Protected management frames: once the keys are there, only take deauthentication, disassociation and robust action
+frames that are encrypted or, for those to groups, carry a valid BIP-CMAC-128 element, and encrypt ours. Answer SA
+Query, and use it when an access point says without protection that it does not know us. FreeBSD has none of this yet,
+apart from telling applications that joining failed (D62664) and ignoring stale disassociation (D62705).
+---
+diff --git a/fbsdkpi.cmake b/fbsdkpi.cmake
+index 7739cb8..1f775ec 100644
+--- a/fbsdkpi.cmake
++++ b/fbsdkpi.cmake
+@@ -33,6 +33,7 @@ set(FBSDKPI_LINUXKPI_DRM_SOURCES linux_cmdline.c linux_folio.c
+ set(FBSDKPI_NET80211_SOURCES
+     ieee80211.c ieee80211_acl.c ieee80211_action.c ieee80211_adhoc.c
+     ieee80211_ageq.c ieee80211_amrr.c ieee80211_crypto.c
++    ieee80211_crypto_bip.c
+     ieee80211_crypto_ccmp.c ieee80211_crypto_none.c ieee80211_crypto_tkip.c
+     ieee80211_crypto_wep.c ieee80211_dfs.c ieee80211_freebsd.c ieee80211_ht.c
+     ieee80211_hostap.c ieee80211_input.c ieee80211_ioctl.c ieee80211_monitor.c
+diff --git a/freebsd/net80211/ieee80211.h b/freebsd/net80211/ieee80211.h
+index 952b348..8cffa9a 100644
+--- a/freebsd/net80211/ieee80211.h
++++ b/freebsd/net80211/ieee80211.h
+@@ -535,6 +535,9 @@ struct ieee80211_action {
+ /* Reserved					32-125 */
+ #define	IEEE80211_ACTION_CAT_VENDOR_SPECIFIC_PROTECTED 126 /* 9.6.5 Vendor-specific Protected */
+ #define	IEEE80211_ACTION_CAT_VENDOR		127	/* 9.6.5 Vendor-specific */
++
++#define	IEEE80211_ACTION_SA_QUERY_REQUEST	0
++#define	IEEE80211_ACTION_SA_QUERY_RESPONSE	1
+ /* Error					128-255 */
+ 
+ 
+@@ -1923,6 +1926,21 @@ struct ieee80211_csa_ie {
+ #define	WME_AC_VI	2		/* video */
+ #define	WME_AC_VO	3		/* voice */
+ 
++/*
++ * Management MIC element (802.11-2020 9.4.2.54), with a MIC of 8 bytes.
++ */
++struct ieee80211_mmie_128 {
++	uint8_t		mmie_id;	/* IEEE80211_ELEMID_MMIE */
++	uint8_t		mmie_len;
++	uint8_t		mmie_keyid[2];
++	uint8_t		mmie_ipn[6];
++	uint8_t		mmie_mic[8];
++} __packed;
++#define	IEEE80211_ELEMID_MMIE		76
++
++/* Timeout Interval element: the time after which to associate again, in TU */
++#define	IEEE80211_TIMEOUT_ASSOC_COMEBACK	3
++
+ /*
+  * AUTH management packets
+  *
+@@ -2032,6 +2050,7 @@ enum {
+ 	IEEE80211_STATUS_SHORTSLOT_REQUIRED	= 25,	/* 11g */
+ 	IEEE80211_STATUS_DSSSOFDM_REQUIRED	= 26,	/* 11g */
+ 	IEEE80211_STATUS_MISSING_HT_CAPS	= 27,	/* 11n D3.0 */
++	IEEE80211_STATUS_ASSOC_COMEBACK		= 30,	/* 11w */
+ 	IEEE80211_STATUS_INVALID_IE		= 40,	/* 11i */
+ 	IEEE80211_STATUS_GROUP_CIPHER_INVALID	= 41,	/* 11i */
+ 	IEEE80211_STATUS_PAIRWISE_CIPHER_INVALID = 42,	/* 11i */
+diff --git a/freebsd/net80211/ieee80211_crypto_bip.c b/freebsd/net80211/ieee80211_crypto_bip.c
+new file mode 100644
+index 0000000..f199bf1
+--- /dev/null
++++ b/freebsd/net80211/ieee80211_crypto_bip.c
+@@ -0,0 +1,177 @@
++/*
++ * BIP-CMAC-128 (IEEE Std 802.11-2020, 12.5.4), which protects management
++ * frames to groups.  Stations only receive these, so there is no encap.
++ */
++#include "opt_wlan.h"
++
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <sys/mbuf.h>
++#include <sys/malloc.h>
++#include <sys/kernel.h>
++#include <sys/module.h>
++#include <sys/endian.h>
++
++#include <sys/socket.h>
++
++#include <net/if.h>
++#include <net/if_media.h>
++#include <net/ethernet.h>
++
++#include <net80211/ieee80211_var.h>
++
++#include <crypto/rijndael/rijndael.h>
++
++#define	BLOCK_LEN	16
++#define	AAD_LEN		20
++
++static int nrefs = 0;
++
++static void *
++bip_attach(struct ieee80211vap *vap, struct ieee80211_key *k)
++{
++	rijndael_ctx *ctx;
++
++	ctx = IEEE80211_MALLOC(sizeof(*ctx), M_80211_CRYPTO,
++	    IEEE80211_M_NOWAIT | IEEE80211_M_ZERO);
++	if (ctx == NULL)
++		vap->iv_stats.is_crypto_nomem++;
++	else
++		nrefs++;
++	return (ctx);
++}
++
++static void
++bip_detach(struct ieee80211_key *k)
++{
++	IEEE80211_FREE(k->wk_private, M_80211_CRYPTO);
++	nrefs--;
++}
++
++static int
++bip_setkey(struct ieee80211_key *k)
++{
++	if (k->wk_keylen != 128 / NBBY)
++		return (0);
++	rijndael_set_key(k->wk_private, k->wk_key, 128);
++	return (1);
++}
++
++static void
++bip_setiv(struct ieee80211_key *k, uint8_t *ivp)
++{
++}
++
++static int
++bip_encap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m)
++{
++	return (0);
++}
++
++static int
++bip_mic(struct ieee80211_key *k, struct mbuf *m, int force)
++{
++	return (1);
++}
++
++/* Doubles a value in GF(2^128). */
++static void
++cmac_double(uint8_t *b)
++{
++	uint8_t carry = b[0] >> 7;
++	int i;
++
++	for (i = 0; i < BLOCK_LEN - 1; i++)
++		b[i] = (b[i] << 1) | (b[i + 1] >> 7);
++	b[i] = (b[i] << 1) ^ (carry * 0x87);
++}
++
++/* AES-CMAC (RFC 4493) of a message that is not empty */
++static void
++cmac(const rijndael_ctx *aes, const uint8_t *p, size_t len,
++    uint8_t mac[BLOCK_LEN])
++{
++	uint8_t subkey[BLOCK_LEN] = {};
++	size_t i;
++
++	rijndael_encrypt(aes, subkey, subkey);
++	cmac_double(subkey);
++	memset(mac, 0, BLOCK_LEN);
++	for (; len > BLOCK_LEN; p += BLOCK_LEN, len -= BLOCK_LEN) {
++		for (i = 0; i < BLOCK_LEN; i++)
++			mac[i] ^= p[i];
++		rijndael_encrypt(aes, mac, mac);
++	}
++	if (len < BLOCK_LEN) {
++		cmac_double(subkey);
++		mac[len] ^= 0x80;
++	}
++	for (i = 0; i < len; i++)
++		mac[i] ^= p[i];
++	for (i = 0; i < BLOCK_LEN; i++)
++		mac[i] ^= subkey[i];
++	rijndael_encrypt(aes, mac, mac);
++}
++
++/* Checks the element at the end of the frame, and takes it off. */
++static int
++bip_decap(struct ieee80211_key *k, const struct ieee80211_node *ni,
++    struct mbuf *m, int hdrlen)
++{
++	struct ieee80211vap *vap = ni->ni_vap;
++	const struct ieee80211_frame *wh = mtod(m, struct ieee80211_frame *);
++	struct ieee80211_mmie_128 *mmie;
++	uint8_t mac[BLOCK_LEN], mic[sizeof(mmie->mmie_mic)], *buf;
++	int len = m->m_pkthdr.len - hdrlen, ok;
++	uint64_t ipn;
++
++	if (((rijndael_ctx *)k->wk_private)->Nr == 0)
++		return (0);
++	buf = IEEE80211_MALLOC(AAD_LEN + len, M_80211_CRYPTO,
++	    IEEE80211_M_NOWAIT);
++	if (buf == NULL)
++		return (0);
++
++	buf[0] = wh->i_fc[0];
++	buf[1] = wh->i_fc[1] & ~(IEEE80211_FC1_RETRY | IEEE80211_FC1_PWR_MGT |
++	    IEEE80211_FC1_MORE_DATA);
++	memcpy(buf + 2, wh->i_addr1, 3 * IEEE80211_ADDR_LEN);
++	m_copydata(m, hdrlen, len, buf + AAD_LEN);
++
++	mmie = (struct ieee80211_mmie_128 *)(buf + AAD_LEN + len - sizeof(*mmie));
++	/* The packet number is 6 bytes, followed by the MIC. */
++	ipn = le64dec(mmie->mmie_ipn) & 0xffffffffffffULL;
++	memcpy(mic, mmie->mmie_mic, sizeof(mic));
++	memset(mmie->mmie_mic, 0, sizeof(mic));
++	cmac(k->wk_private, buf, AAD_LEN + len, mac);
++	IEEE80211_FREE(buf, M_80211_CRYPTO);
++
++	ok = timingsafe_bcmp(mac, mic, sizeof(mic)) == 0;
++	if (ok && ipn <= k->wk_keyrsc[IEEE80211_NONQOS_TID]) {
++		ieee80211_notify_replay_failure(vap, wh, k, ipn,
++		    IEEE80211_NONQOS_TID);
++		ok = 0;
++	}
++	if (!ok)
++		return (0);
++	k->wk_keyrsc[IEEE80211_NONQOS_TID] = ipn;
++	m_adj(m, -(int)sizeof(*mmie));
++	return (1);
++}
++
++static const struct ieee80211_cipher bip_cmac = {
++	.ic_name	= "BIP-CMAC-128",
++	.ic_cipher	= IEEE80211_CIPHER_BIP_CMAC_128,
++	.ic_trailer	= sizeof(struct ieee80211_mmie_128),
++	.ic_attach	= bip_attach,
++	.ic_detach	= bip_detach,
++	.ic_setkey	= bip_setkey,
++	.ic_setiv	= bip_setiv,
++	.ic_encap	= bip_encap,
++	.ic_decap	= bip_decap,
++	.ic_enmic	= bip_mic,
++	.ic_demic	= bip_mic,
++};
++
++IEEE80211_CRYPTO_MODULE(bip_cmac, 1);
+diff --git a/freebsd/net80211/ieee80211_ioctl.c b/freebsd/net80211/ieee80211_ioctl.c
+index 2e14d3a..e60f5f6 100644
+--- a/freebsd/net80211/ieee80211_ioctl.c
++++ b/freebsd/net80211/ieee80211_ioctl.c
+@@ -1263,6 +1263,10 @@ ieee80211_ioctl_setkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 	} else {
+ 		if (kid >= IEEE80211_MAX_NKID)
+ 			return EINVAL;
++		/* These slots are only for BIP, and it is only for these. */
++		if ((kid >= IEEE80211_IGTK_KEYID) !=
++		    (ik.ik_type == IEEE80211_CIPHER_BIP_CMAC_128))
++			return EINVAL;
+ 		wk = &vap->iv_nw_keys[kid];
+ 		/*
+ 		 * Global slots start off w/o any assigned key index.
+@@ -1272,6 +1276,10 @@ ieee80211_ioctl_setkey(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 			wk->wk_keyix = kid;
+ 		ni = NULL;
+ 	}
++	if (ni != NULL && ik.ik_type == IEEE80211_CIPHER_BIP_CMAC_128) {
++		ieee80211_free_node(ni);
++		return EINVAL;
++	}
+ 	error = 0;
+ 
+ 	/*
+diff --git a/freebsd/net80211/ieee80211_node.h b/freebsd/net80211/ieee80211_node.h
+index 0769879..b569b97 100644
+--- a/freebsd/net80211/ieee80211_node.h
++++ b/freebsd/net80211/ieee80211_node.h
+@@ -347,6 +347,11 @@ MALLOC_DECLARE(M_80211_NODE_IE);
+ 
+ #define	IEEE80211_NODE_AID(ni)	IEEE80211_AID(ni->ni_associd)
+ 
++/* Whether management frames are protected: once the handshake is done. */
++#define	IEEE80211_NODE_MFP_ACTIVE(ni)					\
++	(((ni)->ni_flags & IEEE80211_NODE_MFP) != 0 &&			\
++	 !IEEE80211_KEY_UNDEFINED(&(ni)->ni_ucastkey))
++
+ #define	IEEE80211_NODE_STAT(ni,stat)	(ni->ni_stats.ns_##stat++)
+ #define	IEEE80211_NODE_STAT_ADD(ni,stat,v)	(ni->ni_stats.ns_##stat += v)
+ #define	IEEE80211_NODE_STAT_SET(ni,stat,v)	(ni->ni_stats.ns_##stat = v)
+diff --git a/freebsd/net80211/ieee80211_output.c b/freebsd/net80211/ieee80211_output.c
+index 116fc76..54823d9 100644
+--- a/freebsd/net80211/ieee80211_output.c
++++ b/freebsd/net80211/ieee80211_output.c
+@@ -982,6 +982,47 @@ ieee80211_send_setup(
+ #undef WH4
+ }
+ 
++/*
++ * Whether a management frame is one that MFP protects: deauthentication,
++ * disassociation, and action frames of all but some categories
++ * (802.11-2020 table 9-51).
++ */
++bool
++ieee80211_is_robust_mgmt(const struct mbuf *m)
++{
++	const struct ieee80211_frame *wh =
++	    mtod(m, const struct ieee80211_frame *);
++	uint8_t category;
++
++	switch (wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) {
++	case IEEE80211_FC0_SUBTYPE_DEAUTH:
++	case IEEE80211_FC0_SUBTYPE_DISASSOC:
++		return (true);
++	case IEEE80211_FC0_SUBTYPE_ACTION:
++	case IEEE80211_FC0_SUBTYPE_ACTION_NOACK:
++		break;
++	default:
++		return (false);
++	}
++	if (m->m_pkthdr.len <= sizeof(*wh))
++		return (true);
++	m_copydata(m, sizeof(*wh), sizeof(category), &category);
++	switch (category) {
++	case IEEE80211_ACTION_CAT_PUBLIC:
++	case IEEE80211_ACTION_CAT_HT:
++	case IEEE80211_ACTION_CAT_UNPROTECTED_WNM:
++	case IEEE80211_ACTION_CAT_SELF_PROT:
++	case IEEE80211_ACTION_CAT_UNPROTECTED_DMG:
++	case IEEE80211_ACTION_CAT_VHT:
++	case IEEE80211_ACTION_CAT_UNPROTECTED_S1G:
++	case IEEE80211_ACTION_CAT_HE:
++	case 36:	/* EHT */
++	case IEEE80211_ACTION_CAT_VENDOR:
++		return (false);
++	}
++	return (true);
++}
++
+ /*
+  * Send a management frame to the specified node.  The node pointer
+  * must have a reference as the pointer will be passed to the driver
+@@ -1023,7 +1064,8 @@ ieee80211_mgmt_output(struct ieee80211_node *ni, struct mbuf *m, int type,
+ 	ieee80211_send_setup(ni, m,
+ 	     IEEE80211_FC0_TYPE_MGT | type, IEEE80211_NONQOS_TID,
+ 	     vap->iv_myaddr, ni->ni_macaddr, ni->ni_bssid);
+-	if (params->ibp_flags & IEEE80211_BPF_CRYPTO) {
++	if ((params->ibp_flags & IEEE80211_BPF_CRYPTO) != 0 ||
++	    (IEEE80211_NODE_MFP_ACTIVE(ni) && ieee80211_is_robust_mgmt(m))) {
+ 		IEEE80211_NOTE_MAC(vap, IEEE80211_MSG_AUTH, wh->i_addr1,
+ 		    "encrypting frame (%s)", __func__);
+ 		wh->i_fc[1] |= IEEE80211_FC1_PROTECTED;
+@@ -3058,6 +3100,36 @@ bad:
+ #undef HTFLAGS
+ }
+ 
++/*
++ * Send a management frame whose contents are given.
++ */
++int
++ieee80211_send_mgmt_body(struct ieee80211_node *ni, int type,
++    const void *body, int len)
++{
++	const struct ieee80211_txparam *tp = ni->ni_txparms;
++	struct ieee80211vap *vap = ni->ni_vap;
++	struct ieee80211_bpf_params params = {
++		.ibp_pri = WME_AC_VO,
++		.ibp_rate0 = tp->mgmtrate,
++		.ibp_try0 = tp->maxretry,
++		.ibp_power = ni->ni_txpower,
++	};
++	struct mbuf *m;
++	uint8_t *frm;
++
++	m = ieee80211_getmgtframe(&frm,
++	    ni->ni_ic->ic_headroom + sizeof(struct ieee80211_frame), len);
++	if (m == NULL) {
++		vap->iv_stats.is_tx_nobuf++;
++		return (ENOMEM);
++	}
++	memcpy(frm, body, len);
++	m->m_pkthdr.len = m->m_len = len;
++	return (ieee80211_mgmt_output(ieee80211_ref_node(ni), m, type,
++	    &params));
++}
++
+ /*
+  * Return an mbuf with a probe response frame in it.
+  * Space is left to prepend and 802.11 header at the
+diff --git a/freebsd/net80211/ieee80211_proto.h b/freebsd/net80211/ieee80211_proto.h
+index 3274526..1806af6 100644
+--- a/freebsd/net80211/ieee80211_proto.h
++++ b/freebsd/net80211/ieee80211_proto.h
+@@ -110,6 +110,9 @@ struct mbuf *ieee80211_mbuf_adjust(struct ieee80211vap *, int,
+ struct mbuf *ieee80211_encap(struct ieee80211vap *, struct ieee80211_node *,
+ 		struct mbuf *);
+ void	ieee80211_free_mbuf(struct mbuf *);
++bool	ieee80211_is_robust_mgmt(const struct mbuf *);
++int	ieee80211_send_mgmt_body(struct ieee80211_node *, int type,
++		const void *body, int len);
+ int	ieee80211_send_mgmt(struct ieee80211_node *, int, int);
+ struct ieee80211_appie;
+ int	ieee80211_probereq_ie(struct ieee80211vap *, struct ieee80211com *,
+diff --git a/freebsd/net80211/ieee80211_sta.c b/freebsd/net80211/ieee80211_sta.c
+index 550f837..de1f3f9 100644
+--- a/freebsd/net80211/ieee80211_sta.c
++++ b/freebsd/net80211/ieee80211_sta.c
+@@ -219,6 +219,232 @@ sta_swbmiss_start(struct ieee80211vap *vap)
+ 	}
+ }
+ 
++#define	SA_QUERY_TRIES		5
++#define	SA_QUERY_WAIT		msecs_to_ticks(200)
++#define	SA_QUERY_INTERVAL	(10 * hz)
++
++static void
++sta_sa_query_send(struct ieee80211_node *ni, int action, uint16_t id)
++{
++	uint8_t body[4] = { IEEE80211_ACTION_CAT_SA_QUERY, action };
++
++	memcpy(body + 2, &id, sizeof(id));
++	ieee80211_send_mgmt_body(ni, IEEE80211_FC0_SUBTYPE_ACTION, body,
++	    sizeof(body));
++}
++
++/*
++ * Asks the access point again, or gives up and leaves it.
++ */
++static void
++sta_sa_query_timeout(void *arg)
++{
++	struct ieee80211vap *vap = arg;
++	struct ieee80211com *ic = vap->iv_ic;
++
++	IEEE80211_LOCK(ic);
++	if (vap->iv_state < IEEE80211_S_RUN || vap->iv_saq_tries == 0) {
++		/* Nothing is left to ask about. */
++	} else if (vap->iv_saq_tries < SA_QUERY_TRIES) {
++		vap->iv_saq_tries++;
++		sta_sa_query_send(vap->iv_bss,
++		    IEEE80211_ACTION_SA_QUERY_REQUEST, vap->iv_saq_id);
++		callout_reset(&vap->iv_mgtsend, SA_QUERY_WAIT,
++		    sta_sa_query_timeout, vap);
++	} else {
++		IEEE80211_NOTE(vap, IEEE80211_MSG_AUTH, vap->iv_bss,
++		    "%s", "no answer to SA Query");
++		vap->iv_saq_tries = 0;
++		ieee80211_new_state_locked(vap, IEEE80211_S_AUTH,
++		    (IEEE80211_REASON_NOT_AUTHED << 8) |
++		    IEEE80211_FC0_SUBTYPE_DEAUTH);
++	}
++	IEEE80211_UNLOCK(ic);
++}
++
++/*
++ * Handles an unprotected frame that says that we are not connected.  Anyone
++ * can send one, but so does an access point that has lost its keys, for
++ * example by restarting.  Ask it with a protected frame (802.11-2020 11.13).
++ */
++static void
++sta_sa_query_start(struct ieee80211vap *vap)
++{
++	struct ieee80211com *ic = vap->iv_ic;
++
++	IEEE80211_LOCK(ic);
++	if (vap->iv_state >= IEEE80211_S_RUN && vap->iv_saq_tries == 0 &&
++	    (vap->iv_saq_last == 0 ||
++	     ticks - vap->iv_saq_last >= SA_QUERY_INTERVAL)) {
++		net80211_get_random_bytes(&vap->iv_saq_id,
++		    sizeof(vap->iv_saq_id));
++		vap->iv_saq_last = ticks != 0 ? ticks : 1;
++		vap->iv_saq_tries = 1;
++		sta_sa_query_send(vap->iv_bss,
++		    IEEE80211_ACTION_SA_QUERY_REQUEST, vap->iv_saq_id);
++		callout_reset(&vap->iv_mgtsend, SA_QUERY_WAIT,
++		    sta_sa_query_timeout, vap);
++	}
++	IEEE80211_UNLOCK(ic);
++}
++
++static void
++sta_sa_query_recv(struct ieee80211_node *ni, const uint8_t *frm,
++    const uint8_t *efrm)
++{
++	struct ieee80211vap *vap = ni->ni_vap;
++	uint16_t id;
++
++	/* sta_input has only let it through if it was protected. */
++	if (!IEEE80211_NODE_MFP_ACTIVE(ni) || efrm - frm < 4)
++		return;
++	memcpy(&id, frm + 2, sizeof(id));
++	if (frm[1] == IEEE80211_ACTION_SA_QUERY_REQUEST) {
++		sta_sa_query_send(ni, IEEE80211_ACTION_SA_QUERY_RESPONSE, id);
++	} else if (frm[1] == IEEE80211_ACTION_SA_QUERY_RESPONSE) {
++		IEEE80211_LOCK(vap->iv_ic);
++		if (vap->iv_saq_tries != 0 && id == vap->iv_saq_id) {
++			vap->iv_saq_tries = 0;
++			callout_stop(&vap->iv_mgtsend);
++		}
++		IEEE80211_UNLOCK(vap->iv_ic);
++	}
++}
++
++/*
++ * Whether an RSN element says that its sender can protect management frames
++ */
++static bool
++sta_rsn_mfp_capable(const uint8_t *ie)
++{
++	const uint8_t *p, *end;
++	int i;
++
++	if (ie == NULL || ie[0] != IEEE80211_ELEMID_RSN)
++		return (false);
++	end = ie + 2 + ie[1];
++	p = ie + 2 + 2 + 4;	/* version and group cipher */
++	for (i = 0; i < 2; i++) {	/* pairwise ciphers, key management */
++		if (end - p < 2)
++			return (false);
++		p += 2 + 4 * le16dec(p);
++	}
++	return (end - p >= 2 && (le16dec(p) & RSN_CAP_MFP_CAPABLE) != 0);
++}
++
++/*
++ * Decides whether the association has protected management frames.  If they
++ * are required, this must not depend on the access point's element, as that
++ * may come from a forged beacon.  The supplicant compares it with the one in
++ * the handshake.
++ */
++static void
++sta_setup_mfp(struct ieee80211vap *vap, struct ieee80211_node *ni)
++{
++	if (vap->iv_mfp_cfg == IEEE80211_MFP_PROTMODE_REQUIRED ||
++	    (vap->iv_mfp_cfg == IEEE80211_MFP_PROTMODE_OPTIONAL &&
++	     sta_rsn_mfp_capable(vap->iv_rsn_ie) &&
++	     sta_rsn_mfp_capable(ni->ni_ies.rsn_ie)))
++		ni->ni_flags |= IEEE80211_NODE_MFP;
++	else
++		ni->ni_flags &= ~IEEE80211_NODE_MFP;
++}
++
++/*
++ * Checks a management frame that came without encryption while management
++ * frames are protected, and takes off the element that protects those to
++ * groups.  Returns whether to go on with it.
++ */
++static bool
++sta_check_unencrypted_mgmt(struct ieee80211_node *ni, struct mbuf *m,
++    int subtype, int hdrspace)
++{
++	struct ieee80211vap *vap = ni->ni_vap;
++	const struct ieee80211_frame *wh =
++	    mtod(m, const struct ieee80211_frame *);
++	struct ieee80211_mmie_128 mmie;
++	struct ieee80211_key *k;
++	uint8_t reason[2];
++	int keyid;
++
++	if (!ieee80211_is_robust_mgmt(m))
++		return (true);
++	if (IEEE80211_IS_MULTICAST(wh->i_addr1)) {
++		if (m->m_pkthdr.len < hdrspace + sizeof(mmie))
++			goto discard;
++		m_copydata(m, m->m_pkthdr.len - sizeof(mmie), sizeof(mmie),
++		    (caddr_t)&mmie);
++		keyid = le16dec(mmie.mmie_keyid);
++		if (mmie.mmie_id != IEEE80211_ELEMID_MMIE ||
++		    mmie.mmie_len != sizeof(mmie) - 2 ||
++		    keyid < IEEE80211_IGTK_KEYID ||
++		    keyid >= IEEE80211_IGTK_KEYID + IEEE80211_IGTK_NKID)
++			goto discard;
++		k = &vap->iv_nw_keys[keyid];
++		if (k->wk_cipher->ic_cipher != IEEE80211_CIPHER_BIP_CMAC_128 ||
++		    !k->wk_cipher->ic_decap(k, ni, m, hdrspace))
++			goto discard;
++		return (true);
++	}
++	if ((subtype == IEEE80211_FC0_SUBTYPE_DEAUTH ||
++	     subtype == IEEE80211_FC0_SUBTYPE_DISASSOC) &&
++	    m->m_pkthdr.len >= hdrspace + sizeof(reason) &&
++	    IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr) &&
++	    IEEE80211_ADDR_EQ(wh->i_addr2, vap->iv_bss->ni_macaddr)) {
++		m_copydata(m, hdrspace, sizeof(reason), reason);
++		if (le16dec(reason) == IEEE80211_REASON_NOT_AUTHED ||
++		    le16dec(reason) == IEEE80211_REASON_NOT_ASSOCED)
++			sta_sa_query_start(vap);
++	}
++discard:
++	IEEE80211_DISCARD(vap, IEEE80211_MSG_INPUT, wh,
++	    ieee80211_mgt_subtype_name(subtype), "%s", "not protected");
++	vap->iv_stats.is_rx_mgtdiscard++;
++	return (false);
++}
++
++static void
++sta_assoc_again(void *arg)
++{
++	struct ieee80211vap *vap = arg;
++
++	IEEE80211_LOCK(vap->iv_ic);
++	if (vap->iv_state == IEEE80211_S_ASSOC)
++		ieee80211_new_state_locked(vap, IEEE80211_S_ASSOC, 0);
++	IEEE80211_UNLOCK(vap->iv_ic);
++}
++
++/*
++ * Handles the refusal of an association.  An access point that still has one
++ * from us first asks whether we are connected, which we cannot answer without
++ * its keys, and tells when to try again.
++ */
++static void
++sta_assoc_refused(struct ieee80211vap *vap, uint16_t status,
++    const uint8_t *frm, const uint8_t *efrm)
++{
++	uint32_t wait;
++
++	if (status == IEEE80211_STATUS_ASSOC_COMEBACK &&
++	    vap->iv_mfp_cfg != IEEE80211_MFP_PROTMODE_DISABLED) {
++		for (frm += 2; efrm - frm >= 2 && efrm - frm >= 2 + frm[1];
++		    frm += 2 + frm[1]) {
++			if (frm[0] != IEEE80211_ELEMID_TIMEOUT_INTVL ||
++			    frm[1] != 5 ||
++			    frm[2] != IEEE80211_TIMEOUT_ASSOC_COMEBACK)
++				continue;
++			wait = le32dec(frm + 3);
++			if (wait > 5000)
++				break;
++			callout_reset(&vap->iv_mgtsend,
++			    IEEE80211_TU_TO_TICKS(wait) + 1, sta_assoc_again,
++			    vap);
++			return;
++		}
++	}
++	ieee80211_new_state(vap, IEEE80211_S_SCAN, IEEE80211_SCAN_FAIL_STATUS);
++}
++
+ /*
+  * IEEE80211_M_STA vap state machine handler.
+  * This routine handles the main states in the 802.11 protocol.
+@@ -238,6 +464,7 @@ sta_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
+ 	    ieee80211_state_name[nstate], arg);
+ 	vap->iv_state = nstate;			/* state transition */
+ 	callout_stop(&vap->iv_mgtsend);		/* XXX callout_drain */
++	vap->iv_saq_tries = 0;
+ 	if (ostate != IEEE80211_S_SCAN)
+ 		ieee80211_cancel_scan(vap);	/* background scan */
+ 	ni = vap->iv_bss;			/* NB: no reference held */
+@@ -313,6 +540,13 @@ sta_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
+ 					vap->iv_bss->ni_macaddr, arg);
+ 			if (vap->iv_roaming == IEEE80211_ROAMING_AUTO)
+ 				ieee80211_check_scan_current(vap);
++			else if (arg != 0 && ostate != IEEE80211_S_SCAN) {
++				/*
++				 * Tell the application that the join it
++				 * requested failed.
++				 */
++				ieee80211_notify_node_leave(vap->iv_bss);
++			}
+ 			break;
+ 		case IEEE80211_S_SLEEP:		/* beacon miss */
+ 			/*
+@@ -932,10 +1166,17 @@ sta_input(struct ieee80211_node *ni, struct mbuf *m,
+ 		 * then we have to also handle crypto_decap() like above.
+ 		 */
+ 		if (IEEE80211_IS_PROTECTED(wh)) {
+-			if (subtype != IEEE80211_FC0_SUBTYPE_AUTH) {
++			if (subtype != IEEE80211_FC0_SUBTYPE_AUTH &&
++			    !(IEEE80211_NODE_MFP_ACTIVE(vap->iv_bss) &&
++			      !IEEE80211_IS_MULTICAST(wh->i_addr1) &&
++			      (subtype == IEEE80211_FC0_SUBTYPE_DEAUTH ||
++			       subtype == IEEE80211_FC0_SUBTYPE_DISASSOC ||
++			       subtype == IEEE80211_FC0_SUBTYPE_ACTION ||
++			       subtype == IEEE80211_FC0_SUBTYPE_ACTION_NOACK))) {
+ 				/*
+ 				 * Only shared key auth frames with a challenge
+-				 * should be encrypted, discard all others.
++				 * and, with MFP, robust ones to us should be
++				 * encrypted, discard all others.
+ 				 */
+ 				IEEE80211_DISCARD(vap, IEEE80211_MSG_INPUT,
+ 				    wh, ieee80211_mgt_subtype_name(subtype),
+@@ -965,7 +1206,10 @@ sta_input(struct ieee80211_node *ni, struct mbuf *m,
+ 			has_decrypted = 1;
+ 			wh = mtod(m, struct ieee80211_frame *);
+ 			wh->i_fc[1] &= ~IEEE80211_FC1_PROTECTED;
+-		}
++		} else if (IEEE80211_NODE_MFP_ACTIVE(vap->iv_bss) &&
++		    !sta_check_unencrypted_mgmt(ni, m, subtype,
++		    ieee80211_hdrspace(ic, wh)))
++			goto out;
+ 		vap->iv_recv_mgmt(ni, m, subtype, rxs, rssi, nf);
+ 		goto out;
+ 
+@@ -1767,15 +2011,11 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 		status = le16toh(*(uint16_t *)frm);
+ 		frm += 2;
+ 		if (status != IEEE80211_STATUS_SUCCESS) {
+-			/*
+-			 * See ieee80211_tx_mgt_cb() for state handling.  This
+-			 * essentially provokes a timeout bouncing us back to
+-			 * State 1 instead of dealing with it properly.
+-			 */
+ 			IEEE80211_NOTE_MAC(vap, IEEE80211_MSG_ASSOC,
+ 			    wh->i_addr2, "%sassoc failed (reason %d)",
+ 			    ISREASSOC(subtype) ?  "re" : "", status);
+ 			vap->iv_stats.is_rx_auth_fail++;	/* XXX */
++			sta_assoc_refused(vap, status, frm, efrm);
+ 			return;
+ 		}
+ 		associd = le16toh(*(uint16_t *)frm);
+@@ -1847,6 +2087,7 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 
+ 		ni->ni_capinfo = capinfo;
+ 		ni->ni_associd = associd;
++		sta_setup_mfp(vap, ni);
+ 		if (ni->ni_jointime == 0)
+ 			ni->ni_jointime = time_uptime;
+ 		if (wme != NULL &&
+@@ -1961,7 +2202,10 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 			vap->iv_stats.is_rx_mgtdiscard++;
+ 			return;
+ 		}
+-		if (!IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr)) {
++		/* With MFP, sta_input has verified those to groups. */
++		if (!IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr) &&
++		    !(IEEE80211_IS_MULTICAST(wh->i_addr1) &&
++		      IEEE80211_NODE_MFP_ACTIVE(vap->iv_bss))) {
+ 			/* NB: can happen when in promiscuous mode */
+ 			vap->iv_stats.is_rx_mgtdiscard++;
+ 			break;
+@@ -1989,13 +2233,21 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 	case IEEE80211_FC0_SUBTYPE_DISASSOC: {
+ 		uint16_t reason;
+ 
++		/*
++		 * There is no association to lose in AUTH, so a disassoc
++		 * received there is stale.
++		 */
+ 		if (vap->iv_state != IEEE80211_S_RUN &&
+-		    vap->iv_state != IEEE80211_S_ASSOC &&
+-		    vap->iv_state != IEEE80211_S_AUTH) {
++		    vap->iv_state != IEEE80211_S_ASSOC) {
++			IEEE80211_DISCARD(vap, IEEE80211_MSG_ASSOC,
++			    wh, NULL, "disassoc in wrong state %s",
++			    ieee80211_state_name[vap->iv_state]);
+ 			vap->iv_stats.is_rx_mgtdiscard++;
+ 			return;
+ 		}
+-		if (!IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr)) {
++		if (!IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr) &&
++		    !(IEEE80211_IS_MULTICAST(wh->i_addr1) &&
++		      IEEE80211_NODE_MFP_ACTIVE(vap->iv_bss))) {
+ 			/* NB: can happen when in promiscuous mode */
+ 			vap->iv_stats.is_rx_mgtdiscard++;
+ 			break;
+@@ -2026,6 +2278,10 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 			IEEE80211_DISCARD(vap, IEEE80211_MSG_INPUT,
+ 			    wh, NULL, "%s", "not for us");
+ 			vap->iv_stats.is_rx_mgtdiscard++;
++		} else if (vap->iv_state >= IEEE80211_S_RUN && frm < efrm &&
++		    *frm == IEEE80211_ACTION_CAT_SA_QUERY) {
++			if (!IEEE80211_IS_MULTICAST(wh->i_addr1))
++				sta_sa_query_recv(ni, frm, efrm);
+ 		} else if (vap->iv_state != IEEE80211_S_RUN) {
+ 			IEEE80211_DISCARD(vap, IEEE80211_MSG_INPUT,
+ 			    wh, NULL, "wrong state %s",
+diff --git a/freebsd/net80211/ieee80211_var.h b/freebsd/net80211/ieee80211_var.h
+index f2aed58..775524e 100644
+--- a/freebsd/net80211/ieee80211_var.h
++++ b/freebsd/net80211/ieee80211_var.h
+@@ -638,6 +638,9 @@ struct ieee80211vap {
+ 
+ 	/* per-VAP MFP configuration */
+ 	enum ieee80211_mfp_mode iv_mfp_cfg;
++	uint8_t			iv_saq_tries;	/* SA Query requests sent */
++	uint16_t		iv_saq_id;	/* and their number */
++	int			iv_saq_last;	/* ticks when it started */
+ 
+ 	/* Optional transmit/receive histogram statistics */
+ 	struct ieee80211_rx_histogram	*rx_histogram;
