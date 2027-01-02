@@ -12,8 +12,8 @@ $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kerne
 
 /canopy/packages/kexts/freebsd.sh
 /canopy/packages/kexts/drm.sh
-for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily PureDarwin/src/Kernel/Extensions/Core/amfi \
-    PureDarwin/src/Kernel/Extensions/Core/PDEventFD PureDarwin/src/Kernel/fbsdkpi PureDarwin/src/Kernel/Extensions/Graphics; do
+for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily openzfs \
+    PureDarwin/src/Kernel/{Extensions/Core/{amfi,PDEventFD},fbsdkpi,Extensions/Graphics}; do
     /canopy/patches/apply.sh $project
 done
 cp /canopy/packages/kexts/Graphics/PDDRMFramebuffer.cpp /build/src/fbsdkpi/xnu/

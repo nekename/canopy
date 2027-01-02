@@ -1,4 +1,4 @@
-set(source ${UPSTREAM}/openzfs)
+set(source /build/src/openzfs)
 file(STRINGS ${source}/META meta REGEX "^(Version|Release):")
 string(REGEX REPLACE ".*Version: *([^;]*);Release: *(.*)" "\\1;\\2" meta "${meta}")
 list(GET meta 0 version)

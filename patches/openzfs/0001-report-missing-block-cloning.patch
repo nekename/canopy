@@ -1,0 +1,14 @@
+Report that a pool cannot clone files with the error that macOS has for it, so that programs copy them
+---
+--- a/module/os/macos/zfs/zfs_vnops_osx.c
++++ b/module/os/macos/zfs/zfs_vnops_osx.c
+@@ -4710,6 +4710,9 @@
+ 	if (error == EAGAIN)
+ 		error = ENOTSUP;
+ #endif
++	/* The pool lacks block cloning. Programs only copy instead after ENOTSUP. */
++	if (error == EOPNOTSUPP)
++		error = ENOTSUP;
+ 
+ 	if (error == 0) {
+ 		*ap->a_vpp = ZTOV(outzp);
