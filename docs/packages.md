@@ -74,7 +74,7 @@ names.py --candidates 1000 > candidates   # anywhere with Python and zstd
 test-macos < candidates                   # on Canopy as root, after installing something with macos:
 ```
 
-Of the 1,000 most popular programs of Homebrew, conda-forge has 438 that Canopy does not package itself. 270 of these have been tested, and 164 of them run. Another 30 are libraries without commands. About half of the 76 that fail need frameworks that Canopy does not have, such as Kerberos, AppKit and CoreGraphics, and 13 crash, among them those that use Node.
+Of the 1,000 most popular programs of Homebrew, conda-forge has 437 that Canopy does not package itself, and 304 of them run. Another 58 are libraries or packages without commands. More than half of the 75 that fail need frameworks that Canopy does not have, such as AppKit, CoreGraphics and Accelerate. Two crash. The others mostly lack a program or module, or have no option that `test-macos` could try. aria2 and R start, but are not in the list: aria2 finds no DNS servers, and R cannot load its standard packages without AppKit.
 
 `test-macos` only starts each command and reads its version or help, so a program in the list can still fail later. If one does, remove its line, and `pkg` takes the build for Linux.
 
