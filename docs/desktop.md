@@ -4,7 +4,7 @@
 
 ## COSMIC
 
-The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmic-epoch` is its release, with each part as a submodule of its own (`git submodule update --init --recursive`), which the recipes in `packages/recipes/cosmic` build.
+The desktop is System76's [COSMIC](https://system76.com/cosmic). `upstream/cosmic-epoch` is its release, with each part as a submodule of its own (`git submodule update --init --recursive upstream/cosmic-epoch`), which the recipes in `packages/recipes/cosmic` build.
 
 | Package | Purpose |
 | --- | --- |

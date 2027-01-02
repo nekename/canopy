@@ -32,8 +32,10 @@
 			You need Git, Make, <a href="https://podman.io/">Podman</a>, plenty of disk space and some patience, on any platform. The
 			image ends up in <code>out/desktop.img</code>.
 		</p>
-		<pre>git clone --recursive {repository}
+		<pre>git clone {repository}
 cd canopy
+git submodule update --init
+git submodule update --init --recursive upstream/cosmic-epoch upstream/glib upstream/pcre2
 make image IMAGE=desktop
 make run IMAGE=desktop</pre>
 		<p>The last command starts it in QEMU, with its display at <code>vnc://localhost:5900</code>.</p>

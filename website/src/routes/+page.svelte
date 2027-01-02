@@ -89,8 +89,8 @@
 		<div>
 			<dt>Built on any platform</dt>
 			<dd>
-				You need neither a Mac nor Apple’s SDK. Two commands build the whole system in a container:
-				<code>git clone --recursive</code> and <code>make image</code>.
+				You need neither a Mac nor Apple’s SDK. Once you have the source, <code>make image</code> builds the
+				whole system in a container. The <a href="/download#build">download page</a> has all the commands.
 			</dd>
 		</div>
 		<div>
