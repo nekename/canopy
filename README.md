@@ -12,13 +12,14 @@ Canopy is a project that aims to produce a modern, versatile operating system by
 - userspace utilities and the package manager from the [Redox OS](https://www.redox-os.org/) and [uutils](https://uutils.org/) projects, which provide clean implementations of essential system tools with strong memory safety,
 - and other active projects that support the goals of broad compatibility and feature content, while integrating well with the above components, such as [GRUB](https://www.gnu.org/software/grub/), [s6](https://skarnet.org/software/s6/), [OpenZFS](https://openzfs.org/), [Bash](https://www.gnu.org/software/bash/)/[Fish](https://fishshell.com/), [Mesa](https://mesa3d.org/), and [COSMIC](https://system76.com/cosmic).
 
-![A terminal on the desktop, with uname, fastfetch and ping](docs/screenshots/terminal.webp)
+![A terminal and the file manager on the desktop](docs/screenshots/desktop.webp)
 
 | | |
 | --- | --- |
-| ![The boot menu](docs/screenshots/boot-menu.webp) | ![The kernel starting, with a logo and a progress bar over its messages](docs/screenshots/starting.webp) |
-| ![The login screen](docs/screenshots/login.webp) | ![All programs](docs/screenshots/programs.webp) |
-| ![Tiled windows of the terminal, files and settings](docs/screenshots/tiling.webp) | ![The wallpaper](docs/screenshots/desktop.webp) |
+| ![Firefox and LibreOffice for Linux, next to each other](docs/screenshots/linux.webp) | ![Installing programs from several sources with pkg](docs/screenshots/packages.webp) |
+| ![Tiled windows of the files, settings and htop, in the dark theme](docs/screenshots/tiling.webp) | ![Neovim, htop and fish in a terminal](docs/screenshots/terminal.webp) |
+| ![Inkscape with Canopy's logo](docs/screenshots/inkscape.webp) | ![All programs](docs/screenshots/programs.webp) |
+| ![The login screen](docs/screenshots/login.webp) | ![The kernel starting, with a logo and a progress bar over its messages](docs/screenshots/starting.webp) |
 
 Canopy aims to be compatible with
 
