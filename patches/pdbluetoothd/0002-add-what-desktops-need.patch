@@ -1,0 +1,330 @@
+Turn Bluetooth off, disconnect devices, stop scanning, tell about changes, and say what kind of devices were found
+---
+--- a/gap.c
++++ b/gap.c
+@@ -10,6 +10,8 @@
+ #include <stdatomic.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <fcntl.h>
++#include <unistd.h>
+ 
+ #include "host/ble_hs.h"
+ #include "host/util/util.h"
+@@ -22,6 +24,7 @@
+ #define MAX_CONNS MYNEWT_VAL(BLE_MAX_CONNECTIONS)
+ 
+ static bool synced;
++static bool off;                // the user turned Bluetooth off
+ static bool busy;               // a scan or a pairing has the controller's scanner/initiator
+ static int pair_client = -1;
+ static long pair_passkey = -1; // the passkey btutil asked for, or -1 for a random one
+@@ -34,6 +37,7 @@ static int scan_client = -1;
+ struct seen_dev {
+ 	ble_addr_t addr;
+ 	int8_t rssi;
++	uint16_t appearance;
+ 	bool hid, shown;
+ 	char name[40];
+ };
+@@ -44,6 +48,7 @@ static uint8_t own_addr = BLE_OWN_ADDR_PUBLIC;   // what the controller's identi
+ static int scan_seconds;
+ static void (*pending_op)(void);     // waits for the accept-list connection to be cancelled
+ #define AUTO ((void *)1)
++#define PDBT_OFF PDBT_STATE_DIR "/off"     // there while Bluetooth is off, also across restarts
+ 
+ static int gap_event(struct ble_gap_event *ev, void *arg);
+ static void when_free(void (*op)(void));
+@@ -256,7 +261,7 @@ gap_autoconnect(void)
+ 	ble_addr_t peers[MAX_PEERS];
+ 	int n = 0, m = 0;
+ 
+-	if (!synced || busy)
++	if (!synced || busy || off)
+ 		return;
+ 	// Let the controller finish restoring encryption before starting another initiation.
+ 	for (int i = 0; i < MAX_CONNS; i++)
+@@ -345,6 +350,7 @@ gap_synced(void)
+ 	char s[32];
+ 
+ 	synced = true;
++	off = access(PDBT_OFF, F_OK) == 0;
+ 	static bool timer_made;
+ 	if (!timer_made) {
+ 		ble_npl_callout_init(&hold_timer, nimble_port_get_dflt_eventq(), hold_ended, NULL);
+@@ -357,6 +363,7 @@ gap_synced(void)
+ 	if (ble_hs_id_copy_addr(a.type, a.val, NULL) == 0)
+ 		pdbt_log("gap: controller %s\n", pdbt_addr_str(&a, s));
+ 	gap_autoconnect();
++	ctl_changed();
+ }
+ 
+ // ---- after a connection is up ----
+@@ -461,6 +468,7 @@ hid_ready(uint16_t conn, int status)
+ 	}
+ 	if (status == 0)
+ 		pdbt_log("gap: %s ready\n", s);
++	ctl_changed();
+ }
+ 
+ static void
+@@ -557,6 +565,7 @@ gap_event(struct ble_gap_event *ev, void *arg)
+ 			memset(b, 0, sizeof(*b));
+ 		}
+ 		hogp_disconnected(closed->conn_handle);
++		ctl_changed();
+ 		if (closed->conn_handle == pair_conn) {
+ 			// NimBLE can persist a bond before HID discovery finishes. Keep it only after HID is ready.
+ 			if (closed->sec_state.bonded && !pair_bond_rejected && !peer_bond_active(&closed->peer_id_addr)) {
+@@ -670,8 +679,9 @@ show(struct seen_dev *e)
+ 
+ 	e->shown = true;
+ 	if (scan_client >= 0)
+-		ctl_reply(scan_client, "%s %4d dBm %s%s\n", pdbt_addr_str(&e->addr, s), e->rssi, e->hid ? "HID " : "",
+-		    e->name);
++		ctl_reply(scan_client, "%s %4d dBm %s%s\n", pdbt_addr_str(&e->addr, s), e->rssi,
++		    !e->hid ? "" : e->appearance == 0x03c1 ? "keyboard " : e->appearance == 0x03c2 ? "mouse " :
++		    e->appearance == 0x03c3 || e->appearance == 0x03c4 ? "gamepad " : "HID ", e->name);
+ }
+ 
+ static int
+@@ -701,6 +711,9 @@ scan_event(struct ble_gap_event *ev, void *arg)
+ 			e->addr = d->addr;
+ 		}
+ 		e->rssi = d->rssi;
++		bool was_hid = e->hid;
++		if (f.appearance_is_present)
++			e->appearance = f.appearance;
+ 		if (f.appearance_is_present && (f.appearance & 0xffc0) == 0x03c0)
+ 			e->hid = true;
+ 		for (int i = 0; i < f.num_uuids16; i++)
+@@ -714,7 +727,7 @@ scan_event(struct ble_gap_event *ev, void *arg)
+ 		// appearance in the advertisement, its name after); the scan's end shows it if none comes
+ 		bool scannable = d->event_type == BLE_HCI_ADV_RPT_EVTYPE_ADV_IND ||
+ 		    d->event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND;
+-		if (!e->shown && (e->name[0] != 0 || !scannable))
++		if (e->shown ? e->hid && !was_hid : e->name[0] != 0 || !scannable)
+ 			show(e);
+ 		return 0;
+ 	}
+@@ -733,9 +746,38 @@ scan_event(struct ble_gap_event *ev, void *arg)
+ 	return 0;
+ }
+ 
++static void
++stop_scan(void)
++{
++	ble_gap_disc_cancel();
++	ctl_done(scan_client);
++	scan_client = -1;
++	busy = false;
++}
++
++void
++gap_client_gone(int client)
++{
++	if (scan_client == client) {
++		stop_scan();
++		when_free(gap_autoconnect);
++	} else if (pair_client == client) {
++		// these end in gap_event, as a pairing that fails
++		if (pair_conn != BLE_HS_CONN_HANDLE_NONE)
++			ble_gap_terminate(pair_conn, BLE_ERR_REM_USER_CONN_TERM);
++		else
++			ble_gap_conn_cancel();
++	}
++}
++
+ static void
+ scan_now(void)
+ {
++	// it may have been stopped while it waited
++	if (scan_client < 0) {
++		gap_autoconnect();
++		return;
++	}
+ 	struct ble_gap_disc_params p = { .itvl = 0x0060, .window = 0x0030, .passive = 0, .filter_duplicates = 1 };
+ 	int rc = ble_gap_disc(own_addr, scan_seconds * 1000, &p, scan_event, NULL);
+ 
+@@ -751,7 +793,7 @@ scan_now(void)
+ int
+ gap_scan(int seconds, int client)
+ {
+-	if (busy)
++	if (!synced || busy || off)
+ 		return BLE_HS_EBUSY;
+ 	busy = true;
+ 	nseen = 0;
+@@ -778,7 +820,9 @@ pair_now(void)
+ int
+ gap_pair(const ble_addr_t *peer, long passkey, int client)
+ {
+-	if (busy || peer_bond_active(peer))
++	if (scan_client >= 0)
++		stop_scan();
++	if (!synced || busy || off || peer_bond_active(peer))
+ 		return BLE_HS_EBUSY;
+ 	busy = true;
+ 	// a bond the device has keeps working until the new pairing replaces it
+@@ -808,9 +852,71 @@ gap_remove(const ble_addr_t *peer, int client)
+ 	// the accept list changes: start over without the peer
+ 	if (!busy)
+ 		when_free(gap_autoconnect);
++	ctl_changed();
+ 	return rc;
+ }
+ 
++int
++gap_connect(const ble_addr_t *peer)
++{
++	struct ble_store_value_sec sec;
++
++	if (off || !read_bond(peer, &sec))
++		return BLE_HS_ENOENT;
++	backoff_clear(peer);
++	if (!busy)
++		when_free(gap_autoconnect);
++	return 0;
++}
++
++// The device stays away until gap_connect, or until the daemon starts again.
++int
++gap_disconnect(const ble_addr_t *peer)
++{
++	struct ble_gap_conn_desc d;
++	int i;
++
++	if (ble_gap_conn_find_by_addr(peer, &d) != 0)
++		return BLE_HS_ENOTCONN;
++	if ((i = backoff_slot(peer, true)) >= 0) {
++		backoff[i].fails = 1;
++		backoff[i].held = true;
++		backoff[i].until = ble_npl_time_get() + INT32_MAX;
++	}
++	return ble_gap_terminate(d.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
++}
++
++static void
++powered(void)
++{
++	gap_autoconnect();
++}
++
++void
++gap_power(bool on)
++{
++	struct ble_gap_conn_desc d;
++
++	if (off == !on)
++		return;
++	off = !on;
++	if (on)
++		unlink(PDBT_OFF);
++	else {
++		close(open(PDBT_OFF, O_CREAT | O_WRONLY, 0600));
++		if (scan_client >= 0)
++			stop_scan();
++		for (uint16_t i = 0; i < MAX_CONNS; i++)
++			if (bonds[i].used && ble_gap_conn_find(bonds[i].conn, &d) == 0)
++				ble_gap_terminate(bonds[i].conn, BLE_ERR_REM_USER_CONN_TERM);
++		if (pair_conn != BLE_HS_CONN_HANDLE_NONE)
++			ble_gap_terminate(pair_conn, BLE_ERR_REM_USER_CONN_TERM);
++	}
++	// also ends the wait for bonded devices
++	when_free(powered);
++	ctl_changed();
++}
++
+ void
+ gap_list(int client)
+ {
+@@ -839,6 +945,6 @@ gap_status(int client)
+ 
+ 	a.type = own_addr == BLE_OWN_ADDR_RANDOM ? BLE_ADDR_RANDOM : BLE_ADDR_PUBLIC;
+ 	ble_hs_id_copy_addr(a.type, a.val, NULL);
+-	ctl_reply(client, "controller %s, %s%s\n", pdbt_addr_str(&a, s), synced ? "ready" : "starting",
++	ctl_reply(client, "controller %s, %s%s\n", pdbt_addr_str(&a, s), !synced ? "starting" : off ? "off" : "ready",
+ 	    busy ? ", busy" : ble_gap_conn_active() ? ", waiting for bonded devices" : "");
+ }
+--- a/hogp.c
++++ b/hogp.c
+@@ -165,8 +165,8 @@ hogp_forget(const ble_addr_t *peer)
+ }
+ 
+ // does the report map give reports ids (Report ID, a global item, HID 1.11 section 6.2.2.7)
+-static bool
+-map_uses_ids(const uint8_t *m, size_t n)
++bool
++hogp_map_uses_ids(const uint8_t *m, size_t n)
+ {
+ 	size_t i = 0;
+ 
+@@ -601,7 +601,7 @@ make_device(struct hid_conn *h)
+ 	_Static_assert(PDBT_HID_MAX_SERVICES <= 4, "the location's top byte counts the services");
+ 	for (int i = 0; i < in->nsvcs; i++) {
+ 		struct hid_svc *sv = &in->svcs[i];
+-		h->ids[i] = map_uses_ids(sv->map, sv->maplen);
++		h->ids[i] = hogp_map_uses_ids(sv->map, sv->maplen);
+ 		h->hid[i] = bthid_create(sv->map, sv->maplen, in->vendor, in->product, in->version, in->source,
+ 		    // one location per HID service: 0x2b, 0x2c... and the address's low 24 bits
+ 		    (0x2bu + (uint32_t)i) << 24 | ((uint32_t)h->peer.val[2] << 16) | ((uint32_t)h->peer.val[1] << 8) |
+--- a/pdbt.h
++++ b/pdbt.h
+@@ -9,7 +9,6 @@
+ 
+ #include "host/ble_hs.h"
+ #include "PDBluetoothHCI.h"
+-#include "pdbt_xpc.h"
+ 
+ #define PDBT_STATE_DIR "/var/db/bluetooth"
+ 
+@@ -20,8 +19,7 @@ int pdbt_addr_parse(const char *s, ble_addr_t *a);
+ 
+ // hci_dev.c
+ int hci_dev_open(struct pdbt_info *info);
+-int hci_dev_watch(void (*lost)(void));
+-int hci_dev_start(void);
++int hci_dev_start(void (*lost)(void));
+ void hci_dev_wait_gone(void);
+ int hci_raw_send(uint8_t type, const void *pkt, size_t len);
+ int hci_raw_recv(uint8_t *type, uint8_t *pkt, size_t cap, int timeout_ms);
+@@ -44,6 +42,10 @@ int gap_pair(const ble_addr_t *peer, long passkey, int client); // passkey -1: a
+ int gap_remove(const ble_addr_t *peer, int client);
+ void gap_list(int client);
+ void gap_status(int client);
++int gap_connect(const ble_addr_t *peer);    // lets a bonded device connect again after gap_disconnect
++int gap_disconnect(const ble_addr_t *peer);
++void gap_power(bool on);
++void gap_client_gone(int client);           // ends its scan or pairing
+ 
+ // hogp.c: HID over GATT
+ void hogp_start(uint16_t conn, const ble_addr_t *peer, bool fresh, void (*ready)(uint16_t conn, int status));
+@@ -51,12 +53,12 @@ void hogp_notify(uint16_t conn, uint16_t handle, struct os_mbuf *om);
+ void hogp_disconnected(uint16_t conn);
+ void hogp_forget(const ble_addr_t *peer);
+ const char *hogp_name(uint16_t conn);
++bool hogp_map_uses_ids(const uint8_t *map, size_t len);
+ 
+-// bthid.c: the system's HID devices, IOHIDUserDevices
++// bthid.c: the system's HID devices, through /dev/vhid
+ #define PDBT_HID_MAX_DESCRIPTOR 4096
+ #define PDBT_HID_MAX_REPORT 512
+ #define PDBT_HID_MAX_SERVICES 4    // HID services on one peer, a system device each
+-int bthid_open(void);
+ int bthid_create(const uint8_t *map, size_t len, uint16_t vendor, uint16_t product, uint16_t version,
+     uint16_t source, uint32_t location, const char *name, const char *serial);
+ int bthid_input(int id, const uint8_t *report, size_t len);
+@@ -67,11 +69,12 @@ void bthid_output_cb(void (*cb)(int id, uint8_t type, uint8_t report_id, const u
+     void *ctx));
+ void bthid_output_done(void *ctx, int status);
+ 
+-// ctl.c: the XPC service btutil talks to
++// ctl.c: the socket btutil talks to
+ void ctl_start(void);
+ void ctl_host_running(void);   // commands reach the host from now on, before that they fail at once
+ void ctl_reply(int client, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+ void ctl_done(int client);
++void ctl_changed(void);        // tells those that monitor: a device connected, went, or is another one
+ 
+ // run fn(arg) on the host's thread
+ void pdbt_post(void (*fn)(void *), void *arg);

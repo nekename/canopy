@@ -1,0 +1,17 @@
+[package]
+description = "Firmware for Intel Bluetooth controllers"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+# Those with more in their name are for controllers that are not on USB, or that the tool does not know.
+[build]
+template = "custom"
+script = """
+mkdir -p "${COOKBOOK_STAGE}"/{Library/Firmware/intel,usr/share/licenses/firmware-ibt}
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p intel/ibt- "${COOKBOOK_STAGE}/Library/Firmware"
+rm "${COOKBOOK_STAGE}"/Library/Firmware/intel/*-{iml,pci,usb}.*
+cp LICENSES/LICENCE.ibt-firmware "${COOKBOOK_STAGE}/usr/share/licenses/firmware-ibt/"
+"""

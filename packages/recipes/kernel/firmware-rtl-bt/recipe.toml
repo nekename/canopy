@@ -1,0 +1,15 @@
+[package]
+description = "Firmware for Realtek Bluetooth controllers"
+version = "20261224"
+
+[source]
+path = "/build/src/linux-firmware"
+
+[build]
+template = "custom"
+script = """
+cd "${COOKBOOK_SOURCE}"
+./copy-firmware.sh -p rtl_bt/ "${COOKBOOK_STAGE}/Library/Firmware"
+mkdir -p "${COOKBOOK_STAGE}/usr/share/licenses/firmware-rtl-bt"
+cp LICENSES/LICENCE.rtlwifi-firmware.txt "${COOKBOOK_STAGE}/usr/share/licenses/firmware-rtl-bt/"
+"""

@@ -1,0 +1,778 @@
+Use FreeBSD's USB stack and its tools for firmware instead of PureDarwin's driver, and s6 instead of launchd
+---
+--- a/hci_dev.c
++++ b/hci_dev.c
+@@ -1,17 +1,22 @@
+-// hci_dev.c - NimBLE's HCI transport to a PDUSBBluetooth controller, through its user client
++// hci_dev.c - NimBLE's HCI transport to a USB controller, through libusb (Bluetooth Core 5.4, Vol 4, Part B)
+ // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+ 
+ #include <errno.h>
+ #include <pthread.h>
++#include <spawn.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <sys/ioctl.h>
++#include <sys/kern_event.h>
++#include <sys/poll.h>
++#include <sys/queue.h>
++#include <sys/socket.h>
++#include <sys/wait.h>
+ #include <time.h>
++#include <unistd.h>
+ 
+-#include <IOKit/IOKitLib.h>
+-#include <IOKit/IODataQueueClient.h>
+-#include <IOKit/IOMessage.h>
+-#include <dispatch/dispatch.h>
+-#include <mach/mach.h>
++#include <libusb.h>
+ 
+ #include "os/os.h"
+ #include "os/os_mbuf.h"
+@@ -24,15 +29,30 @@
+ #include "PDBluetoothHCI.h"
+ #include "pdbt.h"
+ 
+-static io_service_t hci_service = IO_OBJECT_NULL;
+-static io_connect_t hci_connect = IO_OBJECT_NULL;
+-static IODataQueueMemory *hci_queue;
+-static mach_port_t hci_port = MACH_PORT_NULL;
+-static IONotificationPortRef hci_notify;
+-static io_object_t hci_interest = IO_OBJECT_NULL;
++static libusb_context *usb;
++static libusb_device_handle *hci_handle;
++static uint8_t acl_out;
+ static pthread_mutex_t tx_lock = PTHREAD_MUTEX_INITIALIZER;
+ static void (*hci_lost)(void);
+ 
++// what the controller sent, until the host takes it
++struct packet {
++	STAILQ_ENTRY(packet) next;
++	uint64_t at;
++	int len;
++	uint8_t data[];     // the H4 indicator first
++};
++// Controllers tell about events on an endpoint that is asked every millisecond, and pass on data at once. Data therefore
++// waits until the events from before it must be there: the keys that a peer sends right after the connection is encrypted,
++// for example, are refused before the host knows that it is.
++#define EVENTS_FIRST_NS 2000000u
++static STAILQ_HEAD(packets, packet) events = STAILQ_HEAD_INITIALIZER(events), data = STAILQ_HEAD_INITIALIZER(data);
++static int npackets;
++static bool hci_gone;
++static pthread_mutex_t rx_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t rx_cond = PTHREAD_COND_INITIALIZER;
++#define MAX_PACKETS 1024    // the host is stuck if it leaves that many
++
+ #define ACL_HANDLE_MASK 0x0fff
+ #define ACL_PB_MASK     0x3000
+ #define ACL_PB_CONT     0x1000
+@@ -153,86 +173,272 @@ trace_smp(const uint8_t *acl, size_t len, bool rx, bool dropped, ble_npl_time_t
+ }
+ 
+ static int
+-ioreturn_errno(IOReturn r)
++usb_errno(int r)
+ {
+ 	switch (r) {
+-	case kIOReturnSuccess:
+-		return 0;
+-	case kIOReturnOffline:
+-	case kIOReturnNotAttached:
+-	case kIOReturnNoDevice:
++	case LIBUSB_ERROR_NO_DEVICE:
++	case LIBUSB_ERROR_NOT_FOUND:
+ 		return -ENXIO;
+-	case kIOReturnExclusiveAccess:
+-		return -EBUSY;
+-	case kIOReturnNotPrivileged:
++	case LIBUSB_ERROR_ACCESS:
+ 		return -EPERM;
+-	case kIOReturnTimeout:
++	case LIBUSB_ERROR_BUSY:
++		return -EBUSY;
++	case LIBUSB_ERROR_TIMEOUT:
+ 		return -ETIMEDOUT;
+-	case kIOReturnNoMemory:
++	case LIBUSB_ERROR_NO_MEM:
+ 		return -ENOMEM;
+-	case kIOReturnBadArgument:
+-		return -EINVAL;
+ 	default:
+-		return -EIO;
++		return r < 0 ? -EIO : 0;
+ 	}
+ }
+ 
+-static void
+-close_controller(void)
++// ---- finding a controller ----
++
++// an endpoint of the HCI interface, which is the first
++struct endpoint {
++	uint8_t address;
++	uint16_t size;
++};
++
++static bool
++endpoints(libusb_device *dev, struct endpoint *evt, struct endpoint *in, struct endpoint *out)
+ {
+-	if (hci_port != MACH_PORT_NULL) {
+-		mach_port_mod_refs(mach_task_self(), hci_port, MACH_PORT_RIGHT_RECEIVE, -1);
+-		hci_port = MACH_PORT_NULL;
+-	}
+-	if (hci_queue != NULL) {
+-		IOConnectUnmapMemory64(hci_connect, 0, mach_task_self(), (mach_vm_address_t)(uintptr_t)hci_queue);
+-		hci_queue = NULL;
++	struct libusb_config_descriptor *config;
++	bool found = false;
++
++	if (libusb_get_active_config_descriptor(dev, &config) != 0)
++		return false;
++	if (config->bNumInterfaces > 0 && config->interface[0].num_altsetting > 0) {
++		const struct libusb_interface_descriptor *d = &config->interface[0].altsetting[0];
++		memset(evt, 0, sizeof(*evt));
++		memset(in, 0, sizeof(*in));
++		memset(out, 0, sizeof(*out));
++		for (int i = 0; i < d->bNumEndpoints; i++) {
++			const struct libusb_endpoint_descriptor *e = &d->endpoint[i];
++			int type = e->bmAttributes & LIBUSB_TRANSFER_TYPE_MASK;
++			bool input = e->bEndpointAddress & LIBUSB_ENDPOINT_IN;
++			struct endpoint *which = type == LIBUSB_TRANSFER_TYPE_INTERRUPT && input ? evt :
++			    type != LIBUSB_TRANSFER_TYPE_BULK ? NULL : input ? in : out;
++			if (which != NULL)
++				*which = (struct endpoint){ e->bEndpointAddress, e->wMaxPacketSize & 0x7ff };
++		}
++		found = d->bInterfaceClass == LIBUSB_CLASS_WIRELESS && d->bInterfaceSubClass == 1 &&
++		    d->bInterfaceProtocol == 1 && evt->size != 0 && in->size != 0 && out->size != 0;
+ 	}
+-	if (hci_connect != IO_OBJECT_NULL) {
+-		IOServiceClose(hci_connect);
+-		hci_connect = IO_OBJECT_NULL;
++	libusb_free_config_descriptor(config);
++	return found;
++}
++
++static libusb_device *
++find_controller(struct pdbt_info *info, struct endpoint *evt, struct endpoint *in, struct endpoint *out)
++{
++	struct libusb_device_descriptor d;
++	libusb_device **list, *found = NULL;
++	ssize_t n = libusb_get_device_list(usb, &list);
++
++	for (ssize_t i = 0; i < n && found == NULL; i++) {
++		if (libusb_get_device_descriptor(list[i], &d) != 0 || !endpoints(list[i], evt, in, out))
++			continue;
++		found = libusb_ref_device(list[i]);
++		*info = (struct pdbt_info){ .vendor = d.idVendor, .product = d.idProduct, .release = d.bcdDevice,
++		    .acl_out_max = out->size, .evt_max = evt->size };
+ 	}
+-	if (hci_service != IO_OBJECT_NULL) {
+-		IOObjectRelease(hci_service);
+-		hci_service = IO_OBJECT_NULL;
++	if (n >= 0)
++		libusb_free_device_list(list, 1);
++	return found;
++}
++
++// a socket that tells when devices come and go
++static int
++watch_devices(void)
++{
++	struct kev_vendor_code vendor = { .vendor_string = "org.freebsd.devctl" };
++	struct kev_request filter = { .kev_class = KEV_ANY_CLASS, .kev_subclass = KEV_ANY_SUBCLASS };
++	int fd = socket(PF_SYSTEM, SOCK_RAW, SYSPROTO_EVENT);
++
++	if (fd < 0)
++		return -1;
++	if (ioctl(fd, SIOCGKEVVENDOR, &vendor) == 0) {
++		filter.vendor_code = vendor.vendor_code;
++		ioctl(fd, SIOCSKEVFILT, &filter);
+ 	}
++	return fd;
++}
++
++// Gives the controller its firmware, if it is one that needs it, with FreeBSD's tools. These know which ones they are
++// for, and do nothing if it is there already. They reset it, after which it may be another device to USB.
++static void
++load_firmware(libusb_device *dev, const struct pdbt_info *info)
++{
++	extern char **environ;
++	static const char *const tools[][2] = {
++		{ "/usr/sbin/iwmbtfw", "/Library/Firmware/intel" },
++		{ "/usr/sbin/rtlbtfw", "/Library/Firmware/rtl_bt" },
++	};
++	const char *const *tool = tools[info->vendor == 0x8087 ? 0 : 1];
++	char name[16];
++	char *args[] = { (char *)tool[0], "-I", "-d", name, "-f", (char *)tool[1], NULL };
++	pid_t pid;
++	int status;
++
++	snprintf(name, sizeof(name), "ugen%d.%d", libusb_get_bus_number(dev), libusb_get_device_address(dev));
++	if (posix_spawn(&pid, tool[0], NULL, NULL, args, environ) == 0)
++		waitpid(pid, &status, 0);
+ }
+ 
+-// the first controller there is: its user client, the input queue mapped, the port to wake us
++static bool start_receiving(const struct endpoint *evt, const struct endpoint *in);
++
++// the first controller there is, waiting for one when there is none, with its firmware
+ int
+ hci_dev_open(struct pdbt_info *info)
+ {
+-	mach_vm_address_t addr = 0;
+-	mach_vm_size_t size = 0;
+-	size_t ilen = sizeof(*info);
+-	IOReturn r;
+-
+-	hci_service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kPDBluetoothHCIClass));
+-	if (hci_service == IO_OBJECT_NULL)
+-		return -ENOENT;
+-	r = IOServiceOpen(hci_service, mach_task_self(), 0, &hci_connect);
+-	if (r != kIOReturnSuccess)
+-		goto fail;
+-	r = IOConnectMapMemory64(hci_connect, 0, mach_task_self(), &addr, &size, kIOMapAnywhere);
+-	if (r != kIOReturnSuccess)
+-		goto fail;
+-	hci_queue = (IODataQueueMemory *)(uintptr_t)addr;
+-	hci_port = IODataQueueAllocateNotificationPort();
+-	if (hci_port == MACH_PORT_NULL) {
+-		r = kIOReturnNoMemory;
+-		goto fail;
++	struct endpoint evt, in, out;
++	libusb_device *dev;
++	int r, events = watch_devices();
++	bool said = false, loaded = false;
++	time_t reset = 0;
++
++	if ((r = libusb_init(&usb)) != 0)
++		return usb_errno(r);
++	for (;;) {
++		dev = find_controller(info, &evt, &in, &out);
++		if (dev != NULL && loaded)
++			break;
++		if (dev != NULL) {
++			load_firmware(dev, info);
++			libusb_unref_device(dev);
++			loaded = true;
++			reset = time(NULL);
++			continue;
++		}
++		// one that does not come back from its reset was unplugged
++		if (loaded && time(NULL) - reset > 10)
++			loaded = false;
++		if (!said && !loaded)
++			pdbt_log("waiting for a controller\n");
++		said = said || !loaded;
++		char message[1024];
++		struct pollfd p = { .fd = events, .events = POLLIN };
++		if (poll(&p, 1, loaded || events < 0 ? 500 : -1) > 0)
++			read(events, message, sizeof(message));
+ 	}
+-	r = IOConnectSetNotificationPort(hci_connect, 0, hci_port, 0);
+-	if (r != kIOReturnSuccess)
+-		goto fail;
+-	memset(info, 0, sizeof(*info));
+-	r = IOConnectCallStructMethod(hci_connect, kPDBTMethodInfo, NULL, 0, info, &ilen);
+-	if (r != kIOReturnSuccess)
+-		goto fail;
+-	return 0;
+-fail:
+-	close_controller();
+-	return ioreturn_errno(r);
++	if (events >= 0)
++		close(events);
++	acl_out = out.address;
++	r = libusb_open(dev, &hci_handle);
++	libusb_unref_device(dev);
++	if (r == 0)
++		r = libusb_claim_interface(hci_handle, 0);
++	if (r != 0)
++		return usb_errno(r);
++	return start_receiving(&evt, &in) ? 0 : -EIO;
++}
++
++// ---- what the controller sends ----
++
++static void
++add_packet(uint8_t type, const uint8_t *b, size_t len)
++{
++	struct packet *p = malloc(sizeof(*p) + 1 + len);
++
++	pthread_mutex_lock(&rx_lock);
++	if (p == NULL || npackets == MAX_PACKETS) {
++		pdbt_log("hci: the host takes no packets\n");
++		_exit(1);
++	}
++	p->at = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++	p->len = (int)len + 1;
++	p->data[0] = type;
++	memcpy(p->data + 1, b, len);
++	STAILQ_INSERT_TAIL(type == PDBT_H4_EVT ? &events : &data, p, next);
++	npackets++;
++	pthread_cond_signal(&rx_cond);
++	pthread_mutex_unlock(&rx_lock);
++}
++
++// the two endpoints on which events and data come
++static struct stream {
++	struct endpoint e;
++	uint8_t type;
++	size_t header, have;
++	int errors;
++	struct libusb_transfer *transfer;
++	uint8_t b[PDBT_MAX_PACKET + 2048];
++} streams[2];
++
++static void received(struct libusb_transfer *t);
++
++static bool
++receive(struct stream *s)
++{
++	libusb_fill_bulk_transfer(s->transfer, hci_handle, s->e.address, s->b + s->have, s->e.size, received, s, 0);
++	if (s->type == PDBT_H4_EVT)
++		s->transfer->type = LIBUSB_TRANSFER_TYPE_INTERRUPT;
++	return libusb_submit_transfer(s->transfer) == 0;
++}
++
++static void
++lost_device(void)
++{
++	pthread_mutex_lock(&rx_lock);
++	hci_gone = true;
++	pthread_cond_broadcast(&rx_cond);
++	pthread_mutex_unlock(&rx_lock);
++}
++
++// Gets one USB packet at a time and puts the pieces together by the length in the header, as a packet that fills its last
++// piece has nothing to mark its end.
++static void
++received(struct libusb_transfer *t)
++{
++	struct stream *s = t->user_data;
++	uint8_t *b = s->b;
++
++	if (t->status != LIBUSB_TRANSFER_COMPLETED) {
++		s->have = 0;
++		if (t->status == LIBUSB_TRANSFER_NO_DEVICE || ++s->errors == 10) {
++			lost_device();
++			return;
++		}
++		libusb_clear_halt(hci_handle, s->e.address);
++		usleep(10000);
++	} else {
++		s->errors = 0;
++		s->have += (size_t)t->actual_length;
++	}
++	while (s->have >= s->header) {
++		size_t len = s->header + (s->type == PDBT_H4_EVT ? b[1] : get_le16_bytes(b + 2));
++		if (len >= PDBT_MAX_PACKET) {
++			s->have = 0;
++			break;
++		}
++		if (s->have < len)
++			break;
++		add_packet(s->type, b, len);
++		memmove(b, b + len, s->have - len);
++		s->have -= len;
++	}
++	if (!receive(s))
++		lost_device();
++}
++
++static void *
++handle_transfers(void *arg)
++{
++	while (!hci_gone)
++		libusb_handle_events(usb);
++	return NULL;
++}
++
++static bool
++start_receiving(const struct endpoint *evt, const struct endpoint *in)
++{
++	pthread_t t;
++
++	streams[0] = (struct stream){ .e = *evt, .type = PDBT_H4_EVT, .header = 2, .transfer = libusb_alloc_transfer(0) };
++	streams[1] = (struct stream){ .e = *in, .type = PDBT_H4_ACL, .header = 4, .transfer = libusb_alloc_transfer(0) };
++	return streams[0].transfer != NULL && streams[1].transfer != NULL && receive(&streams[0]) && receive(&streams[1]) &&
++	    pthread_create(&t, NULL, handle_transfers, NULL) == 0;
+ }
+ 
+ // ---- raw use before the host runs: vendor setup and firmware loading ----
+@@ -240,79 +446,62 @@ fail:
+ int
+ hci_raw_send(uint8_t type, const void *pkt, size_t len)
+ {
+-	uint32_t method = type == PDBT_H4_CMD ? kPDBTMethodSendCommand : kPDBTMethodSendACL;
++	int r, sent = 0;
+ 	bool trace = pd_npl_trace && type == PDBT_H4_CMD && len >= 3;
+ 
+ 	if ((type != PDBT_H4_CMD && type != PDBT_H4_ACL) || len >= PDBT_MAX_PACKET)
+ 		return -EINVAL;
+ 	pthread_mutex_lock(&tx_lock);
+ 	ble_npl_time_t at = trace ? ble_npl_time_get() : 0;
+-	IOReturn r = IOConnectCallStructMethod(hci_connect, method, pkt, len, NULL, NULL);
++	// commands are class requests to the device
++	if (type == PDBT_H4_CMD)
++		r = libusb_control_transfer(hci_handle, LIBUSB_ENDPOINT_OUT | LIBUSB_REQUEST_TYPE_CLASS, 0, 0, 0,
++		    (uint8_t *)pkt, (uint16_t)len, 2000);
++	else
++		r = libusb_bulk_transfer(hci_handle, acl_out, (uint8_t *)pkt, (int)len, &sent, 2000);
+ 	pthread_mutex_unlock(&tx_lock);
+-	int rc = ioreturn_errno(r);
++	int rc = usb_errno(r);
+ 	if (trace)
+ 		trace_command(pkt, len, at, rc);
+ 	return rc;
+ }
+ 
+-// waits until the queue has an entry; timeout_ms < 0: for good
++// the next packet, its H4 indicator first: its length, or -ENXIO once the controller is gone; timeout_ms < 0: waits for good
+ static int
+-wait_input(int timeout_ms)
+-{
+-	struct timespec end;
+-	struct {
+-		mach_msg_header_t h;
+-		mach_msg_trailer_t t;
+-	} msg;
+-
+-	clock_gettime(CLOCK_MONOTONIC, &end);
+-	if (timeout_ms > 0) {
+-		end.tv_sec += timeout_ms / 1000;
+-		end.tv_nsec += (long)(timeout_ms % 1000) * 1000000;
+-		if (end.tv_nsec >= 1000000000) {
+-			end.tv_sec++;
+-			end.tv_nsec -= 1000000000;
++next_packet(uint8_t *b, size_t cap, int timeout_ms)
++{
++	uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), end = now + (uint64_t)timeout_ms * 1000000, wait;
++	struct packets *from = &events;
++	struct packet *p;
++	int n = 0;
++
++	pthread_mutex_lock(&rx_lock);
++	while ((p = STAILQ_FIRST(&events)) == NULL && !hci_gone && n == 0) {
++		now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++		if ((p = STAILQ_FIRST(&data)) != NULL && now >= p->at + EVENTS_FIRST_NS) {
++			from = &data;
++			break;
+ 		}
++		wait = p != NULL ? p->at + EVENTS_FIRST_NS - now : timeout_ms < 0 ? UINT64_MAX : now < end ? end - now : 0;
++		if (wait == UINT64_MAX)
++			pthread_cond_wait(&rx_cond, &rx_lock);
++		else if (wait == 0)
++			n = -ETIMEDOUT;
++		else
++			pthread_cond_timedwait_relative_np(&rx_cond, &rx_lock,
++			    &(struct timespec){ (time_t)(wait / 1000000000), (long)(wait % 1000000000) });
+ 	}
+-	while (!IODataQueueDataAvailable(hci_queue)) {
+-		mach_msg_option_t opt = MACH_RCV_MSG;
+-		mach_msg_timeout_t wait = MACH_MSG_TIMEOUT_NONE;
+-
+-		if (timeout_ms >= 0) {
+-			struct timespec now;
+-			clock_gettime(CLOCK_MONOTONIC, &now);
+-			long long left = (long long)(end.tv_sec - now.tv_sec) * 1000 + (end.tv_nsec - now.tv_nsec) / 1000000;
+-			if (left <= 0)
+-				return -ETIMEDOUT;
+-			opt |= MACH_RCV_TIMEOUT;
+-			wait = (mach_msg_timeout_t)left;
+-		}
+-		kern_return_t kr = mach_msg(&msg.h, opt, 0, sizeof(msg), hci_port, wait, MACH_PORT_NULL);
+-		if (kr == MACH_RCV_TIMED_OUT)
+-			return -ETIMEDOUT;
+-		if (kr != KERN_SUCCESS && kr != MACH_RCV_TOO_LARGE && kr != MACH_RCV_INTERRUPTED)
+-			return -EIO;
++	if (p != NULL) {
++		STAILQ_REMOVE_HEAD(from, next);
++		npackets--;
+ 	}
+-	return 0;
+-}
+-
+-// the next packet, its H4 indicator first: its length, -ENXIO once the controller is gone, or
+-// -EOVERFLOW once the kernel lost packets for want of room
+-static int
+-next_packet(uint8_t *b, size_t cap, int timeout_ms)
+-{
+-	int r = wait_input(timeout_ms);
+-	uint32_t n = (uint32_t)cap;
+-
+-	if (r != 0)
+-		return r;
+-	if (IODataQueueDequeue(hci_queue, b, &n) != kIOReturnSuccess || n == 0)
+-		return -EIO;
+-	if (b[0] == PDBT_H4_GONE)
+-		return -ENXIO;
+-	if (b[0] == PDBT_H4_OVERFLOW)
+-		return -EOVERFLOW;
+-	return (int)n;
++	pthread_mutex_unlock(&rx_lock);
++	if (p == NULL)
++		return hci_gone ? -ENXIO : n;
++	n = p->len < (int)cap ? p->len : (int)cap;
++	memcpy(b, p->data, (size_t)n);
++	free(p);
++	return n;
+ }
+ 
+ int
+@@ -381,19 +570,7 @@ gone(const char *why)
+ 		hci_lost();
+ }
+ 
+-// the controller's termination, also when its last queue entry found no room
+-static void
+-interest(void *refcon, io_service_t service, natural_t type, void *arg)
+-{
+-	(void)refcon;
+-	(void)service;
+-	(void)arg;
+-	if (type == kIOMessageServiceIsTerminated)
+-		gone("terminated");
+-}
+-
+-// for a controller the host cannot use: drops what it still sends, returns once its queue says it went. Its
+-// termination ends the daemon through hci_dev_watch too, when that mark found no room.
++// for a controller the host cannot use: drops what it still sends, returns once it went
+ void
+ hci_dev_wait_gone(void)
+ {
+@@ -463,13 +640,6 @@ rx_thread(void *arg)
+ 
+ 	for (;;) {
+ 		int n = next_packet(b, sizeof(b), -1);
+-		if (n == -EOVERFLOW) {
+-			// the host missed a packet and is out of step with the controller
+-			pdbt_log("hci: packets lost in the kernel queue, starting over\n");
+-			if (hci_lost != NULL)
+-				hci_lost();
+-			return NULL;
+-		}
+ 		if (n < 0) {
+ 			gone(n == -ENXIO ? "removed" : strerror(-n));
+ 			return NULL;
+@@ -530,45 +700,23 @@ rx_thread(void *arg)
+ 	}
+ }
+ 
+-// lost: called once the controller is terminated, from the vendor setup on. -ENODEV: it is terminated already
+-// (a terminated service takes no interest), -EIO: it cannot be watched
++// lost: called once the controller is gone
+ int
+-hci_dev_watch(void (*lost)(void))
+-{
+-	dispatch_queue_t q;
+-	uint64_t id;
+-	io_service_t s;
+-
+-	hci_lost = lost;
+-	hci_notify = IONotificationPortCreate(kIOMainPortDefault);
+-	q = dispatch_queue_create("org.puredarwin.pdbluetoothd.hci", DISPATCH_QUEUE_SERIAL);
+-	if (hci_notify == NULL || q == NULL)
+-		return -EIO;
+-	IONotificationPortSetDispatchQueue(hci_notify, q);
+-	if (IOServiceAddInterestNotification(hci_notify, hci_service, kIOGeneralInterest, interest, NULL,
+-	    &hci_interest) == kIOReturnSuccess)
+-		return 0;
+-	// matching finds registered services only: a controller it no longer finds is gone
+-	if (IORegistryEntryGetRegistryEntryID(hci_service, &id) != KERN_SUCCESS)
+-		return -ENODEV;
+-	s = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(id));
+-	if (s == IO_OBJECT_NULL)
+-		return -ENODEV;
+-	IOObjectRelease(s);
+-	return -EIO;
+-}
+-
+-int
+-hci_dev_start(void)
++hci_dev_start(void (*lost)(void))
+ {
++	struct packet *p;
+ 	pthread_t t;
+ 
+-	// what came in before the host runs (the vendor setup's events) is not the host's; the controller
+-	// gone meanwhile is, the rx thread finds it first
+-	IODataQueueEntry *e;
+-	while ((e = IODataQueuePeek(hci_queue)) != NULL &&
+-	    !(e->size >= 1 && (e->data[0] == PDBT_H4_GONE || e->data[0] == PDBT_H4_OVERFLOW)))
+-		IODataQueueDequeue(hci_queue, NULL, NULL);
++	hci_lost = lost;
++	// what came in before the host runs (the vendor setup's events) is not the host's
++	pthread_mutex_lock(&rx_lock);
++	STAILQ_CONCAT(&events, &data);
++	while ((p = STAILQ_FIRST(&events)) != NULL) {
++		STAILQ_REMOVE_HEAD(&events, next);
++		free(p);
++	}
++	npackets = 0;
++	pthread_mutex_unlock(&rx_lock);
+ 	if (pthread_create(&t, NULL, rx_thread, NULL) != 0)
+ 		return -1;
+ 	pthread_detach(t);
+--- a/main.c
++++ b/main.c
+@@ -11,9 +11,6 @@
+ #include <time.h>
+ #include <unistd.h>
+ 
+-#include <IOKit/IOKitLib.h>
+-#include <dispatch/dispatch.h>
+-
+ #include "nimble/nimble_port.h"
+ #include "nimble/nimble_npl_os_log.h"
+ #include "host/ble_hs.h"
+@@ -150,89 +147,18 @@ on_reset(int reason)
+ static void
+ controller_lost(void)
+ {
+-	// the controller is gone, or the host is out of step with it: launchd (KeepAlive) starts us
+-	// again, and we set up whichever controller is there; from the reader's thread, so no atexit
++	// the controller is gone, or the host is out of step with it: s6 starts us again,
++	// and we set up whichever controller is there; from the reader's thread, so no atexit
+ 	// handlers while the host thread runs
+ 	pdbt_log("exiting, to start over\n");
+ 	_exit(0);
+ }
+ 
+-static void
+-controller_matched(void *sem, io_iterator_t it)
+-{
+-	io_object_t o;
+-	bool any = false;
+-
+-	while ((o = IOIteratorNext(it)) != IO_OBJECT_NULL) {
+-		IOObjectRelease(o);
+-		any = true;
+-	}
+-	if (any)
+-		dispatch_semaphore_signal(sem);
+-}
+-
+-static void
+-drained(void *ctx)
+-{
+-	(void)ctx;
+-}
+-
+-// the first controller we can open, waiting for one to be matched when there is none
+-static int
+-controller_open(struct pdbt_info *info)
+-{
+-	dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+-	dispatch_queue_t q = dispatch_queue_create("org.puredarwin.pdbluetoothd.match", DISPATCH_QUEUE_SERIAL);
+-	IONotificationPortRef port = IONotificationPortCreate(kIOMainPortDefault);
+-	io_iterator_t it = IO_OBJECT_NULL;
+-	bool logged = false;
+-	int r;
+-
+-	if (sem == NULL || q == NULL || port == NULL) {
+-		r = -ENOMEM;
+-		goto out;
+-	}
+-	IONotificationPortSetDispatchQueue(port, q);
+-	if (IOServiceAddMatchingNotification(port, kIOMatchedNotification, IOServiceMatching(kPDBluetoothHCIClass),
+-	    controller_matched, sem, &it) != kIOReturnSuccess) {
+-		pdbt_log("controller: cannot watch for one\n");
+-		r = -ENXIO;
+-		logged = true;
+-		goto out;
+-	}
+-	// arms the notification; what is there already is tried below anyway
+-	controller_matched(sem, it);
+-	// only a missing controller is waited for; one that is there but cannot be opened (still held by
+-	// an exiting instance, going away) ends the daemon, and launchd starts it again
+-	while ((r = hci_dev_open(info)) == -ENOENT) {
+-		static bool said;
+-		if (!said)
+-			pdbt_log("waiting for a controller\n");
+-		said = true;
+-		dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+-	}
+-out:
+-	if (r != 0 && !logged)
+-		pdbt_log("controller: %s\n", strerror(-r));
+-	if (it != IO_OBJECT_NULL)
+-		IOObjectRelease(it);
+-	if (port != NULL)
+-		IONotificationPortDestroy(port);
+-	// a notification already on the queue still uses the semaphore: it runs before they go
+-	if (q != NULL) {
+-		dispatch_sync_f(q, NULL, drained);
+-		dispatch_release(q);
+-	}
+-	if (sem != NULL)
+-		dispatch_release(sem);
+-	return r;
+-}
+-
+ int
+ main(int argc, char **argv)
+ {
+ 	struct pdbt_info info;
+-	int ch;
++	int ch, r;
+ 
+ 	// -t: HCI and key-store trace, headers only, never key material
+ 	while ((ch = getopt(argc, argv, "dvt")) != -1) {
+@@ -251,24 +177,15 @@ main(int argc, char **argv)
+ 
+ 	// btutil gets an answer while we wait for a controller too
+ 	ctl_start();
+-	// _exit, as in controller_lost: the XPC queue is running, atexit handlers must not race it
+-	if (controller_open(&info) != 0)
+-		_exit(1);
+-	pdbt_log("controller: usb %04x:%04x\n", info.vendor, info.product);
+-	// its termination ends the daemon from here on, as a lost controller does; one already terminated
+-	// takes no notification, and it is lost the same way
+-	int w = hci_dev_watch(controller_lost);
+-	if (w == -ENODEV) {
+-		pdbt_log("hci: controller gone\n");
+-		controller_lost();
+-	}
+-	if (w != 0) {
+-		pdbt_log("hci: the controller cannot be watched\n");
++	// _exit, as in controller_lost: other threads are running, atexit handlers must not race them
++	if ((r = hci_dev_open(&info)) != 0) {
++		pdbt_log("controller: %s\n", strerror(-r));
+ 		_exit(1);
+ 	}
++	pdbt_log("controller: usb %04x:%04x\n", info.vendor, info.product);
+ 	int v = vendor_setup(&info);
+ 	if (v == -ENODEV) {
+-		// no restarts while it is there: launchd starts us again once it went
++		// no restarts while it is there: s6 starts us again once it went
+ 		hci_dev_wait_gone();
+ 		_exit(0);
+ 	}
+@@ -276,9 +193,6 @@ main(int argc, char **argv)
+ 		pdbt_log("vendor setup failed\n");
+ 		_exit(1);
+ 	}
+-	if (bthid_open() != 0)
+-		pdbt_log("no IOHIDResource: HID devices will not reach the system\n");
+-
+ 	nimble_port_init();
+ 	ble_hs_cfg.sync_cb = on_sync;
+ 	ble_hs_cfg.reset_cb = on_reset;
+@@ -291,13 +205,13 @@ main(int argc, char **argv)
+ 	ble_svc_gap_init();
+ 	ble_svc_gatt_init();
+ 	{
+-		char host[64] = "PureDarwin";
++		char host[64] = "Canopy";
+ 		gethostname(host, sizeof(host));
+ 		host[sizeof(host) - 1] = 0;
+ 		ble_svc_gap_device_name_set(host);
+ 	}
+ 	store_init();
+-	if (hci_dev_start() != 0) {
++	if (hci_dev_start(controller_lost) != 0) {
+ 		pdbt_log("cannot start the HCI reader\n");
+ 		_exit(1);
+ 	}

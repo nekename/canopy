@@ -1,0 +1,59 @@
+[package]
+description = "Connects Bluetooth keyboards and mice, with PureDarwin's pdbluetoothd and FreeBSD's tools for firmware"
+version = "0.1.0"
+dependencies = ["firmware-ibt", "firmware-rtl-bt", "kext-freebsd-peripherals", "libusb"]
+
+[build]
+template = "custom"
+dependencies = ["libusb", "libusb.dev"]
+script = """
+DYNAMIC_INIT
+/canopy/patches/apply.sh PureDarwin/src/Userspace/Daemons/pdbluetoothd
+source=/build/src/pdbluetoothd
+nimble=/canopy/upstream/mynewt-nimble
+mbedtls=/canopy/upstream/mbedtls
+freebsd=/build/src/freebsd
+mkdir -p "${COOKBOOK_STAGE}"/{etc/s6/services/{bluetooth,default/contents.d},usr/{bin,sbin,share/licenses/bluetooth}}
+
+# NimBLE is the part that talks to devices, and Mbed TLS has the cryptography for pairing. These are PureDarwin's choices
+# of their files.
+mkdir -p objects
+(cd objects && ${CC} -w -Os ${CPPFLAGS} -DMBEDTLS_CONFIG_FILE='<pdbt_mbedtls_config.h>' -I"${COOKBOOK_RECIPE}" \\
+    -I/canopy/packages/kexts/FreeBSDPeripherals -I$source/npl/include -I$source \\
+    -I/canopy/upstream/PureDarwin/src/Kernel/Extensions/Wireless/PDUSBBluetooth \\
+    -I$nimble/nimble/{include,host/include,host/services/gap/include,host/services/gatt/include} \\
+    -I$nimble/nimble/{host/store/config/include,host/util/include,transport/include} -I$nimble/porting/nimble/include \\
+    -I$mbedtls/{include,library} -c \\
+    $source/{main,hci_dev,vendor,store,gap,bondgate,hogp}.c $source/npl/npl_darwin.c "${COOKBOOK_RECIPE}"/{bthid,ctl}.c \\
+    $(ls $nimble/porting/nimble/src/*.c | grep -v '/hal_timer.c\\|/os_cputime') \\
+    $nimble/nimble/host/{src,util/src,services/gap/src,services/gatt/src,store/config/src}/*.c \\
+    $nimble/nimble/transport/src/*.c \\
+    $mbedtls/library/{aes,bignum,bignum_core,cipher,cipher_wrap,cmac,constant_time,ecdh,ecp,ecp_curves,platform,platform_util}.c)
+${CC} objects/*.o ${LDFLAGS} -lusb -o "${COOKBOOK_STAGE}/usr/sbin/pdbluetoothd"
+${CC} -Os "${COOKBOOK_RECIPE}/btutil.c" -o "${COOKBOOK_STAGE}/usr/bin/btutil"
+cp $nimble/LICENSE "${COOKBOOK_STAGE}/usr/share/licenses/bluetooth/NimBLE"
+cat $nimble/NOTICE >> "${COOKBOOK_STAGE}/usr/share/licenses/bluetooth/NimBLE"
+cp $mbedtls/LICENSE "${COOKBOOK_STAGE}/usr/share/licenses/bluetooth/mbedtls"
+
+# These give controllers their firmware.
+mkdir -p include/sys include/netgraph/bluetooth/include
+{ sed -n '/^static __inline/,/^}/p' $freebsd/sys/sys/endian.h
+    sed -n '/timespeccmp(/,/while (0)$/p; /timespecsub(/,/while (0)$/p' $freebsd/sys/sys/time.h; } > include/sys/endian.h
+cp $freebsd/sys/sys/queue{,_mergesort}.h include/sys/
+echo '#include <netgraph/bluetooth/include/ng_hci.h>' > include/bluetooth.h
+cp $freebsd/sys/netgraph/bluetooth/include/ng_hci.h include/netgraph/bluetooth/include/
+for tool in iwmbtfw rtlbtfw; do
+    ${CC} -w -Os -DNDEBUG -Iinclude ${CPPFLAGS} -include /canopy/packages/recipes/libs/libusb/darwin.h \\
+        $freebsd/usr.sbin/bluetooth/$tool/*.c ${LDFLAGS} -lusb -o "${COOKBOOK_STAGE}/usr/sbin/$tool"
+done
+
+services="${COOKBOOK_STAGE}/etc/s6/services"
+echo longrun > $services/bluetooth/type
+touch $services/default/contents.d/bluetooth
+cat > $services/bluetooth/run <<'X'
+#!/usr/bin/execlineb -P
+# Connects the Bluetooth devices that are paired, and pairs others for btutil and desktops.
+fdmove -c 2 1
+/usr/sbin/pdbluetoothd
+X
+"""

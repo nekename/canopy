@@ -9,6 +9,7 @@
 - [Accounts](accounts.md)
 - [Packages](packages.md)
 - [Network](network.md)
+- [Bluetooth](bluetooth.md)
 - [Shell and basic utilities](userland.md)
 
 # Programs

@@ -39,7 +39,8 @@ Keyboards, mice, touchpads and the like are in `/dev/input` with the interface o
 | hmt, hconf, bcm5974 | USB touchpads and touchscreens, and Apple's touchpads | Only built |
 | ig4, iichid, with hmt and hconf | Touchpads and touchscreens connected through I2C, as in most recent laptops | [Work with simulated devices](#touchpads-and-touchscreens-on-i2c), not tried on real hardware |
 | ietp | Elan's I2C touchpads that do not follow Microsoft's standard | Only built |
-| hpen, hcons, hsctrl | USB pens, media keys and power keys | Only built |
+| hcons | Media keys | Works with Bluetooth |
+| hpen, hsctrl | USB pens and power keys | Only built |
 | hgame, ps4dshock, ps5dsense, xb360gp | Game controllers | Only built |
 
 - Apple's touchpads from before 2008 do not work.
@@ -73,7 +74,7 @@ Programs can also talk to devices themselves, through the same nodes as on FreeB
 | `/dev/hidraw*` | HID devices of any kind, such as key pads with displays, lights and fan controllers | Group `admin`, and only root for keyboards and mice, which would show what others type | Work |
 | `/dev/u2f/*` | Security keys | Group `admin` | Only built |
 | `/dev/uinput` | Virtual input devices | Root | Works |
-| `/dev/vhid` | HID devices that a program provides, with Canopy's own `vhid.c` | Root | Works |
+| `/dev/vhid` | HID devices that a program provides, for [Bluetooth](bluetooth.md). Canopy's own (`vhid.c`) | Root | Works |
 | `/dev/ugen*`, `/dev/usb/*`, `/dev/usbctl` | Any USB device, through libusb | Root | Work. Isochronous transfers have not been tested |
 
 [hidapi and libusb](libraries.md) use them, and `usbconfig` lists and configures USB devices. The sysctls in `dev` say which device a node belongs to, as on FreeBSD, but only have its description, parent and location.

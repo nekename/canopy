@@ -3,8 +3,10 @@
 /LICENSES
 /amdgpu
 /i915
+/intel/ibt-*
 /intel/iwlwifi
 /nvidia
 /radeon
+/rtl_bt
 /rtw88
 /rtw89
