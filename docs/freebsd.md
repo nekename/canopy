@@ -139,6 +139,7 @@ Tested in QEMU: transferring 60 MB and comparing the checksum, unplugging and pl
 - The patch for rtw88 is for cards that are not behind a bridge. Patch 0021 for PureDarwin's layer lets extensions extend its class and pass on events.
 - `pd_wlan_debug` in the boot arguments, along with `fbsdkpi_debug=1`, selects net80211's messages for the log.
 - Management frames are protected (802.11w), as WPA3 requires. FreeBSD has only begun with this; patch 0023 for the layer is its work so far, and 0024 adds the rest: once the keys are set, deauthentication, disassociation and most action frames are ignored unless they are encrypted or, for those to groups, carry a valid BIP-CMAC-128 element. SA Query is answered, and used when an access point says without protection that it does not know us.
+- For WPA3, patch 0025 lets a program exchange SAE's authentication frames through the ioctls `IEEE80211_IOC_EXTAUTH` and `IEEE80211_IOC_AUTHFRAME` and an event. net80211 accepts no other authentication meanwhile.
 - FreeBSD reaches the speeds of Wi-Fi 5 at most, and does not support WPA3.
 - Cards connected through USB or SDIO, and those from other manufacturers, do not work.
 

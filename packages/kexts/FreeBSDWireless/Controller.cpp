@@ -24,6 +24,7 @@ struct ieee80211req {
 #define SIOCG80211 _IOWR('i', 235, struct ieee80211req)
 #define IEEE80211_IOC_WEPKEY 4
 #define IEEE80211_IOC_WPAKEY 19
+#define IEEE80211_IOC_AUTHFRAME 119
 
 extern "C" vnode_t vfs_rootvnode(void);
 
@@ -37,7 +38,8 @@ static int request(IONetworkController *controller, struct ieee80211req *req, bo
 	uint16_t length = req->i_len;
 	int error = 0;
 
-	if ((set || req->i_type == IEEE80211_IOC_WEPKEY || req->i_type == IEEE80211_IOC_WPAKEY) &&
+	if ((set || req->i_type == IEEE80211_IOC_WEPKEY || req->i_type == IEEE80211_IOC_WPAKEY ||
+	        req->i_type == IEEE80211_IOC_AUTHFRAME) &&
 	    !kauth_cred_issuser(kauth_cred_get()))
 		return EPERM;
 	if (length && req->i_data) {

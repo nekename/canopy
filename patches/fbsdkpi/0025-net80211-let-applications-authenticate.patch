@@ -1,0 +1,416 @@
+Let an application authenticate in place of the state machine, for SAE. It exchanges frames through two new requests
+and an event, and no other method can succeed meanwhile.
+---
+diff --git a/freebsd/net80211/ieee80211.h b/freebsd/net80211/ieee80211.h
+index 8cffa9a..e45ec85 100644
+--- a/freebsd/net80211/ieee80211.h
++++ b/freebsd/net80211/ieee80211.h
+@@ -1820,6 +1820,8 @@ struct ieee80211_csa_ie {
+ /* rate set entries are in .5 Mb/s units, and potentially marked as basic */
+ #define	IEEE80211_RATE_BASIC		0x80
+ #define	IEEE80211_RATE_VAL		0x7f
++/* Not a rate: access points that only take SAE with hash-to-element */
++#define	IEEE80211_SELECTOR_SAE_H2E	(IEEE80211_RATE_BASIC | 123)
+ #define	IEEE80211_RV(v)			((v) & IEEE80211_RATE_VAL)
+ 
+ /* ERP information element flags */
+@@ -1957,6 +1959,7 @@ struct ieee80211_mmie_128 {
+ 
+ #define	IEEE80211_AUTH_ALG_OPEN		0x0000
+ #define	IEEE80211_AUTH_ALG_SHARED	0x0001
++#define	IEEE80211_AUTH_ALG_SAE		0x0003
+ #define	IEEE80211_AUTH_ALG_LEAP		0x0080
+ 
+ enum {
+diff --git a/freebsd/net80211/ieee80211_freebsd.c b/freebsd/net80211/ieee80211_freebsd.c
+index 8c56dff..a8b28fb 100644
+--- a/freebsd/net80211/ieee80211_freebsd.c
++++ b/freebsd/net80211/ieee80211_freebsd.c
+@@ -1090,6 +1090,20 @@ ieee80211_notify_radio(struct ieee80211com *ic, int state)
+ 	}
+ }
+ 
++void
++ieee80211_notify_extauth(struct ieee80211vap *vap, int start)
++{
++	struct ieee80211_extauth_event iev;
++	struct ifnet *ifp = vap->iv_ifp;
++
++	memset(&iev, 0, sizeof(iev));
++	IEEE80211_ADDR_COPY(iev.iev_addr, vap->iv_bss->ni_macaddr);
++	iev.iev_start = start;
++	CURVNET_SET(ifp->if_vnet);
++	rt_ieee80211msg(ifp, RTM_IEEE80211_EXTAUTH, &iev, sizeof(iev));
++	CURVNET_RESTORE();
++}
++
+ void
+ ieee80211_notify_ifnet_change(struct ieee80211vap *vap, int if_flags_mask)
+ {
+diff --git a/freebsd/net80211/ieee80211_freebsd.h b/freebsd/net80211/ieee80211_freebsd.h
+index 954801d..69db6f1 100644
+--- a/freebsd/net80211/ieee80211_freebsd.h
++++ b/freebsd/net80211/ieee80211_freebsd.h
+@@ -646,6 +646,11 @@ struct ieee80211_radio_event {
+ 	uint8_t		iev_state;	/* 1 on, 0 off */
+ };
+ 
++struct ieee80211_extauth_event {
++	uint8_t		iev_addr[6];
++	uint8_t		iev_start;	/* 1 start, 0 frame received */
++};
++
+ #define	RTM_IEEE80211_ASSOC	100	/* station associate (bss mode) */
+ #define	RTM_IEEE80211_REASSOC	101	/* station re-associate (bss mode) */
+ #define	RTM_IEEE80211_DISASSOC	102	/* station disassociate (bss mode) */
+@@ -663,6 +668,7 @@ struct ieee80211_radio_event {
+ #define	RTM_IEEE80211_AUTH	114	/* station authenticate (ap mode) */
+ #define	RTM_IEEE80211_COUNTRY	115	/* discovered country code (sta mode) */
+ #define	RTM_IEEE80211_RADIO	116	/* RF kill switch state change */
++#define	RTM_IEEE80211_EXTAUTH	117	/* application is to authenticate */
+ 
+ /*
+  * Structure prepended to raw packets sent through the bpf
+diff --git a/freebsd/net80211/ieee80211_ioctl.c b/freebsd/net80211/ieee80211_ioctl.c
+index e60f5f6..758948a 100644
+--- a/freebsd/net80211/ieee80211_ioctl.c
++++ b/freebsd/net80211/ieee80211_ioctl.c
+@@ -801,6 +801,27 @@ ieee80211_ioctl_getdefault(struct ieee80211vap *vap, struct ieee80211req *ireq)
+ 	return EINVAL;
+ }
+ 
++static int
++getauthframe(struct ieee80211vap *vap, struct ieee80211req *ireq)
++{
++	struct mbuf *m;
++	int error;
++
++	IEEE80211_LOCK(vap->iv_ic);
++	m = mbufq_dequeue(&vap->iv_authq);
++	IEEE80211_UNLOCK(vap->iv_ic);
++	if (m == NULL)
++		return ENOENT;
++	if (m->m_len > ireq->i_len)
++		error = ENOSPC;
++	else {
++		ireq->i_len = m->m_len;
++		error = copyout(mtod(m, void *), ireq->i_data, m->m_len);
++	}
++	m_freem(m);
++	return error;
++}
++
+ static int
+ ieee80211_ioctl_get80211(struct ieee80211vap *vap, u_long cmd,
+     struct ieee80211req *ireq)
+@@ -1213,6 +1234,12 @@ ieee80211_ioctl_get80211(struct ieee80211vap *vap, u_long cmd,
+ 			break;
+ 	}
+ 	break;
++	case IEEE80211_IOC_EXTAUTH:
++		ireq->i_val = vap->iv_extauth;
++		break;
++	case IEEE80211_IOC_AUTHFRAME:
++		error = getauthframe(vap, ireq);
++		break;
+ 	case IEEE80211_IOC_VHTCONF:
+ 		ireq->i_val = vap->iv_vht_flags & IEEE80211_FVHT_MASK;
+ 		break;
+@@ -1707,6 +1734,71 @@ mlmelookup(void *arg, const struct ieee80211_scan_entry *se)
+ 		look->found = true;
+ }
+ 
++/*
++ * Lets an application authenticate in place of the state machine, for methods
++ * like SAE.  It is told when to start, exchanges frames, and decides.
++ */
++static int
++setextauth(struct ieee80211vap *vap, int val)
++{
++	int error = 0;
++
++	if (vap->iv_opmode != IEEE80211_M_STA)
++		return EINVAL;
++	IEEE80211_LOCK(vap->iv_ic);
++	switch (val) {
++	case IEEE80211_EXTAUTH_OFF:
++	case IEEE80211_EXTAUTH_ON:
++		vap->iv_extauth = val;
++		mbufq_drain(&vap->iv_authq);
++		break;
++	case IEEE80211_EXTAUTH_ACCEPT:
++	case IEEE80211_EXTAUTH_REJECT:
++		if (!vap->iv_extauth || vap->iv_state != IEEE80211_S_AUTH)
++			error = EINVAL;
++		else if (val == IEEE80211_EXTAUTH_ACCEPT)
++			ieee80211_new_state_locked(vap, IEEE80211_S_ASSOC, 0);
++		else
++			ieee80211_new_state_locked(vap, IEEE80211_S_SCAN,
++			    IEEE80211_SCAN_FAIL_STATUS);
++		break;
++	default:
++		error = EINVAL;
++	}
++	IEEE80211_UNLOCK(vap->iv_ic);
++	return error;
++}
++
++static int
++setauthframe(struct ieee80211vap *vap, const struct ieee80211req *ireq)
++{
++	uint8_t *body;
++	int error;
++
++	if (ireq->i_len < 6 || ireq->i_len > 1500)
++		return EINVAL;
++	body = IEEE80211_MALLOC(ireq->i_len, M_TEMP, IEEE80211_M_NOWAIT);
++	if (body == NULL)
++		return ENOMEM;
++	error = copyin(ireq->i_data, body, ireq->i_len);
++	if (error == 0) {
++		IEEE80211_LOCK(vap->iv_ic);
++		if (!vap->iv_extauth || vap->iv_state != IEEE80211_S_AUTH ||
++		    le16dec(body) != IEEE80211_AUTH_ALG_SAE)
++			error = EINVAL;
++		else {
++			error = ieee80211_send_mgmt_body(vap->iv_bss,
++			    IEEE80211_FC0_SUBTYPE_AUTH, body, ireq->i_len);
++			callout_reset(&vap->iv_mgtsend,
++			    IEEE80211_EXTAUTH_WAIT * hz,
++			    ieee80211_tx_mgt_timeout, vap);
++		}
++		IEEE80211_UNLOCK(vap->iv_ic);
++	}
++	IEEE80211_FREE(body, M_TEMP);
++	return error;
++}
++
+ static int
+ setmlme_assoc_sta(struct ieee80211vap *vap,
+ 	const uint8_t mac[IEEE80211_ADDR_LEN], int ssid_len,
+@@ -3652,6 +3744,12 @@ skip:
+ 		else
+ 			return EINVAL;
+ 		break;
++	case IEEE80211_IOC_EXTAUTH:
++		error = setextauth(vap, ireq->i_val);
++		break;
++	case IEEE80211_IOC_AUTHFRAME:
++		error = setauthframe(vap, ireq);
++		break;
+ 	case IEEE80211_IOC_MFP:
+ 		/*
+ 		 * Always allow setting to DISABLED so the ioctl layer
+diff --git a/freebsd/net80211/ieee80211_ioctl.h b/freebsd/net80211/ieee80211_ioctl.h
+index 61488db..7844892 100644
+--- a/freebsd/net80211/ieee80211_ioctl.h
++++ b/freebsd/net80211/ieee80211_ioctl.h
+@@ -725,6 +725,12 @@ struct ieee80211req {
+ #define		IEEE80211_MFP_DISABLED		0
+ #define		IEEE80211_MFP_OPTIONAL		1
+ #define		IEEE80211_MFP_REQUIRED		2
++#define	IEEE80211_IOC_EXTAUTH		118	/* authentication by an application */
++#define		IEEE80211_EXTAUTH_OFF		0
++#define		IEEE80211_EXTAUTH_ON		1
++#define		IEEE80211_EXTAUTH_ACCEPT	2	/* go on to associate */
++#define		IEEE80211_EXTAUTH_REJECT	3
++#define	IEEE80211_IOC_AUTHFRAME		119	/* body of an auth frame */
+ 
+ /* VHT */
+ #define	IEEE80211_IOC_VHTCONF		130	/* VHT config (off, on; widths) */
+diff --git a/freebsd/net80211/ieee80211_node.c b/freebsd/net80211/ieee80211_node.c
+index 9702688..56f57d0 100644
+--- a/freebsd/net80211/ieee80211_node.c
++++ b/freebsd/net80211/ieee80211_node.c
+@@ -876,7 +876,7 @@ ieee80211_sta_join1(struct ieee80211_node *selbs)
+ 	 * case we can reassociate when operating in sta mode.
+ 	 */
+ 	/* XXX We'll not be in RUN anymore as iv_state got updated already? */
+-	canreassoc = (obss != NULL &&
++	canreassoc = (obss != NULL && !vap->iv_extauth &&
+ 		vap->iv_state == IEEE80211_S_RUN &&
+ 		IEEE80211_ADDR_EQ(obss->ni_macaddr, selbs->ni_macaddr));
+ 	if (obss != NULL) {
+diff --git a/freebsd/net80211/ieee80211_output.c b/freebsd/net80211/ieee80211_output.c
+index 54823d9..10d256e 100644
+--- a/freebsd/net80211/ieee80211_output.c
++++ b/freebsd/net80211/ieee80211_output.c
+@@ -3457,7 +3457,7 @@ ieee80211_alloc_prot(struct ieee80211_node *ni, const struct mbuf *m,
+ 	return (mprot);
+ }
+ 
+-static void
++void
+ ieee80211_tx_mgt_timeout(void *arg)
+ {
+ 	struct ieee80211vap *vap = arg;
+diff --git a/freebsd/net80211/ieee80211_proto.c b/freebsd/net80211/ieee80211_proto.c
+index ba09cd0..88f6774 100644
+--- a/freebsd/net80211/ieee80211_proto.c
++++ b/freebsd/net80211/ieee80211_proto.c
+@@ -719,6 +719,8 @@ ieee80211_fix_rate(struct ieee80211_node *ni,
+ 				 * Otherwise we just discard/ignore the rate.
+ 				 */
+ 				if ((flags & IEEE80211_F_JOIN) &&
++				    nrs->rs_rates[i] !=
++				    IEEE80211_SELECTOR_SAE_H2E &&
+ 				    (nrs->rs_rates[i] & IEEE80211_RATE_BASIC))
+ 					error++;
+ 			} else if ((flags & IEEE80211_F_JOIN) == 0) {
+diff --git a/freebsd/net80211/ieee80211_proto.h b/freebsd/net80211/ieee80211_proto.h
+index 1806af6..465f2e1 100644
+--- a/freebsd/net80211/ieee80211_proto.h
++++ b/freebsd/net80211/ieee80211_proto.h
+@@ -111,6 +111,9 @@ struct mbuf *ieee80211_encap(struct ieee80211vap *, struct ieee80211_node *,
+ 		struct mbuf *);
+ void	ieee80211_free_mbuf(struct mbuf *);
+ bool	ieee80211_is_robust_mgmt(const struct mbuf *);
++/* How long to wait for the application or the access point, in seconds */
++#define	IEEE80211_EXTAUTH_WAIT	5
++void	ieee80211_tx_mgt_timeout(void *);
+ int	ieee80211_send_mgmt_body(struct ieee80211_node *, int type,
+ 		const void *body, int len);
+ int	ieee80211_send_mgmt(struct ieee80211_node *, int, int);
+@@ -449,6 +452,7 @@ void	ieee80211_notify_node_join(struct ieee80211_node *, int newassoc);
+ void	ieee80211_notify_node_leave(struct ieee80211_node *);
+ void	ieee80211_notify_scan_done(struct ieee80211vap *);
+ void	ieee80211_notify_wds_discover(struct ieee80211_node *);
++void	ieee80211_notify_extauth(struct ieee80211vap *, int start);
+ void	ieee80211_notify_csa(struct ieee80211com *,
+ 		const struct ieee80211_channel *, int mode, int count);
+ void	ieee80211_notify_radar(struct ieee80211com *,
+diff --git a/freebsd/net80211/ieee80211_scan_sta.c b/freebsd/net80211/ieee80211_scan_sta.c
+index 529552d..ecb1cde 100644
+--- a/freebsd/net80211/ieee80211_scan_sta.c
++++ b/freebsd/net80211/ieee80211_scan_sta.c
+@@ -933,6 +933,8 @@ check_rate(struct ieee80211vap *vap, const struct ieee80211_channel *chan,
+ 	fixedrate = IEEE80211_FIXED_RATE_NONE;
+ again:
+ 	for (i = 0; i < nrs; i++) {
++		if (rs[i] == IEEE80211_SELECTOR_SAE_H2E)
++			continue;
+ 		r = IEEE80211_RV(rs[i]);
+ 		badrate = r;
+ 		/*
+diff --git a/freebsd/net80211/ieee80211_sta.c b/freebsd/net80211/ieee80211_sta.c
+index de1f3f9..849b6d0 100644
+--- a/freebsd/net80211/ieee80211_sta.c
++++ b/freebsd/net80211/ieee80211_sta.c
+@@ -86,6 +86,7 @@ ieee80211_sta_detach(struct ieee80211com *ic)
+ static void
+ sta_vdetach(struct ieee80211vap *vap)
+ {
++	mbufq_drain(&vap->iv_authq);
+ }
+ 
+ static void
+@@ -97,6 +98,7 @@ sta_vattach(struct ieee80211vap *vap)
+ 	vap->iv_recv_ctl = sta_recv_ctl;
+ 	vap->iv_opdetach = sta_vdetach;
+ 	vap->iv_bmiss = sta_beacon_miss;
++	mbufq_init(&vap->iv_authq, 8);
+ }
+ 
+ /*
+@@ -445,6 +447,49 @@ sta_assoc_refused(struct ieee80211vap *vap, uint16_t status,
+ 	ieee80211_new_state(vap, IEEE80211_S_SCAN, IEEE80211_SCAN_FAIL_STATUS);
+ }
+ 
++/*
++ * Has the application authenticate us, unless a deauthentication is why we
++ * are here.
++ */
++static void
++sta_extauth_start(struct ieee80211vap *vap, int reason)
++{
++	mbufq_drain(&vap->iv_authq);
++	if (reason == 0)
++		ieee80211_notify_extauth(vap, 1);
++	callout_reset(&vap->iv_mgtsend,
++	    reason == 0 ? IEEE80211_EXTAUTH_WAIT * hz : 1,
++	    ieee80211_tx_mgt_timeout, vap);
++}
++
++/*
++ * Keeps an authentication frame for the application.  No other method than its
++ * own may succeed.
++ */
++static void
++sta_extauth_recv(struct ieee80211vap *vap,
++    const struct ieee80211_frame *wh, const uint8_t *frm, int len)
++{
++	struct mbuf *body;
++	uint8_t *p;
++
++	IEEE80211_LOCK(vap->iv_ic);
++	if (vap->iv_state != IEEE80211_S_AUTH ||
++	    le16dec(frm) != IEEE80211_AUTH_ALG_SAE || len > 1500 ||
++	    mbufq_full(&vap->iv_authq) ||
++	    !IEEE80211_ADDR_EQ(wh->i_addr1, vap->iv_myaddr) ||
++	    !IEEE80211_ADDR_EQ(wh->i_addr2, vap->iv_bss->ni_macaddr) ||
++	    (body = ieee80211_getmgtframe(&p, 0, len)) == NULL) {
++		vap->iv_stats.is_rx_mgtdiscard++;
++	} else {
++		memcpy(p, frm, len);
++		body->m_pkthdr.len = body->m_len = len;
++		mbufq_enqueue(&vap->iv_authq, body);
++		ieee80211_notify_extauth(vap, 0);
++	}
++	IEEE80211_UNLOCK(vap->iv_ic);
++}
++
+ /*
+  * IEEE80211_M_STA vap state machine handler.
+  * This routine handles the main states in the 802.11 protocol.
+@@ -569,6 +614,16 @@ sta_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
+ 		}
+ 		break;
+ 	case IEEE80211_S_AUTH:
++		if (vap->iv_extauth) {
++			if (ostate == IEEE80211_S_RUN ||
++			    ostate == IEEE80211_S_SLEEP) {
++				ieee80211_sta_leave(ni);
++				if ((arg >> 8) != 0)
++					break;	/* the application knows */
++			}
++			sta_extauth_start(vap, arg >> 8);
++			break;
++		}
+ 		switch (ostate) {
+ 		case IEEE80211_S_INIT:
+ 		case IEEE80211_S_SCAN:
+@@ -1969,7 +2024,9 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 			}
+ 			return;
+ 		}
+-		if (algo == IEEE80211_AUTH_ALG_SHARED)
++		if (vap->iv_extauth)
++			sta_extauth_recv(vap, wh, frm, efrm - frm);
++		else if (algo == IEEE80211_AUTH_ALG_SHARED)
+ 			sta_auth_shared(ni, wh, frm + 6, efrm, rssi, nf,
+ 			    seq, status);
+ 		else if (algo == IEEE80211_AUTH_ALG_OPEN)
+@@ -2198,7 +2255,9 @@ sta_recv_mgmt(struct ieee80211_node *ni, struct mbuf *m0, int subtype,
+ 	case IEEE80211_FC0_SUBTYPE_DEAUTH: {
+ 		uint16_t reason;
+ 
+-		if (vap->iv_state == IEEE80211_S_SCAN) {
++		/* Nothing protects it during SAE, and it has nothing to end. */
++		if (vap->iv_state == IEEE80211_S_SCAN ||
++		    (vap->iv_state == IEEE80211_S_AUTH && vap->iv_extauth)) {
+ 			vap->iv_stats.is_rx_mgtdiscard++;
+ 			return;
+ 		}
+diff --git a/freebsd/net80211/ieee80211_var.h b/freebsd/net80211/ieee80211_var.h
+index 775524e..e7d2d21 100644
+--- a/freebsd/net80211/ieee80211_var.h
++++ b/freebsd/net80211/ieee80211_var.h
+@@ -638,6 +638,8 @@ struct ieee80211vap {
+ 
+ 	/* per-VAP MFP configuration */
+ 	enum ieee80211_mfp_mode iv_mfp_cfg;
++	bool			iv_extauth;	/* application authenticates */
++	struct mbufq		iv_authq;	/* auth frames for it */
+ 	uint8_t			iv_saq_tries;	/* SA Query requests sent */
+ 	uint16_t		iv_saq_id;	/* and their number */
+ 	int			iv_saq_last;	/* ticks when it started */
