@@ -21,7 +21,7 @@ dyld loads programs and their libraries. libSystem is the C library and everythi
 | libm | openlibm, with additions from PureDarwin and `packages/libsystem/math.c` |
 | libmacho | cctools-port |
 | libsystem_coreservices | `packages/libsystem/coreservices.c` |
-| Hooks for starting and forking a process | `packages/libsystem/hooks.c`, which does nothing |
+| Hooks for starting and forking a process, and the process that is responsible for another | `packages/libsystem/hooks.c`, which does nothing |
 
 ## Patches
 

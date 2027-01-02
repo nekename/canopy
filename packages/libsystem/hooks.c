@@ -10,3 +10,6 @@ void cc_atfork_parent(void) {}
 void cc_atfork_child(void) {}
 void _libtrace_fork_child(void) {}
 void _sanitizers_init(const char *envp[], const char *apple[]) {}
+
+/* Whether a child answers for itself when it asks for access to private data, which nothing here restricts */
+int responsibility_spawnattrs_setdisclaim(void *attributes, int disclaim) { return 0; }
