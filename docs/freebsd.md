@@ -73,14 +73,15 @@ Programs can also talk to devices themselves, through the same nodes as on FreeB
 | `/dev/hidraw*` | HID devices of any kind, such as key pads with displays, lights and fan controllers | Group `admin`, and only root for keyboards and mice, which would show what others type | Work |
 | `/dev/u2f/*` | Security keys | Group `admin` | Only built |
 | `/dev/uinput` | Virtual input devices | Root | Works |
-| `/dev/ugen*`, `/dev/usb/*`, `/dev/usbctl` | Any USB device, through libusb | Root | Work for listing and describing devices. Transfers have not been tested |
+| `/dev/ugen*`, `/dev/usb/*`, `/dev/usbctl` | Any USB device, through libusb | Root | Work. Isochronous transfers have not been tested |
 
 [hidapi and libusb](libraries.md) use them, and `usbconfig` lists and configures USB devices. The sysctls in `dev` say which device a node belongs to, as on FreeBSD, but only have its description, parent and location.
 
+- Patch 0010 makes endpoints work again after a program has closed them, which QEMU's controller needs.
 - Patch 0003 gives the group `admin` access to HID devices, which only root has on FreeBSD.
 - Programs get what a driver copies to and from them through `pdos_copyin` and `pdos_copyout`, as the layer's own `copyin` and `copyout` do not check addresses.
 
-Tested in QEMU with a USB keyboard and tablet: listing them with hidapi, also as an administrator who is not root, reading descriptors and input, writing output reports, unplugging a device while a program reads from it and plugging it in again, and reading from a virtual keyboard.
+Tested in QEMU with a USB keyboard and tablet: listing them with hidapi, also as an administrator who is not root, reading descriptors and input, writing output reports, unplugging a device while a program reads from it and plugging it in again, and reading from a virtual keyboard. Control, bulk and interrupt transfers were tested with an emulated Bluetooth controller.
 
 ## Sound
 

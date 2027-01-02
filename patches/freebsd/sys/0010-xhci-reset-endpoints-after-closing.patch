@@ -1,0 +1,25 @@
+Reset an endpoint before its next transfer once all of a program's are closed. The controller may not have followed the
+link at the end of the last one yet, whose memory is freed, and then never finds the next one. QEMU's always waits there.
+---
+--- a/sys/dev/usb/controller/xhci.c
++++ b/sys/dev/usb/controller/xhci.c
+@@ -3111,9 +3111,19 @@
+ static void
+ xhci_device_generic_close(struct usb_xfer *xfer)
+ {
++	struct xhci_endpoint_ext *pepext;
++
+ 	DPRINTF("\n");
+ 
+ 	xhci_device_done(xfer, USB_ERR_CANCELLED);
++
++	/* other transfers that are still queued would be cancelled */
++	pepext = xhci_get_endpoint_ext(xfer->xroot->udev,
++	    xfer->endpoint->edesc);
++	if (pepext->trb_used[xfer->stream_id] == 0) {
++		pepext->trb_halted = 1;
++		pepext->trb_running = 0;
++	}
+ }
+ 
+ static void
