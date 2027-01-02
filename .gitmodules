@@ -464,9 +464,17 @@
 	path = upstream/libpcap
 	url = https://github.com/the-tcpdump-group/libpcap.git
 	shallow = true
+[submodule "upstream/mbedtls"]
+	path = upstream/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls
+	shallow = true
 [submodule "upstream/mDNSResponder"]
 	path = upstream/mDNSResponder
 	url = https://github.com/apple-oss-distributions/mDNSResponder
+	shallow = true
+[submodule "upstream/mynewt-nimble"]
+	path = upstream/mynewt-nimble
+	url = https://github.com/apache/mynewt-nimble
 	shallow = true
 [submodule "upstream/tcpdump"]
 	path = upstream/tcpdump
