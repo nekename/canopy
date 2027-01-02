@@ -1,0 +1,5 @@
+/sys/dev/acpi/aplgpio.c
+/sys/dev/acpi/bytgpio.c
+/sys/dev/acpi/chvgpio.c
+/sys/dev/acpi/glkgpio.c
+/sys/dev/acpi/pchgpio.c

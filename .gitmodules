@@ -108,6 +108,11 @@
 	url = https://gitlab.com/kernel-firmware/linux-firmware.git
 	update = none
 	shallow = true
+[submodule "upstream/openbsd"]
+	path = upstream/openbsd
+	url = https://github.com/openbsd/src
+	update = none
+	shallow = true
 [submodule "upstream/openzfs"]
 	path = upstream/openzfs
 	url = https://github.com/openzfsonosx/openzfs-fork
