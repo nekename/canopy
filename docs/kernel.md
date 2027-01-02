@@ -27,6 +27,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0019 | Keep sockets that wait in the queue of another socket, instead of dropping their data as garbage once the sender has closed them (from PureDarwin) |
 | 0020 | Let drivers of character devices return a value from `ioctl`, as FreeBSD's input drivers do |
 | 0021 | Support AMD's processors since Bulldozer and Jaguar, and Hygon's (mostly from PureDarwin) |
+| 0022 | Read from APIC IDs which CPUs share a core, cache and package, and accept CPUs with gaps in them or with two kinds of cores (after PureDarwin) |
 
 ## Differences from Apple's kernel
 

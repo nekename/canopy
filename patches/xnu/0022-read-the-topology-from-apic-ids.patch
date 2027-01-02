@@ -1,0 +1,231 @@
+Read the topology from APIC IDs
+
+Work out which CPUs belong to a core, cache and package from the widths of the fields in their APIC
+IDs, rather than by dividing them, as IDs can have gaps. Accept CPUs whose parts are not all the same
+size, such as those with two kinds of cores, instead of panicking. The approach is PureDarwin's.
+---
+--- a/osfmk/i386/cpu_threads.c
++++ b/osfmk/i386/cpu_threads.c
+@@ -61,6 +61,53 @@ static uint32_t         num_caches      = 0;
+ static boolean_t        topoParmsInited = FALSE;
+ x86_topology_parameters_t       topoParms;
+ 
++/*
++ * APIC IDs are made of bit fields for the thread, core and so on, which need not be dense: CPUs with
++ * six cores skip some, as do those without SMT that number their cores 0, 2, 4, ...
++ */
++static uint32_t         topoCoreShift;
++static uint32_t         topoDieShift;
++static uint32_t         topoPackageShift;
++
++static uint32_t
++topo_bits(uint32_t count)
++{
++	return count <= 1 ? 0 : 32 - __builtin_clz(count - 1);
++}
++
++static void
++initTopoShifts(i386_cpu_info_t *cpuinfo)
++{
++	uint32_t reg[4];
++
++	topoCoreShift = topo_bits(topoParms.nPThreadsPerCore);
++	topoPackageShift = topo_bits(cpuinfo->cpuid_logical_per_package);
++
++	if (cpuinfo->cpuid_is_amd) {
++		do_cpuid(0x80000008, reg);
++		topoPackageShift = MAX(topoPackageShift, bitfield32(reg[ecx], 15, 12));
++	} else if (cpuinfo->cpuid_max_basic >= 0xb) {
++		uint32_t leaf = cpuinfo->cpuid_max_basic >= 0x1f ? 0x1f : 0xb;
++
++		for (uint32_t level = 0;; level++) {
++			reg[eax] = leaf;
++			reg[ecx] = level;
++			cpuid(reg);
++			if (bitfield32(reg[ecx], 15, 8) == 0) {
++				break;
++			}
++			if (level == 0) {
++				topoCoreShift = bitfield32(reg[eax], 4, 0);
++			}
++			topoPackageShift = bitfield32(reg[eax], 4, 0);
++		}
++	}
++
++	/* Caches are shared by dies. If no cache is, the package is one. */
++	topoDieShift = topoParms.maxSharingLLC <= 1 ? topoPackageShift :
++	    MIN(MAX(topo_bits(topoParms.maxSharingLLC), topoCoreShift), topoPackageShift);
++}
++
+ decl_simple_lock_data(, x86_topo_lock);
+ 
+ static struct cpu_cache {
+@@ -152,8 +199,8 @@ x86_LLC_info(void)
+ 	 */
+ 	topoParms.maxSharingLLC = nCPUsSharing;
+ 
+-	topoParms.nCoresSharingLLC = nCPUsSharing / (cpuinfo->thread_count /
+-	    cpuinfo->core_count);
++	topoParms.nCoresSharingLLC = MAX(nCPUsSharing / (cpuinfo->thread_count /
++	    cpuinfo->core_count), 1);
+ 	topoParms.nLCPUsSharingLLC = nCPUsSharing;
+ 
+ 	/*
+@@ -190,7 +237,7 @@ initTopoParms(void)
+ 	DIVISOR_GUARD(cpuinfo->core_count);
+ 	topoParms.nLThreadsPerCore = cpuinfo->thread_count / cpuinfo->core_count;
+ 	DIVISOR_GUARD(cpuinfo->cpuid_cores_per_package);
+-	topoParms.nPThreadsPerCore = cpuinfo->cpuid_logical_per_package / cpuinfo->cpuid_cores_per_package;
++	topoParms.nPThreadsPerCore = MAX(cpuinfo->cpuid_logical_per_package / cpuinfo->cpuid_cores_per_package, 1);
+ 
+ 	/*
+ 	 * Compute the number of dies per package.
+@@ -198,15 +245,14 @@ initTopoParms(void)
+ 	DIVISOR_GUARD(topoParms.nCoresSharingLLC);
+ 	topoParms.nLDiesPerPackage = cpuinfo->core_count / topoParms.nCoresSharingLLC;
+ 	DIVISOR_GUARD(topoParms.nPThreadsPerCore);
+-	DIVISOR_GUARD(topoParms.maxSharingLLC / topoParms.nPThreadsPerCore);
+-	topoParms.nPDiesPerPackage = cpuinfo->cpuid_cores_per_package / (topoParms.maxSharingLLC / topoParms.nPThreadsPerCore);
++	topoParms.nPCoresPerDie = MAX(topoParms.maxSharingLLC / topoParms.nPThreadsPerCore, 1);
++	topoParms.nPDiesPerPackage = MAX(cpuinfo->cpuid_cores_per_package / topoParms.nPCoresPerDie, 1);
+ 
+ 
+ 	/*
+ 	 * Compute the number of cores per die.
+ 	 */
+ 	topoParms.nLCoresPerDie = topoParms.nCoresSharingLLC;
+-	topoParms.nPCoresPerDie = (topoParms.maxSharingLLC / topoParms.nPThreadsPerCore);
+ 
+ 	/*
+ 	 * Compute the number of threads per die.
+@@ -226,6 +272,13 @@ initTopoParms(void)
+ 	topoParms.nLThreadsPerPackage = topoParms.nLThreadsPerCore * topoParms.nLCoresPerPackage;
+ 	topoParms.nPThreadsPerPackage = topoParms.nPThreadsPerCore * topoParms.nPCoresPerPackage;
+ 
++	/* Not all cores have as many threads if the CPU has two kinds of them. */
++	topoParms.nLThreadsPerPackage = cpuinfo->thread_count;
++	if (topoParms.nLDiesPerPackage == 1) {
++		topoParms.nLThreadsPerDie = cpuinfo->thread_count;
++	}
++	initTopoShifts(cpuinfo);
++
+ 	TOPO_DBG("\nCache Topology Parameters:\n");
+ 	TOPO_DBG("\tLLC Depth:           %d\n", topoParms.LLCDepth);
+ 	TOPO_DBG("\tCores Sharing LLC:   %d\n", topoParms.nCoresSharingLLC);
+@@ -382,7 +435,7 @@ x86_core_alloc(int cpu)
+ 		}
+ 	}
+ 
+-	core->pcore_num = cpup->cpu_phys_number / topoParms.nPThreadsPerCore;
++	core->pcore_num = cpup->cpu_phys_number >> topoCoreShift;
+ 	core->lcore_num = core->pcore_num % topoParms.nPCoresPerPackage;
+ 
+ 	core->flags = X86CORE_FL_PRESENT | X86CORE_FL_READY
+@@ -409,7 +462,7 @@ x86_package_find(int cpu)
+ 
+ 	cpup = cpu_datap(cpu);
+ 
+-	pkg_num = cpup->cpu_phys_number / topoParms.nPThreadsPerPackage;
++	pkg_num = cpup->cpu_phys_number >> topoPackageShift;
+ 
+ 	pkg = x86_pkgs;
+ 	while (pkg != NULL) {
+@@ -432,7 +485,7 @@ x86_die_find(int cpu)
+ 
+ 	cpup = cpu_datap(cpu);
+ 
+-	die_num = cpup->cpu_phys_number / topoParms.nPThreadsPerDie;
++	die_num = cpup->cpu_phys_number >> topoDieShift;
+ 
+ 	pkg = x86_package_find(cpu);
+ 	if (pkg == NULL) {
+@@ -460,7 +513,7 @@ x86_core_find(int cpu)
+ 
+ 	cpup = cpu_datap(cpu);
+ 
+-	core_num = cpup->cpu_phys_number / topoParms.nPThreadsPerCore;
++	core_num = cpup->cpu_phys_number >> topoCoreShift;
+ 
+ 	die = x86_die_find(cpu);
+ 	if (die == NULL) {
+@@ -528,7 +581,7 @@ x86_die_alloc(int cpu)
+ 		}
+ 	}
+ 
+-	die->pdie_num = cpup->cpu_phys_number / topoParms.nPThreadsPerDie;
++	die->pdie_num = cpup->cpu_phys_number >> topoDieShift;
+ 
+ 	die->ldie_num = num_dies;
+ 	atomic_incl((long *) &num_dies, 1);
+@@ -569,7 +622,7 @@ x86_package_alloc(int cpu)
+ 		}
+ 	}
+ 
+-	pkg->ppkg_num = cpup->cpu_phys_number / topoParms.nPThreadsPerPackage;
++	pkg->ppkg_num = cpup->cpu_phys_number >> topoPackageShift;
+ 
+ 	pkg->lpkg_num = topoParms.nPackages;
+ 	atomic_incl((long *) &topoParms.nPackages, 1);
+@@ -1037,7 +1090,7 @@ x86_validate_topology(void)
+ 	 */
+ 	nCPUs = topoParms.nPackages * topoParms.nLThreadsPerPackage;
+ 	if (nCPUs != real_ncpus) {
+-		panic("x86_validate_topology() %d threads but %d registered from MADT",
++		kprintf("x86_validate_topology() %d threads but %d registered from MADT\n",
+ 		    nCPUs, real_ncpus);
+ 	}
+ 
+@@ -1083,7 +1136,7 @@ x86_validate_topology(void)
+ 			TOPO_DBG("\n");
+ 
+ 			if (nCores != topoParms.nLCoresPerDie) {
+-				panic("Should have %d Cores, but only found %d for Die %d",
++				kprintf("Should have %d Cores, but only found %d for Die %d\n",
+ 				    topoParms.nLCoresPerDie, nCores, die->pdie_num);
+ 			}
+ 
+@@ -1109,7 +1162,7 @@ x86_validate_topology(void)
+ 			TOPO_DBG("\n");
+ 
+ 			if (nCPUs != topoParms.nLThreadsPerDie) {
+-				panic("Should have %d Threads, but only found %d for Die %d",
++				kprintf("Should have %d Threads, but only found %d for Die %d\n",
+ 				    topoParms.nLThreadsPerDie, nCPUs, die->pdie_num);
+ 			}
+ 
+@@ -1118,7 +1171,7 @@ x86_validate_topology(void)
+ 		}
+ 
+ 		if (nDies != topoParms.nLDiesPerPackage) {
+-			panic("Should have %d Dies, but only found %d for package %d",
++			kprintf("Should have %d Dies, but only found %d for package %d\n",
+ 			    topoParms.nLDiesPerPackage, nDies, pkg->lpkg_num);
+ 		}
+ 
+@@ -1161,7 +1214,7 @@ x86_validate_topology(void)
+ 			TOPO_DBG("\n");
+ 
+ 			if (nCPUs != topoParms.nLThreadsPerCore) {
+-				panic("Should have %d Threads, but only found %d for Core %d",
++				kprintf("Should have %d Threads, but only found %d for Core %d\n",
+ 				    topoParms.nLThreadsPerCore, nCPUs, core->pcore_num);
+ 			}
+ 			nCores += 1;
+@@ -1169,7 +1222,7 @@ x86_validate_topology(void)
+ 		}
+ 
+ 		if (nCores != topoParms.nLCoresPerPackage) {
+-			panic("Should have %d Cores, but only found %d for package %d",
++			kprintf("Should have %d Cores, but only found %d for package %d\n",
+ 			    topoParms.nLCoresPerPackage, nCores, pkg->lpkg_num);
+ 		}
+ 
+@@ -1194,7 +1247,7 @@ x86_validate_topology(void)
+ 		}
+ 
+ 		if (nCPUs != topoParms.nLThreadsPerPackage) {
+-			panic("Should have %d Threads, but only found %d for package %d",
++			kprintf("Should have %d Threads, but only found %d for package %d\n",
+ 			    topoParms.nLThreadsPerPackage, nCPUs, pkg->lpkg_num);
+ 		}
+ 
