@@ -30,17 +30,39 @@ Keyboards, mice, touchpads and the like are in `/dev/input` with the interface o
 - `console.c` types on the text console, with the US layout, while no program has a device in `/dev/input` open.
 - `ps2.c` attaches PS/2 keyboards and mice to the controller that PDACPIPlatform finds.
 - Patch 0008 ends each group of events with the value that Linux uses. libinput ignored everything from touchpads without it.
+- [I2C](#touchpads-and-touchscreens-on-i2c) devices have a bus of their own, `i2c.c`.
 
 | Drivers | Devices | State |
 | --- | --- | --- |
 | hkbd, hms | USB keyboards and mice | Work, including unplugging them while in use |
 | atkbd, psm | PS/2 keyboards, mice and touchpads | Work with QEMU's keyboard and mouse |
 | hmt, hconf, bcm5974 | USB touchpads and touchscreens, and Apple's touchpads | Only built |
+| ig4, iichid, with hmt and hconf | Touchpads and touchscreens connected through I2C, as in most recent laptops | [Work with simulated devices](#touchpads-and-touchscreens-on-i2c), not tried on real hardware |
+| ietp | Elan's I2C touchpads that do not follow Microsoft's standard | Only built |
 | hpen, hcons, hsctrl | USB pens, media keys and power keys | Only built |
 | hgame, ps4dshock, ps5dsense, xb360gp | Game controllers | Only built |
 
-- Touchpads and touchscreens connected through I2C, as in most recent laptops, do not work, nor do Apple's touchpads from before 2008.
+- Apple's touchpads from before 2008 do not work.
 - Workarounds that FreeBSD applies to the PS/2 controllers of some older Chromebooks and ThinkPads are left out.
+
+### Touchpads and touchscreens on I2C
+
+ig4 drives the I2C controllers of Intel's and AMD's chipsets, and iichid the devices that speak HID over I2C. They feed the same drivers as USB devices. PureDarwin has drivers for this too, but those lead to Apple's HID classes instead of `/dev/input`, and need two more extensions.
+
+- PDACPIPlatform finds the devices through ACPI, turns them on, and describes them to `i2c.c`, which stands in for FreeBSD's I2C bus and for ACPICA. Only controllers with such a device are used.
+- Interrupts come from the I/O APIC or a pin of a GPIO controller: AMD's through PureDarwin's driver, and Intel's through [OpenBSD's drivers](extensions.md#gpio-controllers).
+- Devices whose interrupt cannot be used are asked for input 80 times a second while touched, and 10 times otherwise. Patch 0009 also does this if a device does not answer its reset with an interrupt within 5 seconds, as when the firmware describes the interrupt wrongly. Starting takes that much longer then.
+- Controllers on PCI are only found on its first bus, where Intel's are. Those of other manufacturers do not work.
+- The log says that the controller uses MSI, which is a mistake in FreeBSD's message.
+
+No real hardware has been tried. QEMU has no such devices, so they were tested with a model added to it for this purpose, which has the registers of the controllers, a bus at 400 kHz, and the descriptors of a Synaptics touchpad and an Elan touchscreen. libinput saw moving, tapping with one and two fingers, scrolling, clicking and touching with two fingers in each of these cases:
+
+| Controller | Interrupt |
+| --- | --- |
+| Intel's (Sunrise Point) on PCI | Intel's GPIO controller (Sunrise Point-LP), the I/O APIC, none, and one that never fires |
+| AMD's (AMDI0010), described by ACPI | AMD's GPIO controller, and the I/O APIC |
+
+The other controllers that ig4 knows, and OpenBSD's GPIO drivers for Atoms, have only been built.
 
 ## USB and raw HID devices
 

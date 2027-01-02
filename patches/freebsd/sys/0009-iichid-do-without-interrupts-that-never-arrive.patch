@@ -1,0 +1,20 @@
+Ask an I2C HID device for input regularly if its interrupts do not arrive, as when the firmware describes them wrongly.
+It is expected to answer its reset with one. The driver only did this if it could not ask for interrupts.
+---
+--- a/sys/dev/iicbus/iichid.c
++++ b/sys/dev/iicbus/iichid.c
+@@ -1228,6 +1228,14 @@
+ 				    "Reset timeout expired\n");
+ 		}
+ 		mtx_unlock(&sc->mtx);
++#ifdef IICHID_SAMPLING
++		if (!sc->reset_acked) {
++			device_printf(sc->dev, "Using sampling mode\n");
++			iichid_teardown_interrupt(sc);
++			sc->sampling_rate_slow = IICHID_SAMPLING_RATE_SLOW;
++			sc->reset_acked = true;
++		}
++#endif
+ 	}
+ 
+ 	child = device_add_child(dev, "hidbus", DEVICE_UNIT_ANY);

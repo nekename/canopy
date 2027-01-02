@@ -1,0 +1,705 @@
+Describe HID devices on I2C buses to the drivers that Canopy takes from FreeBSD, instead of in the way of a device tree,
+and turn them on. Their interrupts can come from the I/O APIC, AMD GPIO controllers, which other pins than those with ACPI
+events can use now, and the GPIO controllers that Canopy has drivers for from OpenBSD.
+---
+--- a/PDACPIGPIO.cpp
++++ b/PDACPIGPIO.cpp
+@@ -1,6 +1,7 @@
+ // Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
+ // events that reach ACPI through a pin of AMD's GPIO controller (ACPI 6.5, 5.6.5.3), on most AMD laptops the power
+-// button is one. Its _AEI lists the pins, and _Exx, _Lxx or _EVT is run when one fires. Register layout from the
++// button is one. Its _AEI lists the pins, and _Exx, _Lxx or _EVT is run when one fires. Other pins carry the interrupts
++// of devices, such as touchpads, which claim them. Register layout from the
+ // GPIO chapter of AMD's public processor programming references
+ 
+ #include <IOKit/IOLib.h>
+@@ -16,6 +17,7 @@
+ }
+ 
+ #include "PDACPIPlatformExpert.h"
++#include "PDACPIGPIO.h"
+ 
+ extern "C" void kprintf(const char *fmt, ...);
+ bool pd_acpi_key_log(void);
+@@ -52,6 +54,8 @@
+     bool off;               // it fired too often
+     volatile bool pending;
+     char method[5];         // _Exx or _Lxx, empty for _EVT
++    void (*handler)(void *);    // of the device that claimed it
++    void *arg;
+     UInt32 fired;
+     uint64_t since;
+ };
+@@ -62,10 +66,11 @@
+ static PDGPIOPin sPins[kMaxPins];
+ static unsigned sPinCount;
+ static UInt32 sGsi, sIrqFlags;
+-static bool sHaveIrq;
++static bool sHaveIrq, sInterruptOn;
+ static UInt32 sStray;
+ static uint64_t sStraySince, sSecond;
+ static IOSimpleLock *sLock;
++static IOLock *sClaimLock;
+ static thread_call_t sEventCall, sAttachCall;
+ static IOService *sExpert, *sNub;
+ 
+@@ -87,6 +92,8 @@
+ static void gpio_interrupt(OSObject *, void *, IOService *, int)
+ {
+     bool any = false, ours = false;
++    PDGPIOPin *fired[kMaxPins];
++    unsigned firedCount = 0;
+ 
+     IOSimpleLockLock(sLock);
+     uint64_t status = (uint64_t)rd(kStatusReg + 4) << 32 | rd(kStatusReg);
+@@ -107,6 +114,13 @@
+                 if (sPins[i].pin == pin)
+                     p = &sPins[i];
+             }
++            if (p != NULL && p->handler != NULL) {
++                if (p->level)
++                    v &= ~kPinInterruptOn;
++                wr(pin * 4, v);
++                fired[firedCount++] = p;
++                continue;
++            }
+             // nobody here serves this pin, left on it would keep the line asserted
+             if (p == NULL || p->off) {
+                 wr(pin * 4, v & ~kPinInterruptOn);
+@@ -126,6 +140,9 @@
+     bool stray = !any && too_often(&sStray, &sStraySince, kMaxStrayRate);
+     IOSimpleLockUnlock(sLock);
+ 
++    for (unsigned i = 0; i < firedCount; i++)
++        fired[i]->handler(fired[i]->arg);
++
+     // the line is held by something else that has no driver
+     if (stray && sNub != NULL) {
+         sNub->disableInterrupt(0);
+@@ -205,6 +222,47 @@
+     return 0;
+ }
+ 
++void pd_gpio_connection(const uacpi_resource_gpio_connection *g, unsigned index, PDGPIOConnection *c)
++{
++    c->controller = UACPI_NULL;
++    c->pin = g->pin_table[index];
++    c->debounce = g->debounce_timeout;
++    c->level = g->intr.triggering == UACPI_TRIGGERING_LEVEL;
++    c->polarity = g->intr.polarity;
++    c->pull = g->pull_configuration;
++}
++
++// programmed with its interrupt off, which is turned on once the pin has settled
++static UInt32 configure(const PDGPIOConnection *c)
++{
++    UInt32 v = rd(c->pin * 4) &
++        ~(kPinStatus | kPinInterruptOn | kPinLevel | kPinActiveLow | kPinActiveBoth | kPinOutputOn);
++
++    if (c->level)
++        v |= kPinLevel;
++    if (c->polarity == UACPI_POLARITY_ACTIVE_LOW)
++        v |= kPinActiveLow;
++    else if (c->polarity == UACPI_POLARITY_ACTIVE_BOTH)
++        v |= kPinActiveBoth;
++    if (c->pull != UACPI_PIN_CONFIG_DEFAULT) {
++        v &= ~(kPinPullUp | kPinPullDown);
++        if (c->pull == UACPI_PIN_CONFIG_PULL_UP)
++            v |= kPinPullUp;
++        else if (c->pull == UACPI_PIN_CONFIG_PULL_DOWN)
++            v |= kPinPullDown;
++    }
++    // without a time in the descriptor the firmware's own setting stays
++    if (c->debounce != 0)
++        v = (v & ~kPinDebounceMask) | debounce_bits(c->debounce);
++    wr(c->pin * 4, v);
++    return v;
++}
++
++static bool pin_exists(UInt32 pin)
++{
++    return pin != kMasterPin && pin * 4 + 4 <= sLength && !(pin * 4 >= kStatusReg && pin * 4 < kStatusReg + 8);
++}
++
+ static uacpi_iteration_decision add_pin(void *, uacpi_resource *res)
+ {
+     if (res->type != UACPI_RESOURCE_TYPE_GPIO_CONNECTION)
+@@ -216,7 +274,7 @@
+ 
+     for (unsigned i = 0; i < g->pin_table_length && sPinCount < kMaxPins; i++) {
+         UInt16 pin = g->pin_table[i];
+-        if (pin == kMasterPin || pin * 4u + 4 > sLength || (pin * 4u >= kStatusReg && pin * 4u < kStatusReg + 8)) {
++        if (!pin_exists(pin)) {
+             kprintf("PDACPIGPIO: no pin %u here\n", pin);
+             continue;
+         }
+@@ -235,26 +293,10 @@
+             }
+         }
+ 
+-        // programmed with its interrupt off, gpio_attach turns all of them on once the pins have settled
++        PDGPIOConnection c;
+         UInt32 was = rd(pin * 4);
+-        UInt32 v = was & ~(kPinStatus | kPinInterruptOn | kPinLevel | kPinActiveLow | kPinActiveBoth | kPinOutputOn);
+-        if (p->level)
+-            v |= kPinLevel;
+-        if (g->intr.polarity == UACPI_POLARITY_ACTIVE_LOW)
+-            v |= kPinActiveLow;
+-        else if (g->intr.polarity == UACPI_POLARITY_ACTIVE_BOTH)
+-            v |= kPinActiveBoth;
+-        if (g->pull_configuration != UACPI_PIN_CONFIG_DEFAULT) {
+-            v &= ~(kPinPullUp | kPinPullDown);
+-            if (g->pull_configuration == UACPI_PIN_CONFIG_PULL_UP)
+-                v |= kPinPullUp;
+-            else if (g->pull_configuration == UACPI_PIN_CONFIG_PULL_DOWN)
+-                v |= kPinPullDown;
+-        }
+-        // without a time in the descriptor the firmware's own setting stays
+-        if (g->debounce_timeout != 0)
+-            v = (v & ~kPinDebounceMask) | debounce_bits(g->debounce_timeout);
+-        wr(pin * 4, v);
++        pd_gpio_connection(g, i, &c);
++        UInt32 v = configure(&c);
+         sPinCount++;
+         kprintf("PDACPIGPIO: pin %u %s, active %s, runs %s, register 0x%08x, was 0x%08x\n", pin,
+                 p->level ? "level" : "edge", v & kPinActiveBoth ? "both" : v & kPinActiveLow ? "low" : "high",
+@@ -292,8 +334,10 @@
+ }
+ 
+ // registerInterrupt waits for the ioapic's controller, so it has a thread of its own
+-static void gpio_attach(thread_call_param_t, thread_call_param_t)
++static void attach_once(void)
+ {
++    if (sNub != NULL)
++        return;
+     IOService *nub = new IOService;
+ 
+     if (nub == NULL || !nub->init()) {
+@@ -320,21 +364,73 @@
+     wr(kMasterReg, rd(kMasterReg) | kMasterEOI);
+     IOSimpleLockUnlockEnableInterrupt(sLock, s);
+     r = nub->enableInterrupt(0);
++    sInterruptOn = r == kIOReturnSuccess;
+     kprintf("PDACPIGPIO: %u event pins on gsi %u, flags 0x%x: 0x%x\n", sPinCount, sGsi, sIrqFlags, r);
+ }
+ 
++static void gpio_attach(thread_call_param_t, thread_call_param_t)
++{
++    IOLockLock(sClaimLock);
++    attach_once();
++    IOLockUnlock(sClaimLock);
++}
++
++bool pd_gpio_claim(const PDGPIOConnection *c, void (*handler)(void *), void *arg)
++{
++    if (sNode == UACPI_NULL || c->controller != sNode)
++        return pd_gpio_claim_openbsd(c, handler, arg);
++    if (!pin_exists(c->pin))
++        return false;
++
++    IOLockLock(sClaimLock);
++    attach_once();
++    IOInterruptState s = IOSimpleLockLockDisableInterrupt(sLock);
++    PDGPIOPin *p = NULL;
++    for (unsigned i = 0; i < sPinCount && p == NULL; i++) {
++        if (sPins[i].pin == c->pin)
++            p = &sPins[i];
++    }
++    bool ok = sInterruptOn && (p != NULL ? p->handler != NULL : sPinCount < kMaxPins);
++    if (ok) {
++        if (p == NULL)
++            p = &sPins[sPinCount];
++        p->pin = c->pin;
++        p->level = c->level;
++        p->arg = arg;
++        p->handler = handler;
++        configure(c);
++        if (p == &sPins[sPinCount])
++            sPinCount++;
++    }
++    IOSimpleLockUnlockEnableInterrupt(sLock, s);
++    IOLockUnlock(sClaimLock);
++    return ok;
++}
++
++void pd_gpio_enable(const PDGPIOConnection *c, bool on)
++{
++    if (c->controller != sNode) {
++        pd_gpio_enable_openbsd(c, on);
++        return;
++    }
++    IOInterruptState s = IOSimpleLockLockDisableInterrupt(sLock);
++    UInt32 v = rd(c->pin * 4u) & ~(kPinInterruptOn | kPinStatus);
++    // an edge that came meanwhile still counts, a level is there again if it is real
++    if (on)
++        v |= kPinInterruptOn | (c->level ? kPinStatus : 0);
++    wr(c->pin * 4u, v);
++    IOSimpleLockUnlockEnableInterrupt(sLock, s);
++}
++
+ static uacpi_iteration_decision found_controller(void *, uacpi_namespace_node *node, uacpi_u32)
+ {
+     PDGPIORegs regs = { 0, 0 };
+-    uacpi_namespace_node *aei = UACPI_NULL;
+     uacpi_u32 sta = 0xF;
+ 
+     if (sNode != UACPI_NULL)
+         return UACPI_ITERATION_DECISION_BREAK;
+     if (uacpi_eval_sta(node, &sta) == UACPI_STATUS_OK && !(sta & 1))
+         return UACPI_ITERATION_DECISION_CONTINUE;
+-    if (uacpi_namespace_node_find(node, "_AEI", &aei) != UACPI_STATUS_OK)
+-        return UACPI_ITERATION_DECISION_CONTINUE;
+     uacpi_for_each_device_resource(node, "_CRS", find_regs, &regs);
+     if (regs.base == 0 || regs.length < kStatusReg + 8 || !sHaveIrq) {
+         kprintf("PDACPIGPIO: controller without registers or interrupt\n");
+@@ -368,7 +464,8 @@
+     sLock = IOSimpleLockAlloc();
+     sEventCall = thread_call_allocate(gpio_events, NULL);
+     sAttachCall = thread_call_allocate(gpio_attach, NULL);
+-    if (sLock == NULL || sEventCall == NULL || sAttachCall == NULL)
++    sClaimLock = IOLockAlloc();
++    if (sLock == NULL || sClaimLock == NULL || sEventCall == NULL || sAttachCall == NULL)
+         return;
+     uacpi_find_devices("AMDI0030", found_controller, UACPI_NULL);
+     uacpi_find_devices("AMDI0031", found_controller, UACPI_NULL);
+--- a/PDACPIGPIO.h
++++ b/PDACPIGPIO.h
+@@ -0,0 +1,28 @@
++// Copyright (c) 2026 The PureDarwin Project, SPDX-License-Identifier: MPL-2.0 OR BSD-2-Clause
++// pins of GPIO controllers that carry the interrupts of devices
++#pragma once
++
++#include <IOKit/IOTypes.h>
++extern "C" {
++#include <uacpi/namespace.h>
++#include <uacpi/resources.h>
++}
++
++struct PDGPIOConnection {
++    uacpi_namespace_node *controller;
++    UInt16 pin, debounce;
++    bool level;
++    UInt8 polarity, pull;
++};
++
++// copies the description of one of a resource's pins, without its controller
++void pd_gpio_connection(const uacpi_resource_gpio_connection *g, unsigned index, PDGPIOConnection *c);
++
++// false if there is no driver for the controller. The handler runs in the interrupt, with the pin turned off if it is
++// of the level kind. The pin starts turned off
++bool pd_gpio_claim(const PDGPIOConnection *c, void (*handler)(void *), void *arg);
++void pd_gpio_enable(const PDGPIOConnection *c, bool on);
++
++// the same for the controllers other than AMD's, which Canopy has OpenBSD's drivers for
++bool pd_gpio_claim_openbsd(const PDGPIOConnection *c, void (*handler)(void *), void *arg);
++void pd_gpio_enable_openbsd(const PDGPIOConnection *c, bool on);
+--- a/PDACPII2C.cpp
++++ b/PDACPII2C.cpp
+@@ -6,8 +6,9 @@
+  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  */
+ 
+-// HID over I2C devices (PNP0C50) from the ACPI namespace, published the way a device tree describes them:
+-// a controller nub with its registers, and a child per device with reg, compatible and hid-descr-addr
++// HID over I2C devices (PNP0C50) from the ACPI namespace. Each is a PDACPII2CDevice, which says what it is called,
++// which controller it is on and where its descriptor is, and passes on its interrupt. Controllers that only ACPI knows
++// become platform devices. Those on PCI are found by their address, once the resource PDACPII2C is there
+ 
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IOPlatformExpert.h>
+@@ -21,6 +22,7 @@
+ }
+ 
+ #include "PDACPIPlatformExpert.h"
++#include "PDACPIGPIO.h"
+ 
+ extern "C" void kprintf(const char *fmt, ...);
+ 
+@@ -28,25 +30,130 @@
+ static const uacpi_u8 kHidI2cDsm[16] = { 0xF7, 0xF6, 0xDF, 0x3C, 0x67, 0x42, 0x55, 0x45,
+                                          0xAD, 0x05, 0xB3, 0x0A, 0x3D, 0x89, 0x38, 0xDE };
+ 
+-static IOService *sExpertNub;
++static PDACPIPlatformExpert *sExpertNub;
+ static OSArray *sNewControllers;
+ 
++// AppleAPIC's specifier flags (PICShared.h)
++enum { kIrqLevel = 0x01, kIrqActiveLow = 0x02, kIrqShareable = 0x04 };
++
+ struct pd_i2c_conn {
+     bool found;
+     uacpi_u16 addr;
+     uacpi_u32 speed;
+     char controller[128];
++    bool irq;
++    UInt32 gsi, irqFlags;
++    char gpioController[128];
++    PDGPIOConnection gpio;
+ };
+ 
++class PDACPII2CDevice : public IOService {
++    OSDeclareDefaultStructors(PDACPII2CDevice);
++
++public:
++    IOReturn registerInterrupt(int source, OSObject *target, IOInterruptAction handler, void *refCon) APPLE_KEXT_OVERRIDE;
++    IOReturn unregisterInterrupt(int source) APPLE_KEXT_OVERRIDE;
++    IOReturn getInterruptType(int source, int *type) APPLE_KEXT_OVERRIDE;
++    IOReturn enableInterrupt(int source) APPLE_KEXT_OVERRIDE;
++    IOReturn disableInterrupt(int source) APPLE_KEXT_OVERRIDE;
++
++    PDGPIOConnection fPin;  // without a controller, the interrupt is the ioapic's or there is none
++    OSObject *fTarget;
++    IOInterruptAction fHandler;
++    void *fRefCon;
++
++    static void fired(void *arg);
++};
++
++OSDefineMetaClassAndStructors(PDACPII2CDevice, IOService);
++
++void PDACPII2CDevice::fired(void *arg)
++{
++    PDACPII2CDevice *self = (PDACPII2CDevice *)arg;
++    self->fHandler(self->fTarget, self->fRefCon, self, 0);
++}
++
++IOReturn PDACPII2CDevice::registerInterrupt(int source, OSObject *target, IOInterruptAction handler, void *refCon)
++{
++    if (fPin.controller == UACPI_NULL)
++        return getProperty(gIOInterruptSpecifiersKey) ? IOService::registerInterrupt(source, target, handler, refCon)
++                                                      : kIOReturnNoInterrupt;
++    fTarget = target;
++    fHandler = handler;
++    fRefCon = refCon;
++    return pd_gpio_claim(&fPin, fired, this) ? kIOReturnSuccess : kIOReturnNoInterrupt;
++}
++
++IOReturn PDACPII2CDevice::unregisterInterrupt(int source)
++{
++    return fPin.controller == UACPI_NULL ? IOService::unregisterInterrupt(source) : disableInterrupt(source);
++}
++
++IOReturn PDACPII2CDevice::getInterruptType(int source, int *type)
++{
++    if (fPin.controller == UACPI_NULL)
++        return IOService::getInterruptType(source, type);
++    *type = fPin.level ? kIOInterruptTypeLevel : kIOInterruptTypeEdge;
++    return kIOReturnSuccess;
++}
++
++IOReturn PDACPII2CDevice::enableInterrupt(int source)
++{
++    if (fPin.controller == UACPI_NULL)
++        return IOService::enableInterrupt(source);
++    pd_gpio_enable(&fPin, true);
++    return kIOReturnSuccess;
++}
++
++IOReturn PDACPII2CDevice::disableInterrupt(int source)
++{
++    if (fPin.controller == UACPI_NULL)
++        return IOService::disableInterrupt(source);
++    pd_gpio_enable(&fPin, false);
++    return kIOReturnSuccess;
++}
++
+ struct pd_i2c_regs {
+     uacpi_u64 base;
+     uacpi_u64 length;
++    pd_i2c_conn irq;
+ };
+ 
++// level, low and shared as AppleAPIC takes them, for the first interrupt of a device
++static void pd_i2c_irq(pd_i2c_conn *c, const uacpi_resource *res)
++{
++    bool level, low;
++
++    if (c->irq || c->gpioController[0] != 0)
++        return;
++    if (res->type == UACPI_RESOURCE_TYPE_EXTENDED_IRQ && res->extended_irq.num_irqs > 0) {
++        c->gsi = res->extended_irq.irqs[0];
++        level = res->extended_irq.triggering == UACPI_TRIGGERING_LEVEL;
++        low = res->extended_irq.polarity == UACPI_POLARITY_ACTIVE_LOW;
++    } else if (res->type == UACPI_RESOURCE_TYPE_IRQ && res->irq.num_irqs > 0) {
++        c->gsi = res->irq.irqs[0];
++        level = res->irq.triggering == UACPI_TRIGGERING_LEVEL;
++        low = res->irq.polarity == UACPI_POLARITY_ACTIVE_LOW;
++    } else {
++        return;
++    }
++    c->irq = true;
++    c->irqFlags = kIrqShareable | (level ? kIrqLevel : 0) | (low ? kIrqActiveLow : 0);
++}
++
+ static uacpi_iteration_decision pd_i2c_conn_res(void *user, uacpi_resource *res)
+ {
+     pd_i2c_conn *c = (pd_i2c_conn *)user;
+ 
++    pd_i2c_irq(c, res);
++    if (res->type == UACPI_RESOURCE_TYPE_GPIO_CONNECTION && !c->irq && c->gpioController[0] == 0) {
++        const uacpi_resource_gpio_connection *g = &res->gpio_connection;
++        if (g->type == UACPI_GPIO_CONNECTION_INTERRUPT && g->pin_table_length > 0 && g->source.string != UACPI_NULL) {
++            pd_gpio_connection(g, 0, &c->gpio);
++            strlcpy(c->gpioController, g->source.string, sizeof(c->gpioController));
++        }
++    }
++
+     if (res->type != UACPI_RESOURCE_TYPE_SERIAL_I2C_CONNECTION || c->found)
+         return UACPI_ITERATION_DECISION_CONTINUE;
+     const uacpi_resource_i2c_connection *i2c = &res->i2c_connection;
+@@ -56,15 +163,16 @@
+     c->addr = i2c->slave_address;
+     c->speed = i2c->connection_speed;
+     strlcpy(c->controller, i2c->common.source.string, sizeof(c->controller));
+-    return UACPI_ITERATION_DECISION_BREAK;
++    return UACPI_ITERATION_DECISION_CONTINUE;
+ }
+ 
+ static uacpi_iteration_decision pd_i2c_mmio_res(void *user, uacpi_resource *res)
+ {
+     pd_i2c_regs *r = (pd_i2c_regs *)user;
+ 
++    pd_i2c_irq(&r->irq, res);
+     if (r->base != 0)
+-        return UACPI_ITERATION_DECISION_BREAK;
++        return UACPI_ITERATION_DECISION_CONTINUE;
+     if (res->type == UACPI_RESOURCE_TYPE_FIXED_MEMORY32) {
+         r->base = res->fixed_memory32.address;
+         r->length = res->fixed_memory32.length;
+@@ -113,14 +221,49 @@
+     }
+ }
+ 
+-static void pd_set_u32(IORegistryEntry *e, const char *key, uacpi_u64 v)
++// turns on a device that the firmware left off
++static void pd_power_on(uacpi_namespace_node *node)
+ {
+-    UInt32 x = (UInt32)v;
+-    pd_set_data(e, key, &x, sizeof(x));
++    uacpi_object *needs = UACPI_NULL;
++    uacpi_object_array list;
++
++    if (uacpi_eval_simple_package(node, "_PR0", &needs) == UACPI_STATUS_OK) {
++        if (uacpi_object_get_package(needs, &list) == UACPI_STATUS_OK) {
++            for (uacpi_size i = 0; i < list.count; i++) {
++                uacpi_namespace_node *power = UACPI_NULL;
++                if (uacpi_object_is_aml_namepath(list.objects[i]) &&
++                    uacpi_object_resolve_as_aml_namepath(list.objects[i], node, &power) == UACPI_STATUS_OK)
++                    uacpi_execute_simple(power, "_ON");
++            }
++        }
++        uacpi_object_unref(needs);
++    }
++    uacpi_execute_simple(node, "_PS0");
+ }
+ 
+-// one nub per controller, found again by its ACPI path when a second device sits on the same bus
+-static IOService *pd_i2c_controller(uacpi_namespace_node *ctrl, const char *path)
++// the counts for the clock's high and low times and the data hold time, which are particular to a board
++static void pd_i2c_timings(IORegistryEntry *e, uacpi_namespace_node *ctrl, const char *method)
++{
++    uacpi_object *package = UACPI_NULL;
++    uacpi_object_array list;
++    UInt16 counts[3];
++    unsigned n = 0;
++
++    if (uacpi_eval_simple_package(ctrl, method, &package) != UACPI_STATUS_OK)
++        return;
++    if (uacpi_object_get_package(package, &list) == UACPI_STATUS_OK && list.count == 3) {
++        uacpi_u64 v;
++        while (n < 3 && uacpi_object_get_integer(list.objects[n], &v) == UACPI_STATUS_OK)
++            counts[n++] = (UInt16)v;
++    }
++    if (n == 3)
++        pd_set_data(e, method, counts, sizeof(counts));
++    uacpi_object_unref(package);
++}
++
++// one nub per controller, found again by its ACPI path when a second device sits on the same bus. False for those
++// without registers of their own, which are on PCI
++static bool pd_i2c_controller(uacpi_namespace_node *ctrl, const char *path)
+ {
+     OSIterator *it = sExpertNub->getChildIterator(gIOServicePlane);
+     IORegistryEntry *e;
+@@ -135,17 +278,15 @@
+     }
+     OSSafeReleaseNULL(it);
+     if (nub)
+-        return nub;
++        return true;
+ 
+-    pd_i2c_regs regs = { 0, 0 };
++    pd_i2c_regs regs = {};
+     uacpi_id_string *hid = UACPI_NULL;
+     char name[16] = "i2c";
+ 
+     uacpi_for_each_device_resource(ctrl, "_CRS", pd_i2c_mmio_res, &regs);
+-    if (regs.base == 0 || regs.length == 0) {
+-        kprintf("PDACPIPlatform: i2c controller %s has no registers\n", path);
+-        return NULL;
+-    }
++    if (regs.base == 0 || regs.length == 0)
++        return false;
+     if (uacpi_eval_hid(ctrl, &hid) == UACPI_STATUS_OK) {
+         strlcpy(name, hid->value, sizeof(name));
+         uacpi_free_id_string(hid);
+@@ -154,10 +295,9 @@
+     IOPlatformDevice *dev = new IOPlatformDevice;
+     if (dev == NULL || !dev->init()) {
+         OSSafeReleaseNULL(dev);
+-        return NULL;
++        return true;
+     }
+     dev->setName(name);
+-    dev->setName(name, gIODTPlane);
+     dev->setProperty("acpi-path", path);
+     pd_set_data(dev, "compatible", name, (unsigned)strlen(name) + 1);
+     IODeviceMemory *mem = IODeviceMemory::withRange((IOPhysicalAddress)regs.base, (IOPhysicalLength)regs.length);
+@@ -167,23 +307,30 @@
+         OSSafeReleaseNULL(ranges);
+         mem->release();
+     }
++    if (regs.irq.irq)
++        sExpertNub->setNubInterruptVector(dev, regs.irq.gsi, regs.irq.irqFlags);
+     if (!dev->attach(sExpertNub)) {
+         dev->release();
+-        return NULL;
++        return true;
+     }
+     kprintf("PDACPIPlatform: i2c controller %s (%s) regs 0x%llx+0x%llx\n", path, name, regs.base, regs.length);
+     if (sNewControllers)
+         sNewControllers->setObject(dev);
+     dev->release();
+-    return dev;
++    return true;
+ }
+ 
++// touchpads of Chromebooks, whose descriptor is always in the same place
++static const uacpi_char *const kElan[] = { "ELAN0000", UACPI_NULL };
++
+ static uacpi_iteration_decision pd_found_i2c_hid(void *, uacpi_namespace_node *node, uacpi_u32)
+ {
+     pd_i2c_conn conn;
+     uacpi_u32 sta = 0;
+-    uacpi_u64 descr = 0;
++    uacpi_u64 descr = 0, adr = 0;
+     uacpi_namespace_node *ctrl = UACPI_NULL;
++    uacpi_id_string *id = UACPI_NULL;
++    PDACPII2CDevice *dev;
+     const uacpi_char *path = uacpi_namespace_node_generate_absolute_path(node);
+ 
+     bzero(&conn, sizeof(conn));
+@@ -194,7 +341,9 @@
+         kprintf("PDACPIPlatform: %s has no I2C connection\n", path);
+         goto out;
+     }
+-    if (!pd_i2c_hid_descr(node, &descr)) {
++    if (uacpi_device_matches_pnp_id(node, kElan)) {
++        descr = 1;
++    } else if (!pd_i2c_hid_descr(node, &descr)) {
+         kprintf("PDACPIPlatform: %s has no HID descriptor address\n", path);
+         goto out;
+     }
+@@ -203,27 +352,42 @@
+         goto out;
+     }
+ 
+-    {
+-        IOService *bus = pd_i2c_controller(ctrl, conn.controller);
+-        if (bus == NULL)
+-            goto out;
+-
+-        // a device tree child of the controller, which PDI2CController::publishDevices turns into a nub
+-        IORegistryEntry *child = new IORegistryEntry;
+-        if (child && child->init()) {
+-            static const char compat[] = "hid-over-i2c";
+-            child->setName("hid", gIODTPlane);
+-            pd_set_data(child, "compatible", compat, sizeof(compat));
+-            pd_set_u32(child, "reg", conn.addr);
+-            pd_set_u32(child, "hid-descr-addr", descr);
+-            pd_set_u32(child, "clock-frequency", conn.speed);
+-            child->setProperty("acpi-path", path);
+-            child->attachToParent(bus, gIODTPlane);
+-            kprintf("PDACPIPlatform: %s HID over I2C at 0x%02x on %s, descriptor at 0x%llx, %u Hz\n",
+-                    path, conn.addr, conn.controller, descr, conn.speed);
+-        }
+-        OSSafeReleaseNULL(child);
++    dev = OSTypeAlloc(PDACPII2CDevice);
++    if (dev == NULL || !dev->init()) {
++        OSSafeReleaseNULL(dev);
++        goto out;
++    }
++    if (uacpi_eval_hid(node, &id) == UACPI_STATUS_OK) {
++        dev->setName(id->value);
++        uacpi_free_id_string(id);
++    }
++    if (uacpi_eval_uid(node, &id) == UACPI_STATUS_OK) {
++        dev->setProperty("uid", id->value);
++        uacpi_free_id_string(id);
+     }
++    dev->setProperty("acpi-path", path);
++    dev->setProperty("i2c-address", conn.addr, 32);
++    dev->setProperty("hid-descr-addr", descr, 32);
++    dev->setProperty("controller", conn.controller);
++    pd_i2c_timings(dev, ctrl, "SSCN");
++    pd_i2c_timings(dev, ctrl, "FMCN");
++    if (conn.irq)
++        sExpertNub->setNubInterruptVector(dev, conn.gsi, conn.irqFlags);
++    else if (conn.gpioController[0] != 0 &&
++             uacpi_namespace_node_find(UACPI_NULL, conn.gpioController, &conn.gpio.controller) == UACPI_STATUS_OK)
++        dev->fPin = conn.gpio;
++
++    pd_power_on(ctrl);
++    pd_power_on(node);
++    // most of intel's are on pci, always on its first bus
++    if (!pd_i2c_controller(ctrl, conn.controller) &&
++        uacpi_eval_simple_integer(ctrl, "_ADR", &adr) == UACPI_STATUS_OK)
++        dev->setProperty("pci-address", adr, 32);
++    dev->attach(sExpertNub);
++    kprintf("PDACPIPlatform: %s HID over I2C at 0x%02x on %s, descriptor at 0x%llx, %u Hz, %s %u\n", path, conn.addr,
++            conn.controller, descr, conn.speed, conn.irq ? "gsi" : dev->fPin.controller ? "pin" : "no interrupt",
++            conn.irq ? conn.gsi : conn.gpio.pin);
++    dev->release();
+ out:
+     uacpi_free_absolute_path(path);
+     return UACPI_ITERATION_DECISION_CONTINUE;
+@@ -232,10 +396,13 @@
+ // controllers are registered after every device is attached, so a driver sees all its children at start
+ void pd_acpi_publish_i2c_hid(IOService *expert)
+ {
+-    sExpertNub = expert;
++    static const uacpi_char *const ids[] = { "PNP0C50", "ACPI0C50", "ELAN0000", UACPI_NULL };
++
++    sExpertNub = OSDynamicCast(PDACPIPlatformExpert, expert);
++    if (sExpertNub == NULL)
++        return;
+     sNewControllers = OSArray::withCapacity(2);
+-    uacpi_find_devices("PNP0C50", pd_found_i2c_hid, UACPI_NULL);
+-    uacpi_find_devices("ACPI0C50", pd_found_i2c_hid, UACPI_NULL);
++    uacpi_find_devices_at(uacpi_namespace_root(), ids, pd_found_i2c_hid, UACPI_NULL);
+ 
+     for (unsigned i = 0; sNewControllers && i < sNewControllers->getCount(); i++) {
+         IOService *dev = OSDynamicCast(IOService, sNewControllers->getObject(i));
+@@ -243,4 +410,5 @@
+             dev->registerService();
+     }
+     OSSafeReleaseNULL(sNewControllers);
++    IOService::publishResource("PDACPII2C");
+ }
+--- a/PDACPIPower.cpp
++++ b/PDACPIPower.cpp
+@@ -209,13 +209,13 @@
+     }
+ #endif
+     uacpi_find_devices("PNP0C0C", pd_found_button, UACPI_NULL);
+-    pd_acpi_publish_i2c_hid(sExpert);
+     pd_acpi_publish_spi(sExpert);
+     uacpi_finalize_gpe_initialization();
+     pd_acpi_ec_start();
+     pd_acpi_battery_start(sExpert);
+     pd_acpi_video_start(sExpert);
+     pd_acpi_gpio_start(sExpert);
++    pd_acpi_publish_i2c_hid(sExpert);    // its devices may claim pins
+ 
+     sNamespaceReady = true;
+     kprintf("PDACPIPlatform: acpi namespace up\n");

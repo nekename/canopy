@@ -189,7 +189,7 @@ pkg remove neovim         # remove it</pre>
 				secrets off it.
 			</li>
 			<li><strong>Keep backups.</strong> This is an early system with its own kernel and drivers.</li>
-			<li><strong>Laptops</strong> cannot sleep, have no Bluetooth, and many have touchpads that do not work.</li>
+			<li><strong>Laptops</strong> cannot sleep and have no Bluetooth, and their touchpads have not been tried on real hardware.</li>
 			<li>
 				<strong>Videos</strong> in H.264 and HEVC, as in most MP4 files, do not play in Canopy’s own player because of patents.
 				Firefox plays H.264.

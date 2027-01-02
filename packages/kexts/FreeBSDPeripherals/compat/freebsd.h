@@ -402,6 +402,7 @@ typedef int bus_get_device_path_t(device_t dev, device_t child, const char *loca
 
 // What only input devices use.
 #define bitcount(value) __builtin_popcount(value)
+#define SYSCTL_ADD_U32(...)
 #define SYSCTL_ADD_U64(...)
 #define microuptime(tv) getmicrouptime(tv)
 #define kdb_active 0

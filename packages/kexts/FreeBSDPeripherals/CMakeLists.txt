@@ -8,6 +8,10 @@ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include/dev)
 file(CREATE_LINK ${FREEBSD}/dev/usb ${CMAKE_CURRENT_BINARY_DIR}/include/dev/usb SYMBOLIC)
 # FreeBSD generates this from the kernel's configuration.
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/opt_platform.h CONTENT "")
+# compat/i2c.h has what the I2C drivers need of these.
+foreach(header bus_if device_if pci_if opt_acpi contrib/dev/acpica/include/acpi contrib/dev/acpica/include/accommon dev/acpica/acpivar)
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/include/${header}.h CONTENT "")
+endforeach()
 
 # Network adapters on USB, and the transceivers that they may have
 foreach(name aue axe axge cdce cdceem cue ipheth kue mos muge rue smsc udav ure urndis)
@@ -42,6 +46,7 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${CMAKE_CURRENT_SOURCE_DIR}/console.c
         ${CMAKE_CURRENT_SOURCE_DIR}/disk.c
         ${CMAKE_CURRENT_SOURCE_DIR}/drivers.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/i2c.c
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel.c
         ${CMAKE_CURRENT_SOURCE_DIR}/nodes.c
         ${CMAKE_CURRENT_SOURCE_DIR}/ps2.c
@@ -109,10 +114,17 @@ add_fbsdkpi_driver(FreeBSDPeripherals
         ${FREEBSD}/dev/hid/hmt.c
         ${FREEBSD}/dev/hid/hpen.c
         ${FREEBSD}/dev/hid/hsctrl.c
+        ${FREEBSD}/dev/hid/ietp.c
         ${FREEBSD}/dev/hid/ps4dshock.c
         ${FREEBSD}/dev/hid/ps5dsense.c
         ${FREEBSD}/dev/hid/u2f.c
         ${FREEBSD}/dev/hid/xb360gp.c
+        ${FREEBSD}/dev/ichiic/ig4_acpi.c
+        ${FREEBSD}/dev/ichiic/ig4_iic.c
+        ${FREEBSD}/dev/ichiic/ig4_pci.c
+        ${FREEBSD}/dev/iicbus/iicbus_if.c
+        ${FREEBSD}/dev/iicbus/iichid.c
+        ${FREEBSD}/dev/iicbus/iiconf.c
         ${FREEBSD}/dev/kbd/kbd.c
         ${FREEBSD}/dev/mfi/mfi.c
         ${FREEBSD}/dev/mfi/mfi_cam.c
@@ -306,11 +318,14 @@ target_compile_options(FreeBSDPeripherals_driver PRIVATE
     "SHELL:-idirafter ${FREEBSD}/.."
     "SHELL:-idirafter ${FBSDKPI_DIR}/pd/fbsd-extra"
     "SHELL:-iquote ${FREEBSD}/dev/hid"
+    "SHELL:-iquote ${FREEBSD}/dev/iicbus"
     -Werror=implicit-function-declaration)
 # Has keyboards tell console.c about themselves.
 set_property(SOURCE ${FREEBSD}/dev/atkbdc/atkbd.c ${FREEBSD}/dev/hid/hkbd.c APPEND PROPERTY COMPILE_DEFINITIONS KBD_INSTALL_CDEV)
 set_property(SOURCE ${FREEBSD}/dev/evdev/evdev.c APPEND PROPERTY
     COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/evdev-sysctl.h)
+set_property(SOURCE ${FREEBSD}/dev/hid/ietp.c ${FREEBSD}/dev/ichiic/ig4_acpi.c ${FREEBSD}/dev/ichiic/ig4_iic.c
+    ${FREEBSD}/dev/ichiic/ig4_pci.c ${FREEBSD}/dev/iicbus/iichid.c ${FREEBSD}/dev/iicbus/iiconf.c APPEND PROPERTY COMPILE_OPTIONS -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/i2c.h)
 set_property(SOURCE ${NETWORK} APPEND PROPERTY COMPILE_OPTIONS
     -DNETWORK -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/network.h -iquote ${FREEBSD}/dev/mii)
 set_property(SOURCE ${FREEBSD}/dev/usb/net/usb_ethernet.c APPEND PROPERTY

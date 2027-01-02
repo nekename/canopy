@@ -30,6 +30,7 @@ void kobj_error_method(void);
 enum {
 	ID_bus_activate_resource = ID_other,
 	ID_bus_add_child,
+	ID_bus_adjust_resource,
 	ID_bus_child_deleted,
 	ID_bus_child_detached,
 	ID_bus_child_pnpinfo,

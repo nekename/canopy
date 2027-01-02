@@ -13,9 +13,10 @@ $tools/clang -nostdlib -dynamiclib -install_name /usr/lib/system/libsystem_kerne
 /canopy/packages/kexts/freebsd.sh
 /canopy/packages/kexts/drm.sh
 for project in AppleAPIC AppleI386PCI IONetworkingFamily IOPCIFamily openzfs \
-    PureDarwin/src/Kernel/{Extensions/Core/{amfi,PDEventFD},fbsdkpi,Extensions/Graphics}; do
+    PureDarwin/src/Kernel/{Extensions/{Core/{amfi,PDEventFD},Platform/PDACPIPlatform,Graphics},fbsdkpi}; do
     /canopy/patches/apply.sh $project
 done
+/canopy/patches/fetch.sh openbsd
 cp /canopy/packages/kexts/Graphics/PDDRMFramebuffer.cpp /build/src/fbsdkpi/xnu/
 
 # The FreeBSD layer refers to its neighbours in PureDarwin by relative paths. Give it Canopy's instead.

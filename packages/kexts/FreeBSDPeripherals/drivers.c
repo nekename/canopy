@@ -33,6 +33,7 @@
 	DRIVER(hconf, hidbus) \
 	DRIVER(hcons, hidbus) \
 	DRIVER(hgame, hidbus) \
+	DRIVER(hidbus, iichid) \
 	DRIVER(hidbus, usbhid) \
 	DRIVER(hidraw, hidbus) \
 	DRIVER(hkbd, hidbus) \
@@ -41,6 +42,11 @@
 	DRIVER(hpen, hidbus) \
 	DRIVER(hsctrl, hidbus) \
 	DRIVER(icsphy, miibus) \
+	DRIVER(ietp, hidbus) \
+	DRIVER(ig4iic, acpi) \
+	DRIVER(ig4iic, pci) \
+	DRIVER(iicbus, ig4iic) \
+	DRIVER(iichid, iicbus) \
 	DRIVER(ip1000phy, miibus) \
 	DRIVER(ipheth, uhub) \
 	DRIVER(jmphy, miibus) \
@@ -238,6 +244,10 @@ __haiku_init_hardware(void)
 
 	if (compat_ps2 != NULL) {
 		compat_ps2_attach();
+		return;
+	}
+	if (compat_i2c_controller != NULL) {
+		compat_i2c_attach();
 		return;
 	}
 	find_drivers("pci", "", drivers);

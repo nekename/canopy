@@ -19,7 +19,7 @@
 				'Graphics cards from Intel, AMD and NVIDIA',
 				'Wi-Fi cards from Intel and Realtek',
 				'Most wired network cards',
-				'USB touchpads, touchscreens and game controllers',
+				'Touchpads, touchscreens and game controllers',
 				'Starting on a real computer'
 			]
 		},
@@ -28,7 +28,6 @@
 			note: 'Do not count on these',
 			items: [
 				'Bluetooth and suspending',
-				'Touchpads connected through I2C, as in most recent laptops',
 				'An installer',
 				'Secure cryptography in the kernel'
 			]

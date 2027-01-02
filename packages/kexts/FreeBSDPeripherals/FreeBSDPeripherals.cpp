@@ -4,6 +4,7 @@
 #include <IOKit/IOInterruptEventSource.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOPlatformExpert.h>
 #include <IOKit/IOWorkLoop.h>
 #include <IOKit/pci/IOPCIDevice.h>
 #include <IOKit/storage/IOBlockStorageDevice.h>
@@ -27,6 +28,8 @@ class FreeBSDPeripheralController : public IOService
 public:
 	bool start(IOService *provider) override;
 	void systemWillShutdown(IOOptionBits specifier) override;
+
+	struct i2c_device *devices; // that an I2C controller has
 
 private:
 	void *device;
@@ -69,6 +72,139 @@ void FreeBSDPeripheralController::systemWillShutdown(IOOptionBits specifier)
 	}
 	pd_fbsd_shutdown_device(device);
 	IOService::systemWillShutdown(specifier);
+}
+
+// The controllers that have HID devices, such as touchpads. Others are left alone.
+class FreeBSDI2CController : public FreeBSDPeripheralController
+{
+	OSDeclareDefaultStructors(FreeBSDI2CController)
+
+public:
+	IOService *probe(IOService *provider, SInt32 *score) override;
+	bool start(IOService *provider) override;
+};
+
+OSDefineMetaClassAndStructors(FreeBSDI2CController, FreeBSDPeripheralController)
+
+void *compat_i2c_controller;
+
+const struct i2c_device *compat_i2c_devices(void)
+{
+	return ((FreeBSDPeripheralController *)attaching)->devices;
+}
+
+IOService *FreeBSDI2CController::probe(IOService *provider, SInt32 *score)
+{
+	IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
+	// PCI devices can be found before ACPI's.
+	OSDictionary *ready = resourceMatching("PDACPII2C");
+	IOService *resource = waitForMatchingService(ready, 10 * NSEC_PER_SEC);
+	OSIterator *children = getPlatform()->getClientIterator();
+
+	while (OSObject *child = resource && children ? children->getNextObject() : nullptr) {
+		IOService *service = OSDynamicCast(IOService, child);
+		OSNumber *address = service ? OSDynamicCast(OSNumber, service->getProperty("i2c-address")) : nullptr;
+		OSNumber *descriptor = service ? OSDynamicCast(OSNumber, service->getProperty("hid-descr-addr")) : nullptr;
+		if (!address || !descriptor)
+			continue;
+		if (pci) {
+			OSNumber *slot = OSDynamicCast(OSNumber, service->getProperty("pci-address"));
+			if (!slot || pci->getBusNumber() != 0 ||
+			    slot->unsigned32BitValue() != (UInt32)(pci->getDeviceNumber() << 16 | pci->getFunctionNumber()))
+				continue;
+		} else {
+			OSObject *path = service->getProperty("controller");
+			if (!path || service->getProperty("pci-address") || !path->isEqualTo(provider->getProperty("acpi-path")))
+				continue;
+		}
+
+		struct i2c_device *device = IOMallocType(struct i2c_device); // kept for the drivers
+		OSString *uid = OSDynamicCast(OSString, service->getProperty("uid"));
+		device->next = devices;
+		device->service = service;
+		strlcpy(device->name, service->getName(), sizeof(device->name));
+		strlcpy(device->uid, uid ? uid->getCStringNoCopy() : "0", sizeof(device->uid));
+		device->address = address->unsigned32BitValue();
+		device->descriptor = descriptor->unsigned32BitValue();
+		if (OSData *timings = OSDynamicCast(OSData, service->getProperty("SSCN")))
+			memcpy(device->standard, timings->getBytesNoCopy(), sizeof(device->standard));
+		if (OSData *timings = OSDynamicCast(OSData, service->getProperty("FMCN")))
+			memcpy(device->fast, timings->getBytesNoCopy(), sizeof(device->fast));
+		devices = device;
+	}
+	OSSafeReleaseNULL(children);
+	OSSafeReleaseNULL(resource);
+	OSSafeReleaseNULL(ready);
+	return devices ? FreeBSDPeripheralController::probe(provider, score) : nullptr;
+}
+
+bool FreeBSDI2CController::start(IOService *provider)
+{
+	if (OSDynamicCast(IOPCIDevice, provider))
+		return FreeBSDPeripheralController::start(provider);
+	if (!IOService::start(provider))
+		return false;
+
+	pdos_xnu_init();
+	pd_fbsd_driver_enter(pd_fbsd_driver_record());
+	attaching = this;
+	compat_i2c_controller = provider;
+	pd_fbsd_attach_pci_device(nullptr);
+	compat_i2c_controller = nullptr;
+	attaching = nullptr;
+	pd_fbsd_driver_leave();
+	return true;
+}
+
+const char *compat_i2c_controller_name(void)
+{
+	return ((IOService *)compat_i2c_controller)->getName();
+}
+
+void *compat_i2c_registers(unsigned long *size)
+{
+	IOMemoryMap *map = ((IOService *)compat_i2c_controller)->mapDeviceMemoryWithIndex(0);
+
+	if (!map)
+		return nullptr;
+	*size = map->getLength();
+	return (void *)map->getVirtualAddress();
+}
+
+struct Interrupt {
+	IOWorkLoop *loop;
+	IOInterruptEventSource *source;
+};
+
+// A thread each, as a device waits for interrupts of its controller while it handles one of its own.
+void *compat_interrupt(void *service, void (*handler)(void *), void *arg)
+{
+	IOService *provider = (IOService *)service;
+	IOInterruptEventSource *source = IOInterruptEventSource::interruptEventSource(provider, provider, 0,
+	    ^(IOInterruptEventSource *, int) { handler(arg); });
+	IOWorkLoop *loop = source ? IOWorkLoop::workLoop() : nullptr;
+
+	if (!loop || loop->addEventSource(source) != kIOReturnSuccess) {
+		OSSafeReleaseNULL(loop);
+		OSSafeReleaseNULL(source);
+		return nullptr;
+	}
+
+	struct Interrupt *interrupt = IOMallocType(struct Interrupt);
+	*interrupt = { loop, source };
+	source->enable();
+	return interrupt;
+}
+
+void compat_interrupt_stop(void *cookie)
+{
+	struct Interrupt *interrupt = (struct Interrupt *)cookie;
+
+	interrupt->source->disable();
+	interrupt->loop->removeEventSource(interrupt->source);
+	OSSafeReleaseNULL(interrupt->source);
+	OSSafeReleaseNULL(interrupt->loop);
+	IOFreeType(interrupt, struct Interrupt);
 }
 
 class FreeBSDPS2Controller : public IOService
