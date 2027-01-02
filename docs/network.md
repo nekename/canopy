@@ -35,17 +35,21 @@ wpa_cli -i en1 enable_network 0
 wpa_cli -i en1 save_config
 ```
 
+For a network with only WPA3, use `key_mgmt SAE` and `ieee80211w 2`, and for one with both, `key_mgmt "WPA-PSK SAE"` and `ieee80211w 1`. The desktop's settings do this by themselves if the card supports it. A network that was added as WPA3 never falls back to WPA2. `wpa_cli -i en1 status` shows `key_mgmt=SAE` and `pmf` when WPA3 and protected management frames are in use.
+
 ## Patches
 
 | Project | Purpose |
 | --- | --- |
 | dhcpcd | Send requests from interfaces without an address, attach IPv6 to them, and add their link-local address, which the kernel leaves to others |
-| wpa_supplicant | Receive [net80211's events](freebsd.md#wi-fi), and those for cards that come and go, as Darwin's kernel events |
+| wpa_supplicant | Receive [net80211's events](freebsd.md#wi-fi), and those for cards that come and go, as Darwin's kernel events. Use protected management frames, which is FreeBSD's change, and SAE, for WPA3 |
 | mDNSResponder | Build without AWDL, Apple's peer-to-peer Wi-Fi |
 
 ## Limitations
 
-- Networks with only WPA3 do not work, and neither do [many Wi-Fi cards](freebsd.md#wi-fi). No card has been tested.
+- [Many Wi-Fi cards](freebsd.md#wi-fi) do not work, and no real card has been tested, neither with WPA2 nor with WPA3.
+- WPA3-Enterprise, and encrypted networks without a password (OWE), are not supported.
+- Moving to another access point of the same network interrupts the connection, as Canopy connects anew.
 - With several Wi-Fi cards, each only learns after a restart of networks that were added or removed for another one, and may overwrite them when it saves its own.
 - Canopy does not provide access points. FreeBSD's code for them crashed the kernel once in a test with two copies of `hostapd`.
 - A PCI Express card that is plugged in while the system runs is not found.

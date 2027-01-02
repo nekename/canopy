@@ -232,6 +232,12 @@ event(int fd, GIOCondition condition, void *data)
 		id = strstr(text, "id=");
 		if (g_str_has_prefix(text, WPA_EVENT_SCAN_RESULTS))
 			wifi->scanned = g_get_monotonic_time() / 1000;
+		/* WPA3's access points refuse a wrong password in its second step, which does not say for which network. */
+		if (wifi->attempt >= 0 && g_str_has_prefix(text, WPA_EVENT_AUTH_REJECT) &&
+		    strstr(text, "auth_type=3 auth_transaction=2") != NULL) {
+			finish(wifi, 9);
+			continue;
+		}
 		if (wifi->attempt < 0 || id == NULL || atoi(id + 3) != wifi->attempt)
 			continue;
 		if (g_str_has_prefix(text, WPA_EVENT_CONNECTED))
@@ -325,6 +331,26 @@ set_psk(struct wifi *wifi, int network, const char *psk)
 	return done;
 }
 
+/* WPA3 takes passwords of any length, requires protected management frames, and has a newer way to use the password. */
+static gboolean
+set_sae(struct wifi *wifi, int network, const char *management, const char *password, const char *protection)
+{
+	return set_bytes(wifi, network, "sae_password", password, strlen(password)) &&
+	    set(wifi, network, "key_mgmt", management) && set(wifi, network, "ieee80211w", protection) &&
+	    set(wifi, network, "sae_pwe", "2");
+}
+
+/* Not every card can do WPA3. */
+static gboolean
+has_sae(struct wifi *wifi)
+{
+	char *answer = ask(wifi, "GET_CAPABILITY key_mgmt");
+	gboolean found = answer != NULL && strstr(answer, "SAE") != NULL;
+
+	g_free(answer);
+	return found;
+}
+
 static gboolean
 set_enterprise(struct wifi *wifi, int network, GVariant *settings)
 {
@@ -395,10 +421,14 @@ wifi_add(struct wifi *wifi, GVariant *settings)
 			done = done && set(wifi, network, "key_mgmt", "NONE");
 		else if (g_str_equal(management, "wpa-psk"))
 			done = done && g_variant_lookup(security, "psk", "&s", &psk) && set_psk(wifi, network, psk) &&
-			    set(wifi, network, "key_mgmt", "WPA-PSK");
+			    (strlen(psk) != 64 && has_sae(wifi) ?
+			        set_sae(wifi, network, "WPA-PSK SAE", psk, "1") : set(wifi, network, "key_mgmt", "WPA-PSK"));
+		else if (g_str_equal(management, "sae"))
+			done = done && g_variant_lookup(security, "psk", "&s", &psk) && has_sae(wifi) &&
+			    set_sae(wifi, network, "SAE", psk, "2");
 		else if (g_str_equal(management, "wpa-eap"))
 			done = done && set(wifi, network, "key_mgmt", "WPA-EAP") && set_enterprise(wifi, network, settings);
-		else /* net80211 has no WPA3. */
+		else
 			done = FALSE;
 		if (!done)
 			tell(wifi, "REMOVE_NETWORK %d", network);

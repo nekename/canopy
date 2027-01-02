@@ -1,0 +1,223 @@
+Support SAE, for WPA3, with the requests that Canopy's patches for net80211 add.
+---
+diff --git a/contrib/wpa/src/drivers/driver_bsd.c b/contrib/wpa/src/drivers/driver_bsd.c
+index 1cfdd99..266903c 100644
+--- a/contrib/wpa/src/drivers/driver_bsd.c
++++ b/contrib/wpa/src/drivers/driver_bsd.c
+@@ -96,6 +96,11 @@ struct bsd_driver_data {
+ 	int	prev_privacy;	/* privacy state to restore on deinit */
+ 	int	prev_wpa;	/* wpa state to restore on deinit */
+ 	enum ieee80211_opmode opmode;	/* operation mode */
++#ifdef IEEE80211_IOC_EXTAUTH
++	u8	ssid[SSID_MAX_LEN];	/* of the last association */
++	size_t	ssid_len;
++	int	pmksa_attempt;	/* joining with SAE's cached PMKSA */
++#endif /* IEEE80211_IOC_EXTAUTH */
+ };
+ 
+ /* Generic functions for hostapd and wpa_supplicant */
+@@ -865,6 +870,44 @@ bsd_convert_event(struct bsd_driver_global *global, char *buf)
+ }
+ #endif /* __APPLE__ */
+ 
++#ifdef IEEE80211_IOC_EXTAUTH
++/* The kernel is to be told how SAE goes, or has received a frame of it. */
++static void
++bsd_external_auth_event(struct bsd_driver_data *drv,
++			struct ieee80211_extauth_event *iev)
++{
++	union wpa_event_data event;
++	struct ieee80211req ireq;
++	u8 frame[IEEE80211_HDRLEN + 1500];
++	struct ieee80211_hdr *hdr = (struct ieee80211_hdr *) frame;
++
++	os_memset(&event, 0, sizeof(event));
++	if (iev->iev_start) {
++		event.external_auth.action = EXT_AUTH_START;
++		event.external_auth.bssid = iev->iev_addr;
++		event.external_auth.ssid = drv->ssid;
++		event.external_auth.ssid_len = drv->ssid_len;
++		event.external_auth.key_mgmt_suite = RSN_AUTH_KEY_MGMT_SAE;
++		event.external_auth.auth_alg = WLAN_AUTH_SAE;
++		wpa_supplicant_event(drv->ctx, EVENT_EXTERNAL_AUTH, &event);
++		return;
++	}
++
++	if (bsd_get80211(drv, &ireq, IEEE80211_IOC_AUTHFRAME,
++			 frame + IEEE80211_HDRLEN,
++			 sizeof(frame) - IEEE80211_HDRLEN) < 0)
++		return;
++	os_memset(hdr, 0, IEEE80211_HDRLEN);
++	hdr->frame_control = IEEE80211_FC(WLAN_FC_TYPE_MGMT,
++					  WLAN_FC_STYPE_AUTH);
++	os_memcpy(hdr->addr2, iev->iev_addr, ETH_ALEN);
++	os_memcpy(hdr->addr3, iev->iev_addr, ETH_ALEN);
++	event.rx_mgmt.frame = frame;
++	event.rx_mgmt.frame_len = IEEE80211_HDRLEN + ireq.i_len;
++	wpa_supplicant_event(drv->ctx, EVENT_RX_MGMT, &event);
++}
++#endif /* IEEE80211_IOC_EXTAUTH */
++
+ static void
+ bsd_wireless_event_receive(int sock, void *ctx, void *sock_ctx)
+ {
+@@ -915,13 +958,35 @@ bsd_wireless_event_receive(int sock, void *ctx, void *sock_ctx)
+ 		case RTM_IEEE80211_REASSOC:
+ 			if (drv->is_ap)
+ 				break;
++#ifdef IEEE80211_IOC_EXTAUTH
++			drv->pmksa_attempt = 0;
++#endif /* IEEE80211_IOC_EXTAUTH */
+ 			wpa_supplicant_event(drv->ctx, EVENT_ASSOC, NULL);
+ 			break;
+ 		case RTM_IEEE80211_DISASSOC:
+ 			if (drv->is_ap)
+ 				break;
++#ifdef IEEE80211_IOC_EXTAUTH
++			/* Have it forget the PMKSA that has been refused. */
++			if (drv->pmksa_attempt) {
++				drv->pmksa_attempt = 0;
++				event.assoc_reject.status_code =
++					WLAN_STATUS_UNSPECIFIED_FAILURE;
++				wpa_supplicant_event(drv->ctx,
++						     EVENT_ASSOC_REJECT,
++						     &event);
++				break;
++			}
++#endif /* IEEE80211_IOC_EXTAUTH */
+ 			wpa_supplicant_event(drv->ctx, EVENT_DISASSOC, NULL);
+ 			break;
++#ifdef IEEE80211_IOC_EXTAUTH
++		case RTM_IEEE80211_EXTAUTH:
++			bsd_external_auth_event(
++				drv,
++				(struct ieee80211_extauth_event *) &ifan[1]);
++			break;
++#endif /* IEEE80211_IOC_EXTAUTH */
+ 		case RTM_IEEE80211_SCAN:
+ 			if (drv->is_ap)
+ 				break;
+@@ -1383,6 +1448,62 @@ wpa_driver_bsd_set_rsn_wpa_ie(struct bsd_driver_data * drv,
+ 	return 0;
+ }
+ 
++#ifdef IEEE80211_IOC_EXTAUTH
++/* Sets what SAE needs, or that the kernel authenticates by itself again. */
++static int
++wpa_driver_bsd_set_sae(struct bsd_driver_data *drv,
++		       struct wpa_driver_associate_params *params)
++{
++	const u8 *rsnxe;
++	int sae = wpa_key_mgmt_sae(params->key_mgmt_suite);
++	int external = !!(params->auth_alg & WPA_AUTH_ALG_SAE);
++
++	if (!(drv->capa.flags & WPA_DRIVER_FLAGS_SAE))
++		return sae ? -1 : 0;
++
++	drv->pmksa_attempt = sae && !external;
++	drv->ssid_len = params->ssid_len;
++	os_memcpy(drv->ssid, params->ssid, params->ssid_len);
++	rsnxe = params->wpa_ie_len ?
++		get_ie(params->wpa_ie, params->wpa_ie_len, WLAN_EID_RSNX) :
++		NULL;
++	if (bsd_set80211(drv, IEEE80211_IOC_APPIE, IEEE80211_FC0_TYPE_MGT |
++			 IEEE80211_FC0_SUBTYPE_ASSOC_REQ, rsnxe,
++			 rsnxe ? 2 + rsnxe[1] : 0) < 0)
++		return -1;
++	return set80211param(drv, IEEE80211_IOC_EXTAUTH,
++			     external ? IEEE80211_EXTAUTH_ON :
++			     IEEE80211_EXTAUTH_OFF);
++}
++
++static int
++wpa_driver_bsd_send_mlme(void *priv, const u8 *data, size_t data_len,
++			 int noack, unsigned int freq, const u16 *csa_offs,
++			 size_t csa_offs_len, int no_encrypt,
++			 unsigned int wait, int link_id)
++{
++	const struct ieee80211_hdr *hdr = (const struct ieee80211_hdr *) data;
++
++	if (data_len < IEEE80211_HDRLEN ||
++	    WLAN_FC_GET_STYPE(le_to_host16(hdr->frame_control)) !=
++	    WLAN_FC_STYPE_AUTH)
++		return -1;
++	return set80211var(priv, IEEE80211_IOC_AUTHFRAME,
++			   data + IEEE80211_HDRLEN,
++			   data_len - IEEE80211_HDRLEN);
++}
++
++static int
++wpa_driver_bsd_send_external_auth_status(void *priv,
++					 struct external_auth *params)
++{
++	return set80211param(priv, IEEE80211_IOC_EXTAUTH,
++			     params->status == WLAN_STATUS_SUCCESS ?
++			     IEEE80211_EXTAUTH_ACCEPT :
++			     IEEE80211_EXTAUTH_REJECT);
++}
++#endif /* IEEE80211_IOC_EXTAUTH */
++
+ static int
+ wpa_driver_bsd_associate(void *priv, struct wpa_driver_associate_params *params)
+ {
+@@ -1470,6 +1591,11 @@ wpa_driver_bsd_associate(void *priv, struct wpa_driver_associate_params *params)
+ 	}
+ #endif	/* IEEE80211_IOC_MFP */
+ 
++#ifdef IEEE80211_IOC_EXTAUTH
++	if (wpa_driver_bsd_set_sae(drv, params) < 0)
++		return -1;
++#endif /* IEEE80211_IOC_EXTAUTH */
++
+ 	if (params->wpa_ie_len) {
+ 		rsn_ie = get_ie(params->wpa_ie, params->wpa_ie_len,
+ 		    WLAN_EID_RSN);
+@@ -1693,7 +1819,11 @@ static int wpa_driver_bsd_capa(struct bsd_driver_data *drv)
+ #define IEEE80211_C_HOSTAP      0x00000400      /* CAPABILITY: HOSTAP avail */
+ #define IEEE80211_C_WPA1        0x00800000      /* CAPABILITY: WPA1 avail */
+ #define IEEE80211_C_WPA2        0x01000000      /* CAPABILITY: WPA2 avail */
++#define IEEE80211_C_MFP         0x00400000      /* CAPABILITY: MFP avail */
+ 	struct ieee80211_devcaps_req devcaps;
++#ifdef IEEE80211_IOC_EXTAUTH
++	struct ieee80211req ireq;
++#endif /* IEEE80211_IOC_EXTAUTH */
+ 
+ 	if (get80211var(drv, IEEE80211_IOC_DEVCAPS, &devcaps,
+ 			sizeof(devcaps)) < 0) {
+@@ -1728,6 +1858,17 @@ static int wpa_driver_bsd_capa(struct bsd_driver_data *drv)
+ 	if (devcaps.dc_cryptocaps & IEEE80211_CRYPTO_BIP_CMAC_128)
+ 		drv->capa.enc |= WPA_DRIVER_CAPA_ENC_BIP;
+ 
++#ifdef IEEE80211_IOC_EXTAUTH
++	/* WPA3 requires protected management frames. */
++	if ((devcaps.dc_drivercaps & IEEE80211_C_WPA2) &&
++	    (devcaps.dc_drivercaps & IEEE80211_C_MFP) &&
++	    (devcaps.dc_cryptocaps & IEEE80211_CRYPTO_BIP_CMAC_128) &&
++	    bsd_get80211(drv, &ireq, IEEE80211_IOC_EXTAUTH, NULL, 0) == 0) {
++		drv->capa.flags |= WPA_DRIVER_FLAGS_SAE;
++		drv->capa.key_mgmt |= WPA_DRIVER_CAPA_KEY_MGMT_SAE;
++	}
++#endif /* IEEE80211_IOC_EXTAUTH */
++
+ 	if (devcaps.dc_drivercaps & IEEE80211_C_HOSTAP)
+ 		drv->capa.flags |= WPA_DRIVER_FLAGS_AP;
+ #undef IEEE80211_CIPHER_WEP
+@@ -1739,6 +1880,7 @@ static int wpa_driver_bsd_capa(struct bsd_driver_data *drv)
+ #undef IEEE80211_C_HOSTAP
+ #undef IEEE80211_C_WPA1
+ #undef IEEE80211_C_WPA2
++#undef IEEE80211_C_MFP
+ #else /* IEEE80211_IOC_DEVCAPS */
+ 	/* For now, assume TKIP, CCMP, WPA, WPA2 are supported */
+ 	drv->capa.key_mgmt = WPA_DRIVER_CAPA_KEY_MGMT_WPA |
+@@ -2013,6 +2155,10 @@ const struct wpa_driver_ops wpa_driver_bsd_ops = {
+ 	.get_scan_results2	= wpa_driver_bsd_get_scan_results2,
+ 	.deauthenticate		= wpa_driver_bsd_deauthenticate,
+ 	.associate		= wpa_driver_bsd_associate,
++#ifdef IEEE80211_IOC_EXTAUTH
++	.send_mlme		= wpa_driver_bsd_send_mlme,
++	.send_external_auth_status = wpa_driver_bsd_send_external_auth_status,
++#endif /* IEEE80211_IOC_EXTAUTH */
+ 	.get_capa		= wpa_driver_bsd_get_capa,
+ #endif /* HOSTAPD */
+ 	.set_freq		= bsd_set_freq,

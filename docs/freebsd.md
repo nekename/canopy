@@ -141,10 +141,15 @@ Tested in QEMU: transferring 60 MB and comparing the checksum, unplugging and pl
 - Management frames are protected (802.11w), as WPA3 requires. FreeBSD has only begun with this; patch 0023 for the layer is its work so far, and 0024 adds the rest: once the keys are set, deauthentication, disassociation and most action frames are ignored unless they are encrypted or, for those to groups, carry a valid BIP-CMAC-128 element. SA Query is answered, and used when an access point says without protection that it does not know us.
 - For WPA3, patch 0025 lets a program exchange SAE's authentication frames through the ioctls `IEEE80211_IOC_EXTAUTH` and `IEEE80211_IOC_AUTHFRAME` and an event. net80211 accepts no other authentication meanwhile.
 - Patch 0026 offers both with every driver that runs on LinuxKPI and supports protected frames, as all three do. net80211 encrypts in software. If a driver is made to do it (`lkpi_hwcrypto`), WPA3 is not offered.
-- FreeBSD reaches the speeds of Wi-Fi 5 at most, and does not support WPA3.
+- FreeBSD reaches the speeds of Wi-Fi 5 at most.
 - Cards connected through USB or SDIO, and those from other manufacturers, do not work.
 
-QEMU has no Wi-Fi card. The path from net80211 to programs was tested with FreeBSD's simulated cards, wtap, which are not included: [connecting](network.md#wi-fi) to a network with WPA2, sending and receiving encrypted packets, and losing and finding the network again.
+QEMU has no Wi-Fi card, and no real one has been tested, so patch 0026 is only built. The path from net80211 to programs was tested with FreeBSD's simulated card, wtap, which is not included, against `hostapd` on Linux's simulated card:
+
+- [connecting](network.md#wi-fi) and exchanging packets with WPA3 (with hash-to-element, and with only the older method), mixed WPA2 and WPA3, WPA2 with and without protected frames, and open networks, and wrong passwords for WPA3 and WPA2
+- ignoring forged deauthentication, disassociation and action frames, a replayed deauthentication of the group, and a forged success of open authentication during SAE
+- obeying the access point's own deauthentication, to us and to the group, also after it changed the group's keys
+- SA Query in both directions, and connecting again after the access point restarted or while it still believed us to be connected
 
 ## What has been tested
 

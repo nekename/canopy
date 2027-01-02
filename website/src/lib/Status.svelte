@@ -27,7 +27,7 @@
 			title: 'Not there yet',
 			note: 'Do not count on these',
 			items: [
-				'Bluetooth, suspending and WPA3',
+				'Bluetooth and suspending',
 				'Touchpads connected through I2C, as in most recent laptops',
 				'An installer',
 				'Secure cryptography in the kernel'

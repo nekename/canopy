@@ -22,3 +22,5 @@ CONFIG_SAE=y
 CONFIG_TLS=openssl
 CONFIG_WPA_CLI_EDIT=y
 CONFIG_WPS=y
+# Drives SAE, which only the drivers for Linux ask for
+NEED_SME=y

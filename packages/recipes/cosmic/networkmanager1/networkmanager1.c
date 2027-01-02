@@ -382,10 +382,11 @@ settings(const struct card *card, const struct item *network)
 		g_variant_builder_add(&group, "{sv}", "mode", g_variant_new_string("infrastructure"));
 	}
 	g_variant_builder_add(&groups, "{sa{sv}}", type, &group);
-	if (card->wireless && network->security != NULL && strstr(network->security, "WPA-") != NULL) {
+	if (card->wireless && network->security != NULL && !g_str_equal(network->security, "NONE")) {
 		g_variant_builder_init(&group, G_VARIANT_TYPE("a{sv}"));
 		g_variant_builder_add(&group, "{sv}", "key-mgmt",
-		    g_variant_new_string(strstr(network->security, "WPA-EAP") != NULL ? "wpa-eap" : "wpa-psk"));
+		    g_variant_new_string(strstr(network->security, "WPA-EAP") != NULL ? "wpa-eap" :
+		        strstr(network->security, "WPA-PSK") != NULL ? "wpa-psk" : "sae"));
 		g_variant_builder_add(&groups, "{sa{sv}}", "802-11-wireless-security", &group);
 	}
 	for (int version = 4; version <= 6; version += 2) {
