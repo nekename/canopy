@@ -1,0 +1,39 @@
+[package]
+description = "Apple's Kerberos framework, which gives Heimdal the interface of MIT's Kerberos"
+version = "88"
+
+[source]
+path = "/build/src/MITKerberosShim"
+
+# Apple's functions have the names of the ones in Heimdal that they call, which they know by other names, through a library.
+[build]
+template = "custom"
+dependencies = ["corefoundation", "corefoundation.dev", "heimdal", "heimdal.dev", "icu", "libffi", "libxml2", "openssl"]
+script = """
+DYNAMIC_INIT
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/Kerberos.framework"
+install=/System/Library/Frameworks/Kerberos.framework/Versions/A
+mkdir -p "$framework/Versions/A/Libraries" "${COOKBOOK_STAGE}/usr/lib" include
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/Kerberos "$framework/Kerberos"
+cp -r "${COOKBOOK_SYSROOT}/usr/include/heimdal" include/Heimdal
+mv include/Heimdal/gssapi/gkrb5_err.h include/Heimdal/
+ln -s "${COOKBOOK_SOURCE}/PrivateKerberos" include/Kerberos
+heimdal=$(printf -- " ${COOKBOOK_SYSROOT}/usr/lib/heimdal/lib%s.dylib" krb5 gssapi com_err asn1 hx509 wind)
+proxy="$framework/Versions/A/Libraries/libHeimdalProxy.dylib"
+${CC} -dynamiclib "${COOKBOOK_SOURCE}/heim-proxy.c" ${LDFLAGS} $heimdal -Wl,-alias_list,"${COOKBOOK_SOURCE}/stubs/reexport-stubs.txt" \\
+    -install_name $install/Libraries/libHeimdalProxy.dylib -o "$proxy"
+# Without the window to log in, and the functions for Mac OS 9 and version 4, which only return errors
+sources=$(ls "${COOKBOOK_SOURCE}"/*.c | grep -vE 'heim-proxy|kll|Krb4DeprecatedAPIs')
+options=(-w -Os -fblocks -c -DKRB5_DEPRECATED= -Diosmac=ios -Iinclude{,/Heimdal} -I"${COOKBOOK_SOURCE}"{,/include} ${CPPFLAGS})
+${CC} "${options[@]}" $sources
+${CC} -I"${COOKBOOK_SOURCE}/mit-include" "${options[@]}" "${COOKBOOK_SOURCE}"/profile/prof_[a-z]*.c
+# Some of Apple's exports are Heimdal's own.
+llvm-nm -gjU *.o $heimdal | sort -u > symbols
+grep -xFf symbols "${COOKBOOK_SOURCE}/exported-symbols" > exports
+${CC} -dynamiclib *.o ${LDFLAGS} "$proxy" $heimdal -framework CoreFoundation -Wl,-exported_symbols_list,exports \\
+    -current_version 6 -compatibility_version 5 -install_name $install/Kerberos -o "$framework/Versions/A/Kerberos"
+for library in com_err des425 gssapi_krb5 k5crypto krb4 krb5 krb524 krb5support; do
+    ln -s $install/Kerberos "${COOKBOOK_STAGE}/usr/lib/lib$library.dylib"
+done
+"""

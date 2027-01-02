@@ -1,0 +1,25 @@
+Link libraries with everything they use, as Darwin's linker insists on it
+---
+--- a/lib/base/Makefile.am
++++ b/lib/base/Makefile.am
+@@ -34,7 +34,7 @@ check-abi: libheimbase.la
+ 	$(SHELL) $(top_srcdir)/cf/check-library-abi.sh \
+ 	    $(top_builddir) libheimbase.so $(srcdir)/abi/2
+ 
+-libheimbase_la_LIBADD = $(PTHREAD_LIBADD) $(LIB_dlopen) $(LIB_com_err)
++libheimbase_la_LIBADD = $(PTHREAD_LIBADD) $(LIB_dlopen) $(LIB_com_err) $(LIB_roken)
+ libheimbase_la_CPPFLAGS = $(AM_CPPFLAGS) \
+ 	-Dinitialize_heim_error_table_r=_heim_initialize_heim_error_table_r
+ 
+--- a/lib/gssapi/Makefile.am
++++ b/lib/gssapi/Makefile.am
+@@ -244,7 +244,9 @@ endif
+ libgssapi_la_LIBADD = \
+ 	$(top_builddir)/lib/krb5/libkrb5.la \
+ 	$(top_builddir)/lib/asn1/libasn1.la \
++	$(LIB_heimbase) \
+ 	$(LIB_com_err) \
++	$(LIB_openssl_crypto) \
+ 	$(LIBADD_roken)
+ 
+ man_MANS = gssapi.3 gss_acquire_cred.3 mech/mech.5 gss-token.1

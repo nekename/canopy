@@ -1,0 +1,62 @@
+[package]
+description = "Kerberos and GSS-API, to log in to services on a network"
+version = "8.0"
+
+[source]
+path = "/build/src/heimdal"
+
+[build]
+template = "custom"
+dependencies = ["libresolv", "openssl", "openssl.dev"]
+script = """
+DYNAMIC_INIT
+rsync -a --delete "${COOKBOOK_SOURCE}/" src
+(cd src; autoreconf -fi)
+options=(--disable-heimdal-documentation --disable-ndbm-db --disable-mdb-db --disable-otp --disable-kcm --disable-sqlite-cache
+    --without-berkeley-db --without-openldap --without-libedit --without-readline)
+# The programs that generate code have to run on the build machine.
+mkdir host target
+(
+    unset CC CXX CFLAGS CPPFLAGS LDFLAGS AR AS LD NM RANLIB STRIP OBJCOPY PKG_CONFIG_{PATH,LIBDIR,SYSROOT_DIR} SDKROOT
+    cd host
+    ../src/configure --disable-shared "${options[@]}"
+    for part in include lib/{roken,vers,com_err,base,sl,wind,asn1}; do make -j "${COOKBOOK_MAKE_JOBS}" -C $part; done
+    cp lib/asn1/asn1_compile lib/com_err/compile_et lib/sl/slc tools/
+)
+tools="$PWD/host/tools"
+cd target
+../src/configure "${COOKBOOK_CONFIGURE_FLAGS[@]}" --libdir=/usr/lib/heimdal --includedir=/usr/include/heimdal --sysconfdir=/etc \\
+    --with-cross-tools="$tools" --with-openssl-include="${COOKBOOK_SYSROOT}/usr/include" --with-openssl-lib=/usr/lib "${options[@]}"
+# Keep credentials in files. Otherwise, it asks Apple's Kerberos framework for them, which asks Heimdal.
+printf '#define %s\\n' KCM_IS_API_CACHE 'KRB5_DEFAULT_CCTYPE (&krb5_fcc_ops)' >> include/config.h
+for part in include lib/{roken,vers,com_err,base,sl,wind,asn1,ipc,hx509,krb5,gssapi,gss_preauth} kuser; do
+    make -j "${COOKBOOK_MAKE_JOBS}" -C $part
+    make -C $part install DESTDIR="$PWD/installed"
+done
+# The server for it is in the same directory.
+make -C kpasswd kpasswd install-{binPROGRAMS,man} DESTDIR="$PWD/installed"
+# Programs for macOS only need the libraries, and people the same commands as there.
+mkdir -p "${COOKBOOK_STAGE}/etc" "${COOKBOOK_STAGE}"/usr/{bin,include,lib/heimdal,share/man/man1,share/man/man5}
+cd installed/usr
+cp -r include/heimdal "${COOKBOOK_STAGE}/usr/include/"
+cp ../../include/krb_err.h "${COOKBOOK_STAGE}/usr/include/heimdal/"
+for library in asn1 com_err gssapi heimbase hx509 krb5 roken sl wind; do cp -P lib/heimdal/lib$library.*dylib "${COOKBOOK_STAGE}/usr/lib/heimdal/"; done
+for command in kinit klist kdestroy kswitch kpasswd; do
+    cp -P bin/$command "${COOKBOOK_STAGE}/usr/bin/"
+    cp share/man/man1/$command.1 "${COOKBOOK_STAGE}/usr/share/man/man1/"
+done
+cp bin/heimtools "${COOKBOOK_STAGE}/usr/bin/" # klist and kswitch
+cp share/man/man5/krb5.conf.5 "${COOKBOOK_STAGE}/usr/share/man/man5/"
+cp "${COOKBOOK_RECIPE}/krb5.conf" "${COOKBOOK_STAGE}/etc/"
+framework="${COOKBOOK_STAGE}/System/Library/Frameworks/GSS.framework"
+mkdir -p "$framework/Versions/A"
+ln -s A "$framework/Versions/Current"
+ln -s Versions/Current/GSS "$framework/GSS"
+${CC} -dynamiclib -xc /dev/null ${LDFLAGS} -Wl,-reexport_library,"${COOKBOOK_STAGE}/usr/lib/heimdal/libgssapi.dylib" \\
+    -current_version 1 -compatibility_version 1 -install_name /System/Library/Frameworks/GSS.framework/Versions/A/GSS \\
+    -o "$framework/Versions/A/GSS"
+"""
+
+[[optional-packages]]
+name = "dev"
+files = ["usr/include/**"]

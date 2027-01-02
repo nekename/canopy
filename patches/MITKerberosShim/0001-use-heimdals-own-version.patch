@@ -1,0 +1,103 @@
+Work with the original Heimdal instead of Apple's: it cannot start without its settings, and has no service that
+keeps credentials, so programs share the ones in files
+---
+--- a/ccache.c
++++ b/ccache.c
+@@ -931,7 +931,7 @@ cc_iterator_next(cc_ccache_iterator_t  in_ccache_iterator,
+ 	    return LOG_FAILURE(ret, "ccol next cursor");
+ 
+ 	const char *type = heim_krb5_cc_get_type(milcontext, id);
+-	if (strcmp(type, "API") == 0 || strcmp(type, "KCM") == 0)
++	if (strcmp(type, "MEMORY") != 0)
+ 	    break;
+ 	heim_krb5_cc_close(milcontext, id);
+     }
+@@ -990,8 +990,8 @@ context_get_default_ccache_name(cc_context_t  in_context,
+ 	return ccErrNoMem; /* XXX */
+     if (out_name == NULL)
+ 	return ccErrBadParam;
+-    if (strncmp("API:", name, 4) == 0)
+-	name += 4;
++    if (strncmp("FILE:", name, 5) == 0)
++	name += 5;
+     
+     *out_name = create_string(name);
+ 
+@@ -1019,22 +1019,29 @@ check_exists(krb5_ccache id)
+ 
+ 
+ 
++/* A name without a path is that of another cache next to the default one. */
++static krb5_error_code
++resolve_name(const char *name, krb5_ccache *id)
++{
++    if (strncmp("API:", name, 4) == 0)
++	name += 4;
++    if (strpbrk(name, "/:") != NULL)
++	return heim_krb5_cc_resolve(milcontext, name, id);
++    return krb5_cc_resolve_sub(milcontext, NULL, NULL, name, id);
++}
++
+ static cc_int32 
+ context_open_ccache (cc_context_t  in_context,
+ 		     const char   *in_name,
+ 		     cc_ccache_t  *out_ccache)
+ {
+-    char *name;
+     krb5_error_code ret;
+     krb5_ccache id;
+ 
+     if (out_ccache == NULL || in_name == NULL || in_context == NULL)
+ 	return ccErrBadParam;
+ 
+-    asprintf(&name, "API:%s", in_name);
+-
+-    ret = heim_krb5_cc_resolve(milcontext, name, &id);
+-    free(name);
++    ret = resolve_name(in_name, &id);
+     if (ret)
+ 	return LOG_FAILURE(ret, "open cache");
+ 
+@@ -1096,7 +1103,7 @@ context_create_ccache(cc_context_t  in_context,
+     if (ret)
+ 	return LOG_FAILURE(ret, "parse name");
+ 
+-    ret = heim_krb5_cc_resolve(milcontext, in_name, &id);
++    ret = resolve_name(in_name, &id);
+     if (ret) {
+ 	heim_krb5_free_principal(milcontext, principal);
+ 	return LOG_FAILURE(ret, "open cache");
+--- a/heim.h
++++ b/heim.h
+@@ -111,6 +111,9 @@ enum {
+     klPromptMechanism_None = 0xFFFFFFFF
+ };
+ 
++krb5_error_code KRB5_LIB_FUNCTION
++krb5_cc_resolve_sub(krb5_context, const char *, const char *, const char *, krb5_ccache *);
++
+ /* krb5-protos.h + sed */
+ 
+ krb5_error_code KRB5_LIB_FUNCTION
+--- a/misc.c
++++ b/misc.c
+@@ -163,9 +163,6 @@ mshim_ctx(void)
+ 	krb5_error_code ret;
+ 
+ 	ret = heim_krb5_init_context(&ctx);
+-	if (ret)
+-	    ret = heim_krb5_init_context_flags(KRB5_CONTEXT_FLAG_NO_CONFIG, &ctx);
+-
+ 	if (ret) {
+ 	    syslog(LOG_ERR, "Failed to create kerberos context for thread (milcontext): %d", ret);
+ 	    abort();
+--- a/stubs/reexport-stubs.txt
++++ b/stubs/reexport-stubs.txt
+@@ -75,7 +75,6 @@ _krb5_get_renewed_creds _heim_krb5_get_renewed_creds
+ _krb5_get_validated_creds _heim_krb5_get_validated_creds
+ _krb5_get_wrapped_length _heim_krb5_get_wrapped_length
+ _krb5_init_context _heim_krb5_init_context
+-_krb5_init_context_flags _heim_krb5_init_context_flags
+ _krb5_kt_add_entry _heim_krb5_kt_add_entry
+ _krb5_kt_end_seq_get _heim_krb5_kt_end_seq_get
+ _krb5_kt_free_entry _heim_krb5_kt_free_entry

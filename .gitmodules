@@ -225,6 +225,10 @@
 	path = upstream/libutil
 	url = https://github.com/apple-oss-distributions/libutil
 	shallow = true
+[submodule "upstream/MITKerberosShim"]
+	path = upstream/MITKerberosShim
+	url = https://github.com/apple-oss-distributions/MITKerberosShim
+	shallow = true
 [submodule "upstream/objc4"]
 	path = upstream/objc4
 	url = https://github.com/apple-oss-distributions/objc4
@@ -480,6 +484,10 @@
 [submodule "upstream/glib"]
 	path = upstream/glib
 	url = https://gitlab.gnome.org/GNOME/glib.git
+	shallow = true
+[submodule "upstream/heimdal"]
+	path = upstream/heimdal
+	url = https://github.com/heimdal/heimdal
 	shallow = true
 [submodule "upstream/json-glib"]
 	path = upstream/json-glib
