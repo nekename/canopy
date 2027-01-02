@@ -1,0 +1,156 @@
+Offer protected management frames with the drivers that support them, encrypted in software, and keep the driver on the
+channel during SAE.
+---
+diff --git a/freebsd/linuxkpi/common/src/linux_80211.c b/freebsd/linuxkpi/common/src/linux_80211.c
+index cd8ed7b..45fc162 100644
+--- a/freebsd/linuxkpi/common/src/linux_80211.c
++++ b/freebsd/linuxkpi/common/src/linux_80211.c
+@@ -3201,6 +3201,7 @@ lkpi_sta_assoc_to_run(struct ieee80211vap *vap, enum ieee80211_state nstate, int
+ 	    "AUTH: %#x\n", __func__, lsta, lsta->state));
+ 	sta = LSTA_TO_STA(lsta);
+ 	sta->aid = IEEE80211_NODE_AID(ni);
++	sta->mfp = (ni->ni_flags & IEEE80211_NODE_MFP) != 0;
+ #ifdef LKPI_80211_WME
+ 	if (vap->iv_flags & IEEE80211_F_WME)
+ 		sta->wme = true;
+@@ -5828,10 +5829,31 @@ lkpi_xmit(struct ieee80211_node *ni, struct mbuf *m,
+ 	return (0);
+ }
+ 
++/* Whether lkpi_ic_raw_xmit() encrypts the frame. */
++static bool
++lkpi_sw_encrypted_mgmt(const struct ieee80211_frame *wh)
++{
++#ifdef LKPI_80211_HW_CRYPTO
++	if (lkpi_hwcrypto)
++		return (false);
++#endif
++	return (IEEE80211_IS_MGMT(wh) &&
++	    (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) != 0);
++}
++
+ static int
+ lkpi_ic_raw_xmit(struct ieee80211_node *ni, struct mbuf *m,
+         const struct ieee80211_bpf_params *params __unused)
+ {
++	/*
++	 * Encrypt management frames here rather than in the task, as net80211
++	 * deletes the key right after queueing the last one.
++	 */
++	if (lkpi_sw_encrypted_mgmt(mtod(m, struct ieee80211_frame *)) &&
++	    ieee80211_crypto_encap(ni, m) == NULL) {
++		m_freem(m);
++		return (ENOBUFS);
++	}
+ 	return (lkpi_xmit(ni, m, NULL, true));
+ }
+ 
+@@ -6044,7 +6066,8 @@ lkpi_80211_txq_tx_one(struct lkpi_sta *lsta, struct mbuf *m)
+ 	k = NULL;
+ 	keyix = IEEE80211_KEYIX_NONE;
+ 	wh = mtod(m, struct ieee80211_frame *);
+-	if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
++	if ((wh->i_fc[1] & IEEE80211_FC1_PROTECTED) != 0 &&
++	    !lkpi_sw_encrypted_mgmt(wh)) {
+ 
+ #ifdef LKPI_80211_HW_CRYPTO
+ 		if (lkpi_hwcrypto) {
+@@ -6219,6 +6242,25 @@ lkpi_80211_txq_tx_one(struct lkpi_sta *lsta, struct mbuf *m)
+ 	}
+ #endif
+ 
++	/*
++	 * SAE takes several frames, and time between them.  Have the driver
++	 * stay on the channel again for each, like Linux.
++	 */
++	if (ieee80211_is_auth(hdr->frame_control) &&
++	    skb->len >= sizeof(struct ieee80211_frame) + 2 &&
++	    le16dec(skb->data + sizeof(struct ieee80211_frame)) ==
++	    IEEE80211_AUTH_ALG_SAE) {
++		struct ieee80211_prep_tx_info prep_tx_info = {
++			.duration = 2000,
++			.subtype = IEEE80211_STYPE_AUTH,
++		};
++
++		wiphy_lock(hw->wiphy);
++		if (lsta->in_mgd)
++			lkpi_80211_mo_mgd_prepare_tx(hw, vif, &prep_tx_info);
++		wiphy_unlock(hw->wiphy);
++	}
++
+ 	IMPROVE();
+ 
+ 	ltxq = NULL;
+@@ -7487,6 +7529,17 @@ linuxkpi_ieee80211_ifattach(struct ieee80211_hw *hw)
+ 
+ 	lkpi_enable_hw_scan(lhw);
+ 
++	/*
++	 * Protected management frames are only implemented in software, and
++	 * once a driver does the encryption, it expects to do theirs too.
++	 */
++	if (ieee80211_hw_check(hw, MFP_CAPABLE)
++#ifdef LKPI_80211_HW_CRYPTO
++	    && !lkpi_hwcrypto
++#endif
++	    )
++		ic->ic_caps |= IEEE80211_C_MFP;
++
+ 	/* Does the driver/firmware handle rate countrol? */
+ 	/* Currently only older iwlwifi mvm devices are in this category. */
+ 	if (bootverbose && !ieee80211_hw_check(hw, HAS_RATE_CONTROL))
+@@ -7570,6 +7623,9 @@ linuxkpi_ieee80211_ifattach(struct ieee80211_hw *hw)
+ 	    ic->ic_channels);
+ 
+ 	ieee80211_ifattach(ic);
++	if ((ic->ic_caps & IEEE80211_C_MFP) != 0)
++		ieee80211_set_software_ciphers(ic, ic->ic_sw_cryptocaps |
++		    IEEE80211_CRYPTO_BIP_CMAC_128);
+ 
+ 	ic->ic_update_mcast = lkpi_ic_update_mcast;
+ 	ic->ic_update_promisc = lkpi_ic_update_promisc;
+diff --git a/freebsd/net80211/ieee80211_crypto_ccmp.c b/freebsd/net80211/ieee80211_crypto_ccmp.c
+index ad8816a..188af57 100644
+--- a/freebsd/net80211/ieee80211_crypto_ccmp.c
++++ b/freebsd/net80211/ieee80211_crypto_ccmp.c
+@@ -221,18 +221,20 @@ ccmp_setiv(struct ieee80211_key *k, uint8_t *ivp)
+ 	struct ccmp_ctx *ctx = k->wk_private;
+ 	struct ieee80211vap *vap = ctx->cc_vap;
+ 	uint8_t keyid;
++	uint64_t tsc;
+ 
+ 	keyid = ieee80211_crypto_get_keyid(vap, k) << 6;
+ 
+-	k->wk_keytsc++;
+-	ivp[0] = k->wk_keytsc >> 0;		/* PN0 */
+-	ivp[1] = k->wk_keytsc >> 8;		/* PN1 */
++	/* Drivers may encrypt management frames and data at the same time. */
++	tsc = __atomic_add_fetch(&k->wk_keytsc, 1, __ATOMIC_RELAXED);
++	ivp[0] = tsc >> 0;			/* PN0 */
++	ivp[1] = tsc >> 8;			/* PN1 */
+ 	ivp[2] = 0;				/* Reserved */
+ 	ivp[3] = keyid | IEEE80211_WEP_EXTIV;	/* KeyID | ExtID */
+-	ivp[4] = k->wk_keytsc >> 16;		/* PN2 */
+-	ivp[5] = k->wk_keytsc >> 24;		/* PN3 */
+-	ivp[6] = k->wk_keytsc >> 32;		/* PN4 */
+-	ivp[7] = k->wk_keytsc >> 40;		/* PN5 */
++	ivp[4] = tsc >> 16;			/* PN2 */
++	ivp[5] = tsc >> 24;			/* PN3 */
++	ivp[6] = tsc >> 32;			/* PN4 */
++	ivp[7] = tsc >> 40;			/* PN5 */
+ }
+ 
+ /*
+@@ -590,9 +592,11 @@ ccmp_encrypt(struct ieee80211_key *key, const struct ieee80211_node *ni,
+ 	    IEEE80211_IS_MGMT(wh))
+ 		is_mfp = true;
+ 
++	/* The packet number that ccmp_setiv has written */
++	pos = mtod(m, uint8_t *) + hdrlen;
+ 	data_len = m->m_pkthdr.len - (hdrlen + ccmp_get_header_len(key));
+ 	ccmp_init_blocks(&ctx->cc_aes, wh, ccmp_get_ccm_m(key),
+-	    key->wk_keytsc, data_len, is_mfp, b0, aad, b, s0);
++	    READ_6(pos[0], pos[1], pos[4], pos[5], pos[6], pos[7]), data_len, is_mfp, b0, aad, b, s0);
+ 
+ 	i = 1;
+ 	pos = mtod(m, uint8_t *) + hdrlen + ccmp_get_header_len(key);
