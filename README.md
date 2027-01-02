@@ -5,6 +5,8 @@
 > [!NOTE]
 > This is an LLM-assisted project.
 
+**[Website](https://canopy.amankhanna.me)** · [User guide](https://canopy.amankhanna.me/guide) · [Documentation](docs/README.md) · [Discord](https://discord.gg/KrnXgdfYfA)
+
 Canopy is a project that aims to produce a modern, versatile operating system by combining distinct open-source projects, among them Apple's Darwin, FreeBSD, Linux and Redox OS, to achieve 'the best of all worlds'. In particular, Canopy builds on
 
 - the [XNU](https://github.com/apple-oss-distributions/xnu) kernel and [libSystem](https://github.com/apple-oss-distributions/Libsystem) of Apple's [Darwin](https://github.com/apple-oss-distributions) operating system, which blend microkernel modularity with monolithic-level performance and full POSIX compatibility, built and booted without macOS thanks to the work of [PureDarwin](https://puredarwin.org/),

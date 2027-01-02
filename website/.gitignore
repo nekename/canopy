@@ -1,0 +1,7 @@
+/node_modules/
+/.svelte-kit/
+/src/lib/generated/
+/static/docs/
+/static/og.jpg
+/static/leaf*.svg
+/book/theme/favicon.svg

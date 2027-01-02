@@ -4,7 +4,7 @@ PODMAN ?= podman
 IMAGE ?= server
 RUN = $(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy -v canopy-build:/build -v canopy-keys:/keys
 
-.PHONY: image kernel kexts libsystem packages publish run container clean
+.PHONY: image kernel kexts libsystem packages publish run website publish-website container clean
 
 # Bootable image, out/server.img or out/desktop.img
 image: packages
@@ -33,6 +33,15 @@ publish:
 # Boot the image in QEMU; press Ctrl-A X to quit. With IMAGE=desktop, its display is at vnc://localhost:5900.
 run:
 	$(RUN) -it $(if $(filter desktop,$(IMAGE)),-p 127.0.0.1:5900:5900) -e IMAGE=$(IMAGE) canopy image/qemu.sh
+
+# The website, out/website. It has a small container of its own; see docs/website.md.
+website:
+	$(PODMAN) build -t canopy-website - < website/Containerfile
+	$(PODMAN) run --rm --security-opt label=disable -v "$(CURDIR)":/canopy canopy-website sh -c 'npm ci && npm run build'
+
+# Publishes out/website on Cloudflare, which takes a token in CLOUDFLARE_API_TOKEN
+publish-website:
+	$(PODMAN) run --rm --security-opt label=disable -e CLOUDFLARE_API_TOKEN -v "$(CURDIR)":/canopy canopy-website npx wrangler deploy
 
 container:
 	$(PODMAN) build -t canopy -f container/Containerfile .

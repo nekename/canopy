@@ -1,0 +1,19 @@
+# The technical documentation, from the notes in docs/
+[book]
+title = "Canopy documentation"
+src = "../../docs"
+language = "en"
+
+[build]
+build-dir = "../static/docs"
+create-missing = false
+
+[output.html]
+theme = "theme"
+no-section-label = true
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["theme/canopy.css"]
+git-repository-url = "https://github.com/nekename/canopy"
+edit-url-template = "https://github.com/nekename/canopy/edit/main/docs/{path}"
+site-url = "/docs/"

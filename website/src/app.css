@@ -1,0 +1,150 @@
+/* Canopy's design, see docs/design.md. The documentation has the same colours in book/theme/canopy.css. */
+:root {
+	--sunlit: #45d65f;
+	--leaf: #22b455;
+	--blade: #15843f;
+	--understory: #035c31;
+	--night: #04140c;
+	--mist: #f1f8f2;
+
+	color-scheme: light dark;
+	--bg: light-dark(var(--mist), var(--night));
+	--text: light-dark(var(--night), var(--mist));
+	--muted: light-dark(#40584a, #a9c2b1);
+	--heading: light-dark(var(--understory), var(--mist));
+	--link: light-dark(var(--blade), var(--sunlit));
+	--surface: light-dark(#fff, #0b2316);
+	--line: light-dark(#cfe0d3, #1c3a29);
+	--glass: light-dark(rgb(241 248 242 / 0.86), rgb(4 20 12 / 0.8));
+	--mono: 'Noto Sans Mono Variable', ui-monospace, monospace;
+	--gutter: max(20px, calc((100vw - 1160px) / 2));
+}
+
+* {
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+html {
+	scroll-padding-top: 84px;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 17px/1.6 'Open Sans Variable', 'Open Sans', system-ui, sans-serif;
+	overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	color: var(--heading);
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.015em;
+	text-wrap: balance;
+}
+h1 {
+	font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+}
+h2 {
+	font-size: clamp(1.75rem, 3.6vw, 2.5rem);
+}
+h3 {
+	font-size: 1.2rem;
+	letter-spacing: 0;
+}
+p {
+	margin: 0;
+	text-wrap: pretty;
+}
+
+a {
+	color: var(--link);
+	text-underline-offset: 3px;
+}
+:focus-visible {
+	outline: 3px solid var(--leaf);
+	outline-offset: 3px;
+}
+
+code,
+pre {
+	font-family: var(--mono);
+	font-size: 0.9em;
+}
+:not(pre) > code {
+	padding: 0.1em 0.35em;
+	border-radius: 5px;
+	background: light-dark(#dfeee2, #12301f);
+	overflow-wrap: anywhere;
+}
+pre {
+	margin: 0;
+	padding: 18px 20px;
+	border-radius: 12px;
+	background: var(--night);
+	border: 1px solid #1c3a29;
+	color: var(--mist);
+	line-height: 1.55;
+	overflow-x: auto;
+}
+
+img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+.band {
+	padding: clamp(56px, 8vw, 104px) var(--gutter);
+}
+.lead {
+	max-width: 42em;
+	margin-top: 16px;
+	color: var(--muted);
+	font-size: 1.12rem;
+}
+
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 10px 22px;
+	border: 1px solid transparent;
+	border-radius: 12px;
+	background: var(--blade);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+.button:hover {
+	background: #117036;
+}
+.button.quiet {
+	background: var(--surface);
+	border-color: var(--line);
+	color: var(--text);
+}
+.button.quiet:hover {
+	border-color: var(--leaf);
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-top: 28px;
+}
+@media (max-width: 480px) {
+	.actions .button {
+		flex: 1 1 100%;
+	}
+}

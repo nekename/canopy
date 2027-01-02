@@ -1,0 +1,10 @@
+{
+	"name": "canopy-website",
+	"compatibility_date": "2027-01-01",
+	// Only files and no script, so that requests are free and do not count towards the limits of the account.
+	"assets": { "directory": "../out/website", "not_found_handling": "404-page" },
+	"routes": [{ "pattern": "canopy.amankhanna.me/*", "zone_name": "amankhanna.me" }],
+	"workers_dev": false,
+	"preview_urls": false,
+	"send_metrics": false
+}

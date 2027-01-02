@@ -1,0 +1,22 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/website.yml, Makefile, branding/**, docs/**, website/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: website
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make website
+      - run: make publish-website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

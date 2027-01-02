@@ -1,0 +1,11 @@
+# What the website is built with. It needs nothing of the container that builds Canopy.
+FROM docker.io/library/node:24-trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl fonts-open-sans python3 \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/mdbook.tar.gz \
+        https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz \
+    && echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  /tmp/mdbook.tar.gz" | sha256sum -c \
+    && tar -xf /tmp/mdbook.tar.gz -C /usr/local/bin && rm /tmp/mdbook.tar.gz
+
+WORKDIR /canopy/website
