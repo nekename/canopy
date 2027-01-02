@@ -2,6 +2,8 @@
 
 Canopy runs existing programs for Linux on x86-64 with PureDarwin's [elftrans](https://github.com/PureDarwin/PureDarwin/tree/main/src/Tools/elftrans), which translates their system calls. There is no virtual machine and no Linux kernel: they are ordinary processes of Canopy, next to its own.
 
+elftrans, its scripts and PDEventFD are PureDarwin's work. Canopy adds the [patches](#patches) below, `elftrans-menu`, and installing programs for Linux with `pkg`.
+
 `pkg install` [does all of this by itself](packages.md#programs-from-elsewhere) for programs that are only there for Linux. To use the system directly:
 
 ```

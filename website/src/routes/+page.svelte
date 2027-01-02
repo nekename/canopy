@@ -5,7 +5,7 @@
 	import Meta from '#lib/Meta.svelte';
 	import Status from '#lib/Status.svelte';
 	import { hero } from '#lib/screenshots.js';
-	import { discord, repository } from '#lib/site.js';
+	import { discord, puredarwin, repository } from '#lib/site.js';
 </script>
 
 <Meta
@@ -41,6 +41,12 @@
 		<p>
 			Canopy tries not to choose. It aims to be a modern, versatile system for everyday use, where each part is there
 			because it is the best one for its job, and where you never have to think about which project it came from.
+		</p>
+		<p>
+			Much of this rests on <a href={puredarwin}>PureDarwin</a>, which made Darwin start without macOS and made its kernel
+			run drivers from FreeBSD and Linux, as well as programs for Linux. Canopy is a separate system rather than a fork, and the
+			documentation lists <a href="/docs/puredarwin.html" rel="external">what comes from PureDarwin and what
+			Canopy adds</a>.
 		</p>
 	</div>
 </section>

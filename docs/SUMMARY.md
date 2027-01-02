@@ -1,6 +1,7 @@
 # Summary
 
 [Introduction](README.md)
+[What comes from PureDarwin](puredarwin.md)
 
 # Using Canopy
 

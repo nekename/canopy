@@ -2,7 +2,7 @@
 
 FreeBSD's drivers are compiled into kernel extensions. `upstream/freebsd` only records which commit to use, that of release 15.2; `packages/kexts/freebsd.sh` fetches the parts that are needed, along with those of FreeBSD's tools and libraries that [packages](packages.md) use, and applies `patches/freebsd/sys`. One patch there keeps USB transfers to 64 KB, as longer ones to USB 3 disks never finish in QEMU. The others are for [sound](#sound), [raw HID devices](#usb-and-raw-hid-devices) and [Wi-Fi](#wi-fi).
 
-PDFreeBSDKPI provides the kernel interfaces they call: Haiku's compatibility layer for FreeBSD network drivers, running on XNU through PureDarwin's glue. It presents one processor to drivers and calls interrupt handlers on threads.
+PDFreeBSDKPI, from PureDarwin, provides the kernel interfaces they call: [Haiku's compatibility layer](https://github.com/haiku/haiku/tree/master/src/libs/compat/freebsd_network) for FreeBSD network drivers, running on XNU through PureDarwin's glue. Canopy [patches it](extensions.md#patches), and adds what storage, USB, input and sound need, as Haiku's layer is made for network cards. It presents one processor to drivers and calls interrupt handlers on threads.
 
 ## Peripherals
 
@@ -80,7 +80,7 @@ FreeBSD's sound drivers come with its layer for playing, recording and mixing. P
 
 ## Network
 
-`packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDPeripherals, whose disks use it too.
+`packages/kexts/FreeBSDNetwork` has the drivers for wired network cards. PureDarwin's Ethernet class presents them to I/O Kit, so the extension needs only `drivers.c`, the list of drivers, and `compat/freebsd.h`, for what the layer lacks. This includes PureDarwin's headers for its own ports of atlantic, igc, ix and re. The drivers themselves are FreeBSD's. Drivers based on iflib, FreeBSD's framework for network drivers, use the layer's version of it. virtio is built with the files in `virtio/` and those for FreeBSDPeripherals, whose disks use it too.
 
 | Drivers | Hardware | State |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ FreeBSD's sound drivers come with its layer for playing, recording and mixing. P
 | vmx, vtnet, le | VMware, virtio and AMD PCnet, as in virtual machines | Work |
 | dc | DEC Tulip and similar | Sends but does not receive with QEMU's tulip, for unknown reasons |
 | igc, ix, ixl, igbv | Intel, 2.5 Gb/s, 10 Gb/s, up to 40 Gb/s, and virtual functions | Only built |
-| rge | Realtek, 2.5 to 10 Gb/s | Only built |
+| rge (from OpenBSD, through FreeBSD) | Realtek, 2.5 to 10 Gb/s | Only built |
 | atlantic | Aquantia and Marvell, up to 10 Gb/s | Only built |
 | bge, bce, bfe | Broadcom | Only built |
 | msk, sk | Marvell Yukon and SysKonnect | Only built |
@@ -126,7 +126,7 @@ Tested in QEMU: transferring 60 MB and comparing the checksum, unplugging and pl
 
 ## Wi-Fi
 
-`packages/kexts/FreeBSDWireless` has the drivers that FreeBSD takes from Linux. They run on PDLinuxKPI, which also contains net80211, FreeBSD's implementation of Wi-Fi. Their firmware is in the packages `firmware-iwlwifi` and `firmware-rtw`, with its licences in `/usr/share/licenses`.
+`packages/kexts/FreeBSDWireless` has three drivers that FreeBSD takes from Linux. They run on PDLinuxKPI, PureDarwin's port of FreeBSD's LinuxKPI, which also contains net80211, FreeBSD's implementation of Wi-Fi. iwlwifi also uses two small files from PureDarwin's own port of it. PureDarwin's other Wi-Fi drivers, some of which come from OpenBSD, are not used. Their firmware is in the packages `firmware-iwlwifi` and `firmware-rtw`, with its licences in `/usr/share/licenses`.
 
 | Drivers | Hardware | State |
 | --- | --- | --- |

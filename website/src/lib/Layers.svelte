@@ -14,12 +14,13 @@
 		{
 			part: 'Programs',
 			title: 'Packages from Redox OS, and everybody else’s',
-			text: 'The whole system is made of signed packages from Redox’s tools. The same command also reaches Homebrew, conda-forge and Debian, for everything that Canopy does not package itself.',
+			text: 'The whole system is made of signed packages from Redox’s tools. The same command also reaches Homebrew, conda-forge and Debian, for everything that Canopy does not package itself. Programs for Linux run on PureDarwin’s elftrans, which translates their system calls.',
 			links: [
 				['Redox OS', 'https://www.redox-os.org/'],
 				['Homebrew', 'https://brew.sh/'],
 				['conda-forge', 'https://conda-forge.org/'],
-				['Debian', 'https://www.debian.org/']
+				['Debian', 'https://www.debian.org/'],
+				['elftrans', 'https://github.com/PureDarwin/PureDarwin/tree/main/src/Tools/elftrans']
 			]
 		},
 		{
@@ -36,16 +37,18 @@
 		{
 			part: 'Drivers',
 			title: 'FreeBSD’s, and some of Linux’s',
-			text: 'FreeBSD’s drivers cover disks, networks, USB and sound. Graphics and Wi-Fi come from Linux by way of FreeBSD. All of them have licences that can be combined with the rest.',
+			text: 'FreeBSD’s drivers cover disks, wired networks, USB and sound, and Linux’s cover graphics and Wi-Fi, mostly by way of FreeBSD. They run on PureDarwin’s compatibility layer, which builds on Haiku’s, and most of the graphics drivers are PureDarwin’s ports. Canopy extends the layer to disks, USB, input and sound. Drivers that are only available under the GPL are left out.',
 			links: [
 				['FreeBSD', 'https://www.freebsd.org/'],
-				['Linux', 'https://www.kernel.org/']
+				['Linux', 'https://www.kernel.org/'],
+				['PureDarwin', 'https://puredarwin.org'],
+				['Haiku', 'https://www.haiku-os.org/']
 			]
 		},
 		{
 			part: 'Kernel',
 			title: 'XNU, from Apple’s Darwin',
-			text: 'A microkernel’s modularity at a monolithic kernel’s speed, with full POSIX compatibility underneath. It builds and boots without macOS because of PureDarwin’s work.',
+			text: 'A microkernel’s modularity at a monolithic kernel’s speed, with full POSIX compatibility underneath. It builds and boots without macOS because of PureDarwin’s work, which includes the platform driver and stand-ins for parts that Apple does not publish.',
 			links: [
 				['XNU', 'https://github.com/apple-oss-distributions/xnu'],
 				['PureDarwin', 'https://puredarwin.org']

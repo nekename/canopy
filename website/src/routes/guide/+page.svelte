@@ -36,7 +36,7 @@
 			title: 'Programs for Linux',
 			what: 'Existing x86-64 programs, both for the command line and with windows: Firefox, Chromium, LibreOffice, GTK and KDE programs, and most of what Homebrew and Debian have.',
 			limits:
-				'No virtual machine is involved, but each system call is translated, so programs that make many are slower. They only see your files in /Users, debuggers such as gdb cannot run programs, and OpenGL works through EGL but not GLX.',
+				'No virtual machine is involved, but PureDarwin’s elftrans translates each system call, so programs that make many are slower. They only see your files in /Users, debuggers such as gdb cannot run programs, and OpenGL works through EGL but not GLX.',
 			use: 'The way to run most graphical programs. The Linux system that they share takes about 400 MB.'
 		},
 		{

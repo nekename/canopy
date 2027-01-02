@@ -7,11 +7,11 @@ The drivers are Linux's, from release 6.14, on LinuxKPI, FreeBSD's implementatio
 | PDLinuxKPI | Linux's kernel interfaces | FreeBSD, ported by PureDarwin |
 | PDDRM | What the drivers share: displays, memory and scheduling | [drm-kmod](https://github.com/freebsd/drm-kmod), ported by PureDarwin |
 | PDDRMDri | The devices for programs, `/dev/dri` | PureDarwin |
-| PDDRMi915 | Intel, from Sandy Bridge to Arrow Lake and the Arc A series | drm-kmod |
-| PDDRMamdgpu | AMD, from GCN 2 to RDNA 4 | drm-kmod |
-| PDDRMradeon | AMD and ATI, from the Radeon 7000 to GCN 1 | drm-kmod |
-| PDDRMnouveau | NVIDIA | [Linux](https://github.com/torvalds/linux) |
-| VirtIOGPU | Virtual machines with virtio | Linux |
+| PDDRMi915 | Intel, from Sandy Bridge to Arrow Lake and the Arc A series | drm-kmod, ported by PureDarwin |
+| PDDRMamdgpu | AMD, from GCN 2 to RDNA 4 | drm-kmod, ported by PureDarwin |
+| PDDRMradeon | AMD and ATI, from the Radeon 7000 to GCN 1 | drm-kmod, ported by PureDarwin |
+| PDDRMnouveau | NVIDIA | [Linux](https://github.com/torvalds/linux), ported by PureDarwin |
+| VirtIOGPU | Virtual machines with virtio | Linux, ported by Canopy |
 | FirmwareDisplay | Cards that no other driver supports. Keeps the mode that the firmware set, without acceleration | Canopy |
 
 `upstream/drm-kmod`, `upstream/linux` and `upstream/umr` only record which commits to use. `packages/kexts/drm.sh` fetches the parts that are needed, removes files that are under the GPL or have no clear licence, applies PureDarwin's patches, and generates the lists of registers.
