@@ -39,6 +39,8 @@
 #undef CLOCK_MONOTONIC
 #define CLOCK_MONOTONIC CLOCK_REALTIME
 #define pthread_condattr_setclock(attributes, clock) 0
+// Mutexes report errors by default on FreeBSD. libusb locks one twice when a device is gone, and would wait forever.
+#define pthread_mutex_init(mutex, attributes) (*(mutex) = (pthread_mutex_t)PTHREAD_ERRORCHECK_MUTEX_INITIALIZER, 0)
 #define nitems(x) (sizeof(x) / sizeof((x)[0]))
 #define _PATH_LOCALBASE "/usr/local"
 
