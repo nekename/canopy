@@ -1,4 +1,5 @@
 // The part of Apple's Security framework that programs use to check the certificates of servers, on top of OpenSSL.
+// PureDarwin's SecureTransport and SecPKCS12Import, which also use OpenSSL, build on it.
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreFoundation/CFRuntime.h>
 #include <openssl/ssl.h>
@@ -8,7 +9,7 @@
 #include <string.h>
 
 enum {
-    errSecSuccess = 0, errSecUnimplemented = -4, errSecParam = -50, errSecAllocate = -108, errSecNotAvailable = -25291,
+    errSecSuccess = 0, errSecUnimplemented = -4, errSecParam = -50, errSecAllocate = -108, errSecDecode = -26275, errSecNotAvailable = -25291,
     errSecItemNotFound = -25300, errSecHostNameMismatch = -67602, errSecInvalidExtendedKeyUsage = -67609,
     errSecCertificateExpired = -67818, errSecCertificateNotValidYet = -67819, errSecNotTrusted = -67843,
 };
@@ -26,6 +27,7 @@ TEXT(kSecMatchLimitOne, "m_LimitOne")
 TEXT(kSecMatchLimitAll, "m_LimitAll")
 TEXT(kSecMatchTrustedOnly, "m_TrustedOnly")
 TEXT(kSecMatchSearchList, "m_SearchList")
+TEXT(kSecMatchPolicy, "m_Policy")
 TEXT(kSecReturnData, "r_Data")
 TEXT(kSecReturnAttributes, "r_Attributes")
 TEXT(kSecReturnRef, "r_Ref")
@@ -40,6 +42,11 @@ TEXT(kSecAttrAccount, "acct")
 TEXT(kSecAttrComment, "icmt")
 TEXT(kSecAttrDescription, "desc")
 TEXT(kSecAttrGeneric, "gena")
+TEXT(kSecAttrKeyClass, "kcls")
+TEXT(kSecAttrKeyClassPrivate, "1")
+TEXT(kSecAttrKeyType, "type")
+TEXT(kSecAttrKeyTypeRSA, "42")
+TEXT(kSecAttrKeyTypeECSECPrimeRandom, "73")
 TEXT(kSecAttrLabel, "labl")
 TEXT(kSecAttrPath, "path")
 TEXT(kSecAttrPort, "port")
@@ -53,6 +60,7 @@ TEXT(kSecPolicyAppleSSL, "1.2.840.113635.100.1.3")
 TEXT(kSecPolicyOid, "SecPolicyOid")
 TEXT(kSecPolicyName, "SecPolicyName")
 TEXT(kSecPolicyClient, "SecPolicyClient")
+TEXT(kSecCodeInfoEntitlementsDict, "entitlements-dict")
 
 // Objects
 
@@ -76,6 +84,18 @@ typedef struct {
     OSStatus status;
     uint32_t result;
 } *SecTrustRef;
+
+// A private RSA key, as in PKCS #1
+typedef struct {
+    CFRuntimeBase base;
+    CFDataRef data;
+} *SecKeyRef;
+
+typedef struct {
+    CFRuntimeBase base;
+    SecCertificateRef certificate;
+    SecKeyRef key;
+} *SecIdentityRef;
 
 static void release(CFTypeRef object) {
     if (object) CFRelease(object);
@@ -105,6 +125,15 @@ static void freeTrust(CFTypeRef object) {
     release(t->chain);
 }
 
+static void freeKey(CFTypeRef object) {
+    release(((SecKeyRef)object)->data);
+}
+
+static void freeIdentity(CFTypeRef object) {
+    release(((SecIdentityRef)object)->certificate);
+    release(((SecIdentityRef)object)->key);
+}
+
 static Boolean equalCertificates(CFTypeRef a, CFTypeRef b) {
     return CFEqual(((SecCertificateRef)a)->data, ((SecCertificateRef)b)->data);
 }
@@ -129,11 +158,11 @@ static CFHashCode hashCertificate(CFTypeRef object) {
 CLASS(SecCertificate, .finalize = freeCertificate, .equal = equalCertificates, .hash = hashCertificate)
 CLASS(SecPolicy, .finalize = freePolicy)
 CLASS(SecTrust, .finalize = freeTrust)
+CLASS(SecKey, .finalize = freeKey)
+CLASS(SecIdentity, .finalize = freeIdentity)
 
 // There are never any of these.
-typedef struct { CFRuntimeBase base; } *SecIdentityRef, *SecKeyRef, *SecKeychainItemRef;
-CLASS(SecIdentity)
-CLASS(SecKey)
+typedef struct { CFRuntimeBase base; } *SecKeychainItemRef;
 CLASS(SecKeychainItem)
 
 static Boolean is(CFTypeRef object, CFTypeID type) {
@@ -190,6 +219,43 @@ CFStringRef SecCertificateCopySubjectSummary(SecCertificateRef certificate) {
     CFStringRef summary = CFStringCreateWithCString(NULL, (char *)text, kCFStringEncodingUTF8);
     OPENSSL_free(text);
     return summary;
+}
+
+// Keys, with which a program identifies itself
+
+SecKeyRef SecKeyCreateWithData(CFDataRef data, CFDictionaryRef attributes, CFErrorRef *error) {
+    const unsigned char *bytes = CFDataGetBytePtr(data);
+    CFTypeRef type = CFDictionaryGetValue(attributes, kSecAttrKeyType), class = CFDictionaryGetValue(attributes, kSecAttrKeyClass);
+    EVP_PKEY *parsed = type && CFEqual(type, kSecAttrKeyTypeRSA) && class && CFEqual(class, kSecAttrKeyClassPrivate)
+        ? d2i_PrivateKey(EVP_PKEY_RSA, NULL, &bytes, CFDataGetLength(data)) : NULL;
+    EVP_PKEY_free(parsed);
+    if (error) *error = parsed ? NULL : CFErrorCreate(NULL, kCFErrorDomainOSStatus, errSecDecode, NULL);
+    if (!parsed) return NULL;
+    SecKeyRef key = newSecKey();
+    key->data = CFDataCreateCopy(NULL, data);
+    return key;
+}
+
+CFDataRef SecKeyCopyExternalRepresentation(SecKeyRef key, CFErrorRef *error) {
+    if (error) *error = NULL;
+    return CFRetain(key->data);
+}
+
+SecIdentityRef SecIdentityCreate(CFAllocatorRef allocator, SecCertificateRef certificate, SecKeyRef key) {
+    SecIdentityRef identity = newSecIdentity();
+    identity->certificate = (SecCertificateRef)CFRetain(certificate);
+    identity->key = (SecKeyRef)CFRetain(key);
+    return identity;
+}
+
+OSStatus SecIdentityCopyCertificate(SecIdentityRef identity, SecCertificateRef *certificate) {
+    *certificate = (SecCertificateRef)CFRetain(identity->certificate);
+    return errSecSuccess;
+}
+
+OSStatus SecIdentityCopyPrivateKey(SecIdentityRef identity, SecKeyRef *key) {
+    *key = (SecKeyRef)CFRetain(identity->key);
+    return errSecSuccess;
 }
 
 // Policies
@@ -466,6 +532,12 @@ NO_KEYCHAIN(SecKeychainItemDelete)
 NO_KEYCHAIN(SecKeychainItemFreeContent)
 NO_KEYCHAIN(SecKeychainItemModifyAttributesAndData)
 NO_KEYCHAIN(SecKeychainOpen)
+
+// Neither are there signatures of code, or other formats of certificates and keys.
+#define UNIMPLEMENTED(name) OSStatus name(void) { return errSecUnimplemented; }
+UNIMPLEMENTED(SecCodeCopySigningInformation)
+UNIMPLEMENTED(SecStaticCodeCreateWithPath)
+UNIMPLEMENTED(SecItemImport)
 
 // Random numbers
 

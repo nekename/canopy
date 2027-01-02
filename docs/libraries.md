@@ -19,7 +19,7 @@ Programs for macOS expect these in every installation, so they are in every imag
 | SystemConfiguration | The keys from Apple's configd, connection checks from PureDarwin, and `store.c`. Apple's own needs configd, which Canopy does not have, so programs find no proxies and are not told of changes to the network |
 | Kerberos | Apple's MITKerberosShim, which gives [Heimdal](https://github.com/heimdal/heimdal) the interface of MIT's Kerberos. Heimdal is in `/usr/lib/heimdal`, and its `kinit`, `klist`, `kdestroy`, `kswitch` and `kpasswd` are the commands for it |
 | GSS | Heimdal's GSS-API |
-| Security | `security.c`, which checks certificates with OpenSSL and the authorities in `/etc/ssl/cert.pem`. It has no keychain, keys, code signing or TLS connections, and does not check whether a certificate was revoked. Functions for the keychain report that there is none |
+| Security | `security.c`, which checks certificates with OpenSSL and the authorities in `/etc/ssl/cert.pem`, and PureDarwin's SecureTransport and import of PKCS #12 files, which also use OpenSSL. It has no keychain or code signing, and keys only to identify a program in a TLS connection, and only RSA. It does not check whether a certificate was revoked. Functions for the keychain report that there is none |
 
 Programs find the version of macOS that Canopy corresponds to in `/System/Library/CoreServices/SystemVersion.plist`, or `SystemVersionCompat.plist` for those built with an old SDK, to which libSystem redirects them.
 
@@ -28,6 +28,8 @@ Unmodified macOS builds of GitHub's `gh`, age, Node, Neovim and Python run with 
 Heimdal is patched to link its libraries with everything they use, and the shim to work with the original Heimdal instead of Apple's, with tickets in files.
 
 Kerberos was tested in QEMU with the server and the commands from conda-forge's MIT Kerberos: getting tickets with a right and a wrong password, for a user and a service, and reading and removing them with either implementation. GSS has only been loaded.
+
+SecureTransport was tested with conda-forge's aria2, which downloads a file intact and refuses certificates that are expired, self-signed, or for another authority or host. Importing PKCS #12 files has not been tested.
 
 ## Libraries for other programs
 
@@ -59,6 +61,7 @@ Tested in QEMU: GTK's gallery of widgets and its node editor, which draws with O
 
 ## Limitations
 
+- Programs that look up names with c-ares, such as aria2, find no DNS servers, as they ask a part of macOS that is closed source.
 - Kerberos tickets are in files, as `/etc/krb5.conf` says, since there is no service like Apple's that keeps them. Programs with MIT's Kerberos can open a cache such as `API:work`, but not `API:` without a name. The functions for Kerberos 4 are missing.
 - FFmpeg comes without the decoders for H.264, HEVC, VVC and VC-1, and without encoders for them, as patents on them are still being licensed. WebM (VP8, VP9 and AV1), MPEG-1, MPEG-2 and MPEG-4 Part 2 play.
 - libintl is a stand-in that returns every text as it is, so programs that use gettext are in English. COSMIC's are not affected.
