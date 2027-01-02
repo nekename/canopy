@@ -1,0 +1,82 @@
+Accept Atoms without AVX2
+
+Treat Intel CPUs that have SSE4.2 but not AVX2 as Goldmont, with the measured TSC frequency unless they
+report that of their crystal. Count their cores with CPUID, as not all have the register for it, and
+leave performance counters off if there are fewer than four.
+---
+--- a/osfmk/i386/cpuid.c
++++ b/osfmk/i386/cpuid.c
+@@ -1004,6 +1004,9 @@ cpuid_set_cpufamily(i386_cpu_info_t *info_p)
+ 			/* Newer than any CPU Apple shipped: treat it as the latest known family. */
+ 			if (info_p->cpuid_leaf7_features & CPUID_LEAF7_FEATURE_AVX2) {
+ 				cpufamily = CPUFAMILY_INTEL_ICELAKE;
++			} else if (info_p->cpuid_features & CPUID_FEATURE_SSE4_2) {
++				/* An Atom since Silvermont, or a Celeron or Pentium made of them */
++				cpufamily = CPUFAMILY_INTEL_GOLDMONT;
+ 			}
+ 			break;
+ 		}
+@@ -1104,7 +1107,20 @@ cpuid_set_info(void)
+ 			break;
+ 		}
+ 		default: {
+-			uint64_t msr = rdmsr64(MSR_CORE_THREAD_COUNT);
++			uint64_t msr = 0;
++			if (info_p->cpuid_cpufamily != CPUFAMILY_INTEL_GOLDMONT) {
++				msr = rdmsr64(MSR_CORE_THREAD_COUNT);
++			} else {
++				/* Not all Atoms have it. Count with the extended topology leaf. */
++				uint32_t core[4] = { 0xb, 0, 0, 0 }, package[4] = { 0xb, 0, 1, 0 };
++
++				cpuid(core);
++				cpuid(package);
++				if (info_p->cpuid_max_basic >= 0xb && bitfield32(core[ebx], 15, 0) != 0) {
++					msr = bitfield32(package[ebx], 15, 0);
++					msr |= (msr / bitfield32(core[ebx], 15, 0)) << 16;
++				}
++			}
+ 			if (0 == msr) {
+ 				/* Provide a non-zero default for some VMMs */
+ 				msr = (1 << 16) | 1;
+--- a/osfmk/i386/tsc.c
++++ b/osfmk/i386/tsc.c
+@@ -168,6 +168,7 @@ tsc_init(void)
+ 	case CPUFAMILY_INTEL_KABYLAKE:
+ 	case CPUFAMILY_INTEL_ICELAKE:
+ 	case CPUFAMILY_INTEL_COMETLAKE:
++	case CPUFAMILY_INTEL_GOLDMONT:
+ 	case CPUFAMILY_INTEL_SKYLAKE: {
+ 		/*
+ 		 * SkyLake and later has an Always Running Timer (ART) providing
+@@ -200,6 +201,9 @@ tsc_init(void)
+ 			    infop->cpuid_model == CPUID_MODEL_SKYLAKE_W &&
+ 			    is_xeon_sp(infop->cpuid_processor_flag)) {
+ 				refFreq = BASE_ART_CLOCK_SOURCE_SP;
++			} else if (cpuid_cpufamily() == CPUFAMILY_INTEL_GOLDMONT) {
++				/* It varies between Atoms, so use the measured frequency. */
++				N = 0;
+ 			} else {
+ 				refFreq = BASE_ART_CLOCK_SOURCE;
+ 			}
+--- a/osfmk/mach/machine.h
++++ b/osfmk/mach/machine.h
+@@ -438,6 +438,7 @@ __END_DECLS
+ #define CPUFAMILY_INTEL_ICELAKE         0x38435547
+ #define CPUFAMILY_INTEL_COMETLAKE       0x1cf8a03e
+ /* Apple shipped none of these. The numbers are PureDarwin's. */
++#define CPUFAMILY_INTEL_GOLDMONT        0x5aa3af84
+ #define CPUFAMILY_AMD_BULLDOZER         0xa67cf51c
+ #define CPUFAMILY_AMD_PILEDRIVER        0x26df7c2b
+ #define CPUFAMILY_AMD_STEAMROLLER       0x94deb6cf
+--- a/osfmk/x86_64/cpc_x86_64.c
++++ b/osfmk/x86_64/cpc_x86_64.c
+@@ -362,7 +362,8 @@ cpc_early_init(void)
+ 		return;
+ 	}
+ 	i386_cpu_info_t *info = cpuid_info();
+-	if (info->cpuid_arch_perf_leaf.version >= 2) {
++	/* The code above uses four counters, and Atoms before Goldmont have two. */
++	if (info->cpuid_arch_perf_leaf.version >= 2 && info->cpuid_arch_perf_leaf.number >= 4) {
+ 		lapic_set_pmi_func(_cpc_lapic_pmi);
+ 		cpc_cpmu_supported = true;
+ 		_cpc_x86_64_cpmu_fixed_count = info->cpuid_arch_perf_leaf.fixed_number;

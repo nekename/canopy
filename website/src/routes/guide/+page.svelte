@@ -76,7 +76,7 @@
 		</p>
 		<ul>
 			<li><strong>Processor:</strong> a 64-bit one from Intel since 2008, or from AMD since Bulldozer and Jaguar (2011). Nobody has
-				tried one from AMD yet, and newer Atoms do not work.</li>
+				tried one from AMD or a newer Atom yet.</li>
 			<li><strong>Firmware:</strong> UEFI, with Secure Boot turned off.</li>
 			<li><strong>Memory:</strong> 4 GB for the desktop, 2 GB for a server.</li>
 			<li><strong>Disk:</strong> at least 8 GB for the desktop, 4 GB for a server.</li>

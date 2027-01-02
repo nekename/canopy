@@ -28,6 +28,7 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 | 0020 | Let drivers of character devices return a value from `ioctl`, as FreeBSD's input drivers do |
 | 0021 | Support AMD's processors since Bulldozer and Jaguar, and Hygon's (mostly from PureDarwin) |
 | 0022 | Read from APIC IDs which CPUs share a core, cache and package, and accept CPUs with gaps in them or with two kinds of cores (after PureDarwin) |
+| 0023 | Accept Intel's Atoms without AVX2 |
 
 ## Differences from Apple's kernel
 
@@ -37,15 +38,16 @@ Canopy builds XNU 12377.121.6 (Darwin 25.5, macOS 26.5) in its `RELEASE X86_64` 
 
 ## CPU support
 
-Intel CPUs that XNU does not recognise are treated as Ice Lake if they have AVX2, and rejected otherwise, which leaves out newer Atom-class chips without it.
+Intel CPUs that XNU does not recognise are treated as Ice Lake if they have AVX2, as Atoms since Gracemont do (such as Alder Lake-N), and as Goldmont if they only have SSE4.2, as Atoms since Silvermont do. Others are rejected.
 
 AMD CPUs work from Bulldozer and Jaguar (2011 and 2013) up to Zen 5, and newer ones are treated as Zen 5. Older ones, such as Phenom, are rejected, as they lack the SSE4.1 that programs are built for. On AMD, AVX-512 and performance counters are off.
 
 A CPU that is rejected stops right after the boot loader without a message, as the kernel has no console yet.
 
-Booting has only been tested in QEMU, on an Intel host. **No real AMD machine was tried.** These models started, logged in, kept time and ran programs:
+Booting has only been tested in QEMU, on an Intel host. **No real AMD or Atom machine was tried.** These models started, logged in, kept time and ran programs:
 
 - **Intel, with KVM:** models from Penryn to Sapphire Rapids, and up to 8 CPUs in 4 sockets.
+- **Atom, with KVM:** Denverton, Snowridge and SierraForest, with 1 to 6 CPUs and in 2 sockets. Denverton also works emulated.
 - **AMD, with KVM:** EPYC, EPYC-Rome, EPYC-Milan, EPYC-Genoa (also posing as Zen 5), Dhyana, Opteron_G4 and Opteron_G5, with 1 to 12 CPUs, with and without SMT, and in 2 sockets. Only the identification is AMD's in this case, as the host's CPU runs the code.
 - **AMD, emulated:** EPYC and EPYC-Rome. Opteron_G4 and G5 need KVM, as QEMU 10.0 hangs on an instruction while it emulates them.
 
