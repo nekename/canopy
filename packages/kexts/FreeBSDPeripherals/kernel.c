@@ -82,20 +82,35 @@ device_get_state(device_t dev)
 
 // Devices on drivers' own buses, in the places that their numbers allow. Each driver counts its devices from 0, as on
 // FreeBSD, since the numbers are in the names of nodes. Others keep the layer's, which are unique but arbitrary.
-static device_t numbered[256]; // changed with Giant held
+static device_t numbered[256];
+static struct mtx numbered_lock; // not Giant, as the USB stack looks for devices with locks held that come after that
+
+static void
+numbers_init(void *unused)
+{
+	mtx_init(&numbered_lock, "device numbers", NULL, MTX_DEF);
+}
+SYSINIT(numbers, SI_SUB_LOCK, SI_ORDER_ANY, numbers_init, NULL);
+
+static device_t
+find_device_locked(const char *driver, int unit)
+{
+	for (int i = 0; i < nitems(numbered); i++) {
+		if (numbered[i] != NULL && numbered[i]->unit == unit &&
+		    strcmp(numbered[i]->driver->name, driver) == 0)
+			return (numbered[i]);
+	}
+	return (NULL);
+}
 
 device_t
 compat_find_device(const char *driver, int unit)
 {
-	device_t found = NULL;
+	device_t found;
 
-	mtx_lock(&Giant);
-	for (int i = 0; i < nitems(numbered); i++) {
-		if (numbered[i] != NULL && numbered[i]->unit == unit &&
-		    strcmp(numbered[i]->driver->name, driver) == 0)
-			found = numbered[i];
-	}
-	mtx_unlock(&Giant);
+	mtx_lock(&numbered_lock);
+	found = find_device_locked(driver, unit);
+	mtx_unlock(&numbered_lock);
 	return (found);
 }
 
@@ -104,34 +119,34 @@ number_device(device_t dev)
 {
 	int unit = 0, free = -1;
 
-	mtx_lock(&Giant);
+	mtx_lock(&numbered_lock);
 	for (int i = 0; i < nitems(numbered); i++) {
 		if (numbered[i] == dev) {
-			mtx_unlock(&Giant);
+			mtx_unlock(&numbered_lock);
 			return;
 		}
 		if (numbered[i] == NULL)
 			free = i;
 	}
-	while (compat_find_device(dev->driver->name, unit) != NULL)
+	while (find_device_locked(dev->driver->name, unit) != NULL)
 		unit++;
 	if (free != -1) {
 		dev->unit = unit;
 		snprintf(dev->nameunit, sizeof(dev->nameunit), "%s%d", dev->driver->name, unit);
 		numbered[free] = dev;
 	}
-	mtx_unlock(&Giant);
+	mtx_unlock(&numbered_lock);
 }
 
 static void
 forget_number(device_t dev)
 {
-	mtx_lock(&Giant);
+	mtx_lock(&numbered_lock);
 	for (int i = 0; i < nitems(numbered); i++) {
 		if (numbered[i] == dev)
 			numbered[i] = NULL;
 	}
-	mtx_unlock(&Giant);
+	mtx_unlock(&numbered_lock);
 }
 
 int

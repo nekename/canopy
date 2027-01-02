@@ -537,6 +537,17 @@ compat_pause(const char *name, int timeout)
 	compat_pick_up_giant(held, NULL);
 	return (error);
 }
+// So does waiting for these locks, whose holders may need Giant. The owner is the curthread of the file that locks.
+#undef sx_xlock
+#define sx_xlock(lock) do {							\
+	if (!sx_try_xlock(lock)) {						\
+		int held = compat_drop_giant(NULL);				\
+										\
+		rw_lock_write_lock(&(lock)->l);					\
+		(lock)->sx_lock = (uintptr_t)curthread;				\
+		compat_pick_up_giant(held, NULL);				\
+	}									\
+} while (0)
 static inline void
 compat_drain(struct taskqueue *queue, struct task *task)
 {
