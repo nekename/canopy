@@ -24,8 +24,10 @@ link() {
         -install_name /System/Library/Frameworks/$framework.framework/Versions/A/$framework \\
         -o "$frameworks/$framework.framework/Versions/A/$framework"
 }
-link CoreServices $source/Libraries/CoreServices/*.c $source/Frameworks/CFNetwork/*.c -framework Foundation \\
-    -Wl,-reexport_framework,CoreFoundation -Wl,-reexported_symbols_list,$source/Libraries/CoreServices/CoreServices.reexports
+echo _feraiseexcept > reexports # libSystem's
+link CoreServices $source/Libraries/CoreServices/*.c "${COOKBOOK_RECIPE}/text.c" $source/Frameworks/CFNetwork/*.c -framework Foundation \\
+    -Wl,-reexport_framework,CoreFoundation -Wl,-reexported_symbols_list,$source/Libraries/CoreServices/CoreServices.reexports \\
+    -Wl,-reexported_symbols_list,reexports
 link CFNetwork -xc /dev/null -Wl,-reexport_framework,CoreServices -Wl,-reexport_framework,Foundation
 """
 
