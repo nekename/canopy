@@ -20,7 +20,8 @@ check() {
                 echo "$command $option: $status $(grep -m 1 -oE 'Library not loaded: .*|Symbol not found: [^ ]*|[A-Za-z]*Error: .*' <<< "$output" | cut -c 1-120)"
                 return 1
             fi
-            if [ $status = 0 ]; then useful=1; break; fi
+            # Some only explain how to use them, and fail.
+            if [ $status = 0 ] || grep -qi '^usage:' <<< "$output"; then useful=1; break; fi
         done
     done
     [ -n "$useful" ] || { echo "$command: $status"; return 1; }
