@@ -16,7 +16,7 @@ cargo build -q --locked --release --manifest-path /build/src/redox-installer/Car
 unset CARGO_TARGET_DIR
 
 mkdir -p $cookbook/recipes
-rsync -a --delete --exclude=/*/*/{source,target,ctrlc} $root/packages/recipes/ $cookbook/recipes/
+rsync -a --delete --filter='-p /*/*/'{source,target,ctrlc} $root/packages/recipes/ $cookbook/recipes/
 # The cookbook only looks at when recipe.toml changed, and not at the files that go with it.
 for recipe in $cookbook/recipes/*/*/recipe.toml; do
     newest=$(find "${recipe%/*}" \( -name source -o -name target \) -prune -o -type f -printf '%T@ %p\n' | sort -n | tail -1)
